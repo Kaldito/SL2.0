@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { sign, verify, verifyOpenId } from "./index";
+import Worker, { type Env, sign, verify, verifyOpenId } from "./index";
 
 const RETURN_TO = "https://api.example/openid/return";
 const ME = "76561198000000001";
@@ -64,4 +64,36 @@ test("el token sólo vale con nuestra firma, sin cambios y antes de caducar", as
   expect(await verify(token.replace(ME, "76561198000000002"), "secreto", 1000)).toBeNull();
   expect(await verify(token.replace(".2000.", ".9999."), "secreto", 1000)).toBeNull();
   expect(await verify("basura", "secreto", 1000)).toBeNull();
+});
+
+/** El Worker con una D1 en la que el usuario existe y un límite que deja escribir `allowed` veces. */
+async function worker(allowed: number) {
+  const token = await sign(ME, Math.floor(Date.now() / 1000) + 60, "secreto");
+  const writes: string[] = [];
+  const db = { prepare: () => ({ bind: () => ({ first: async () => 1, run: async () => ({}) }) }) };
+  const env = {
+    DB: db,
+    TOKEN_SECRET: "secreto",
+    WRITES: { limit: async ({ key }: { key: string }) => ({ success: writes.push(key) <= allowed }) },
+  } as unknown as Env;
+  const call = (method: string, path: string, body?: string) =>
+    Worker.fetch(new Request(`https://api.example${path}`, { method, body, headers: { Authorization: `Bearer ${token}` } }) as never, env);
+  return { call, writes };
+}
+
+test("rechaza appids que no caben en un u32 antes de tocar la D1", async () => {
+  const { call, writes } = await worker(99);
+  for (const appid of ["0", "4294967296", "99999999999999999999"]) {
+    expect((await call("PUT", `/picks/${appid}`, "banned")).status).toBe(400);
+  }
+  expect((await call("POST", "/actions", JSON.stringify({ action: "suggest", appid: 4294967296 }))).status).toBe(400);
+  expect(writes).toHaveLength(1); // sólo la acción llegó al límite; los PUT ni eso
+});
+
+test("con el límite agotado las escrituras responden 429 sin guardar nada", async () => {
+  const { call, writes } = await worker(1);
+  expect((await call("POST", "/actions", JSON.stringify({ action: "skip" }))).status).toBe(204);
+  expect((await call("POST", "/actions", JSON.stringify({ action: "skip" }))).status).toBe(429);
+  expect((await call("DELETE", "/picks/570")).status).toBe(429);
+  expect(writes).toEqual([ME, ME, ME]);
 });
