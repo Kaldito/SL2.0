@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button";
 import { type Pick, type Slot, track } from "@/Discover";
 import { type Game, hours } from "@/lib/games";
 
+// Sin mayúsculas ni acentos, para que "pokemon" encuentre "Pokémon".
+const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
 const labels = { main: "principal", secondary: "secundario" } satisfies Record<Slot, string>;
 
 /** La lista de juegos. Desde aquí también se elige el principal y el secundario, que se guardan en el servidor como en Descubrir. */
@@ -12,6 +15,7 @@ export function Library({ games }: { games: Game[] }) {
   // `null`: todavía no se unió al servidor y no hay dónde guardarlos. `undefined`: cargando.
   const [picks, setPicks] = useState<Pick[] | null>();
   const [error, setError] = useState<string>();
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     invoke<Pick[] | null>("get_picks").then(setPicks, (e) => setError(String(e)));
@@ -39,8 +43,16 @@ export function Library({ games }: { games: Game[] }) {
           {error}
         </p>
       )}
+      <input
+        type="search"
+        aria-label="Buscar"
+        placeholder="Buscar…"
+        className="mb-2 w-full rounded-md border bg-background px-2 py-1 text-sm"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       <ul className="divide-y">
-        {games.map((g) => {
+        {games.filter((g) => fold(g.name).includes(fold(query.trim()))).map((g) => {
           const status = picks?.find((p) => p.appid === g.appid)?.status;
           return (
             <li key={g.appid} className="group flex items-center justify-between gap-2 py-2">

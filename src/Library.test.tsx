@@ -74,3 +74,12 @@ test("sin unirse al servidor no se puede elegir", async () => {
   await screen.findByText("Portal");
   await waitFor(() => expect(screen.queryAllByRole("button")).toEqual([]));
 });
+
+test("la búsqueda filtra por nombre sin importar mayúsculas ni acentos", async () => {
+  server([]);
+
+  render(<Library games={[...games, { appid: 1, name: "Pokémon", owned: true, playtime: 0 }]} />);
+  fireEvent.change(await screen.findByRole("searchbox", { name: "Buscar" }), { target: { value: " POKEMON" } });
+  expect(screen.getByText("Pokémon")).toBeTruthy();
+  expect(screen.queryByText("Portal")).toBeNull();
+});
