@@ -4,8 +4,10 @@ use steamlibrary_core::{
     auth::{self, Session},
     library::{self, Game},
 };
-use tauri::{Manager, State, ipc::Channel};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex;
 
 /// La sesión vive del lado de Rust (y su refresh token en el llavero del SO): los tokens nunca llegan al webview.
@@ -54,6 +56,28 @@ async fn get_library(session: State<'_, SteamSession>) -> Result<Vec<Game>, Stri
     Ok(games)
 }
 
+/// Si hay una versión publicada más nueva, pregunta y la instala. En Windows el instalador cierra la app.
+async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
+    let Some(update) = app.updater()?.check().await? else {
+        return Ok(());
+    };
+    log::info!("actualización disponible: {}", update.version);
+    app.dialog()
+        .message(format!("Hay una versión nueva ({}). ¿Quieres instalarla ahora?", update.version))
+        .title("Actualización disponible")
+        .buttons(MessageDialogButtons::OkCancelCustom("Actualizar".into(), "Después".into()))
+        .show(move |ok| {
+            if ok {
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
+                        log::error!("no se pudo instalar la actualización: {e}");
+                    }
+                });
+            }
+        });
+    Ok(())
+}
+
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let level = if cfg!(debug_assertions) {
         log::LevelFilter::Debug
@@ -100,8 +124,15 @@ pub fn run() {
     builder
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             log::info!("SteamLibrary {} starting", app.package_info().version);
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = check_update(handle).await {
+                    log::warn!("no se pudo buscar actualizaciones: {e}");
+                }
+            });
             Ok(())
         })
         .manage(SteamSession::default())

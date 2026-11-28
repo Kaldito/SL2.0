@@ -11,12 +11,18 @@ App de escritorio con Tauri 2 (backend en Rust) y React 19 + TypeScript + Vite (
 ```bash
 pnpm install
 pnpm tauri dev      # levanta Vite en :1420 (puerto fijo, strictPort) y abre la app
-pnpm tauri build    # instalador; corre `pnpm build` (tsc -b && vite build) antes
+pnpm release        # compila el instalador NSIS firmado y lo publica como release de GitHub (ver abajo)
 pnpm check          # sólo tipos (tsc -b)
 pnpm test           # tests de frontend (vitest run)
 pnpm test:watch     # vitest en modo watch
 pnpm test <archivo> # un solo archivo
 ```
+
+### Releases y auto-actualización
+
+- `pnpm release` (`scripts/release.mjs`) corre `pnpm tauri build`, genera `latest.json` y crea el release `v<version>` con `gh`. Antes, subir `"version"` en `src-tauri/tauri.conf.json`; si el tag ya existe, falla.
+- Al abrir, la app consulta `releases/latest/download/latest.json` (`tauri-plugin-updater`, llamado desde Rust en `lib.rs`) y ofrece instalar la versión nueva. Por eso el repo tiene que ser público.
+- Las actualizaciones van firmadas: la llave privada está en `~/.tauri/steamlibrary.key` (fuera del repo, sin contraseña) y la pública en `plugins.updater.pubkey`. Sin la llave privada no se pueden publicar actualizaciones. `pnpm tauri build` a secas falla sin `TAURI_SIGNING_PRIVATE_KEY`; el script la pone.
 
 Rust (desde `src-tauri/`, que es la raíz del workspace de Cargo):
 
