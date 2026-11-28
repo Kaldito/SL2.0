@@ -83,7 +83,7 @@ Todavía no hay linter configurado.
 
 ## Ramas
 
-- Se trabaja en `develop`: ahí van los commits del día a día.
+- Todo el desarrollo nuevo (features, fixes, refactors, docs) se hace sobre `develop`: ahí van los commits del día a día. Nunca se commitea directo en `main`; si la sesión empieza en `main`, cambiarse a `develop` (y traer lo último con `git pull`) antes de tocar nada.
 - `main` sólo recibe PRs desde `develop`, y cada merge es una versión nueva: en `develop` subir `"version"` en `src-tauri/tauri.conf.json`, abrir el PR a `main`, mergearlo y correr `pnpm release` desde `main` actualizado (el release crea el tag sobre `main` en GitHub).
 
 ## Commits
