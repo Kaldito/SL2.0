@@ -18,6 +18,7 @@ export default {
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
+    if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
     return new Response("no encontrado", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
@@ -85,6 +86,37 @@ async function picks(req: Request, env: Env, appid?: string) {
   }
   const { results } = await env.DB.prepare("SELECT appid, status FROM picks WHERE steam_id = ?1").bind(steamid).all();
   return Response.json(results);
+}
+
+/** Lo que se puede hacer en Descubrir; los mismos nombres que `Action` en `src/Discover.tsx` de la app. */
+const ACTIONS = [
+  "suggest", // la app sugirió `appid`
+  "skip", // "Hoy no, tira otra vez"
+  "play_main",
+  "play_secondary",
+  "ban",
+  "complete",
+  "change", // "Cambiar de juego"
+  "drop", // "Dejar de jugarlo"
+  "want_secondary",
+  "only_uncompleted_on",
+  "only_uncompleted_off",
+];
+
+/** `POST /actions` con `{ action, appid? }`: guarda una acción en el historial del usuario. */
+async function action(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const body = await req.json<{ action?: unknown; appid?: unknown }>().catch(() => null);
+  const action = body?.action;
+  const appid = body?.appid ?? null;
+  if (!ACTIONS.includes(action as string) || !(appid === null || (Number.isSafeInteger(appid) && (appid as number) > 0))) {
+    return new Response("acción inválida", { status: 400 });
+  }
+  await env.DB.prepare("INSERT INTO actions (steam_id, action, appid, created_at) VALUES (?1, ?2, ?3, ?4)")
+    .bind(steamid, action, appid, Math.floor(Date.now() / 1000))
+    .run();
+  return new Response(null, { status: 204 });
 }
 
 /** El SteamID64 si Steam confirma que firmó esta respuesta para nuestro `return_to`; si no, `null`. */

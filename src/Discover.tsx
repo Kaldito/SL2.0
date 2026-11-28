@@ -7,6 +7,25 @@ import { type Game, hours, num } from "@/lib/games";
 type Slot = "main" | "secondary";
 /** Se guarda en el servidor. `banned` no vuelve a salir en las tiradas. */
 type Pick = { appid: number; status: Slot | "banned" | "completed" };
+/** Lo que se guarda en el historial del servidor; los mismos nombres que `ACTIONS` en `server/src/index.ts`. */
+type Action =
+  | "suggest"
+  | "skip"
+  | "play_main"
+  | "play_secondary"
+  | "ban"
+  | "complete"
+  | "change"
+  | "drop"
+  | "want_secondary"
+  | "only_uncompleted_on"
+  | "only_uncompleted_off";
+
+// En cola, para que lleguen al servidor en el orden en que pasaron. Sin unirse, Rust no manda nada.
+let queue = Promise.resolve();
+const track = (action: Action, appid?: number) => {
+  queue = queue.then(() => invoke<void>("log_action", { action, appid }).catch((e) => console.warn("historial:", e)));
+};
 
 const info = (g: Game) => (
   <>
@@ -53,7 +72,11 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
   const secondary = inSlot("secondary");
   const slot: Slot | undefined = !main ? "main" : !secondary && wantSecondary ? "secondary" : undefined;
   const pool = games.filter((g) => !picks?.some((p) => p.appid === g.appid) && !(skipCompleted && isCompleted(g)));
-  const roll = (from: Game[]) => setCandidate(from[Math.floor(Math.random() * from.length)]);
+  const roll = (from: Game[]) => {
+    const g = from[Math.floor(Math.random() * from.length)];
+    setCandidate(g);
+    if (g) track("suggest", g.appid);
+  };
 
   if (picks === undefined && !error) return <p className="text-sm text-muted-foreground">Cargando…</p>;
 
@@ -62,7 +85,10 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
       <p className="text-sm font-medium text-muted-foreground">{label}</p>
       <div>{info(g)}</div>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button disabled={!isCompleted(g)} onClick={() => save("set_pick", { appid: g.appid, status: "completed" })}>
+        <Button
+          disabled={!isCompleted(g)}
+          onClick={async () => (await save("set_pick", { appid: g.appid, status: "completed" })) && track("complete", g.appid)}
+        >
           <Trophy />
           ¡Lo terminé!
         </Button>
@@ -71,6 +97,7 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
           onClick={async () => {
             // `pool` todavía excluye a `g`, así que no vuelve a salir en esta tirada.
             if (await save("set_pick", { appid: g.appid, status: null })) {
+              track("change", g.appid);
               if (g === secondary) setWantSecondary(true);
               roll(pool);
             }
@@ -79,12 +106,21 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
           <RefreshCw />
           Cambiar de juego
         </Button>
-        <Button variant="outline" onClick={() => save("set_pick", { appid: g.appid, status: null })}>
+        <Button
+          variant="outline"
+          onClick={async () => (await save("set_pick", { appid: g.appid, status: null })) && track("drop", g.appid)}
+        >
           <X />
           Dejar de jugarlo
         </Button>
         {g === main && !secondary && !wantSecondary && (
-          <Button variant="outline" onClick={() => setWantSecondary(true)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setWantSecondary(true);
+              track("want_secondary");
+            }}
+          >
             <Plus />
             Elegir un juego secundario
           </Button>
@@ -115,6 +151,7 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
               onChange={(e) => {
                 setSkipCompleted(e.target.checked);
                 localStorage.setItem("skipCompleted", String(e.target.checked));
+                track(e.target.checked ? "only_uncompleted_on" : "only_uncompleted_off");
               }}
             />
             Sólo juegos sin completar (menos de {num(completedHours)} h)
@@ -127,6 +164,7 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
                   <Button
                     onClick={async () => {
                       if (await save("set_pick", { appid: candidate.appid, status: slot })) {
+                        track(`play_${slot}`, candidate.appid);
                         setCandidate(undefined);
                         setWantSecondary(false);
                       }
@@ -136,7 +174,13 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
                     ¡Me lo juego hasta el final!
                   </Button>
                 )}
-                <Button variant="outline" onClick={() => roll(pool.filter((g) => g.appid !== candidate.appid))}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    track("skip", candidate.appid);
+                    roll(pool.filter((g) => g.appid !== candidate.appid));
+                  }}
+                >
                   <Dices />
                   Hoy no, tira otra vez
                 </Button>
@@ -145,6 +189,7 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
                     variant="destructive"
                     onClick={async () => {
                       if (await save("set_pick", { appid: candidate.appid, status: "banned" })) {
+                        track("ban", candidate.appid);
                         roll(pool.filter((g) => g.appid !== candidate.appid));
                       }
                     }}

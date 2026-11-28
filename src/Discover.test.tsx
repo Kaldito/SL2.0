@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { Discover } from "./Discover";
 
@@ -11,11 +11,16 @@ const games = [
 
 type Pick = { appid: number; status: string };
 
+/** El historial de acciones que se mandó al servidor. */
+let logged: unknown[] = [];
+afterEach(() => (logged = []));
+
 /** El servidor: guarda los juegos elegidos como lo haría la D1. */
 function server(picks: Pick[] | null = []) {
   const calls: unknown[] = [];
   mockIPC((cmd, args) => {
     if (cmd === "get_picks") return picks;
+    if (cmd === "log_action") return void logged.push(args);
     if (cmd === "set_pick") {
       const { appid, status } = args as Pick;
       calls.push(args);
@@ -69,6 +74,14 @@ test("vetar guarda el juego y tira otra vez; aceptar lo deja como principal y ya
     { appid: 6850, status: "banned" },
     { appid: 400, status: "main" },
   ]);
+  await waitFor(() =>
+    expect(logged).toEqual([
+      { action: "suggest", appid: 6850 },
+      { action: "ban", appid: 6850 },
+      { action: "suggest", appid: 400 },
+      { action: "play_main", appid: 400 },
+    ]),
+  );
 });
 
 test("con principal y secundario no se puede tirar; terminar sólo se habilita con las horas de completado", async () => {

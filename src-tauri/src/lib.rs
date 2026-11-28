@@ -242,6 +242,18 @@ async fn set_pick(
     forget_rejected(&app, users::set_pick(SERVER, &token, appid, status.as_deref()).await)
 }
 
+/// Guarda una acción de Descubrir en el historial del servidor. Sin unirse no hace nada.
+#[tauri::command]
+async fn log_action(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    action: String,
+    appid: Option<u32>,
+) -> Result<(), String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(()) };
+    forget_rejected(&app, users::log_action(SERVER, &token, &action, appid).await).map(|_| ())
+}
+
 /// El aviso de privacidad en su propia ventana (contenido remoto: no va en `capabilities/`).
 /// Async porque en Windows crear una ventana desde un comando síncrono se traba.
 #[tauri::command]
@@ -336,7 +348,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, register, list_users, get_picks, set_pick, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, register, list_users, get_picks, set_pick, log_action, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -22,12 +22,13 @@ Sólo si pulsas **Unirme con Steam** en la pestaña Usuarios:
 - Tu **nombre de perfil** y la **dirección de tu avatar**, que le pedimos a la Web API de Steam en ese momento.
 - La **fecha en que te uniste** y la de tu **último inicio de sesión** en el servidor.
 - Los **juegos que elijas en la pestaña Descubrir**: el número de cada juego en Steam (su appid), si es tu juego principal, el secundario, uno que terminaste o uno que vetaste, y la fecha del último cambio. Tus horas jugadas no se guardan.
+- Un **historial de lo que haces en Descubrir**: qué juegos te sugirió la app, cuáles aceptaste, cambiaste, dejaste, terminaste o vetaste, cuándo pediste otro y cuándo cambiaste el filtro de juegos sin completar, cada uno con su fecha.
 
 En tu computadora queda además un token con el que la app se identifica ante el servidor.
 
 ## Para qué los usamos
 
-Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron, y para recordar los juegos que elegiste en Descubrir, que sólo ves tú. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
+Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron, para recordar los juegos que elegiste en Descubrir y para llevar tu historial en Descubrir, que sólo ves tú. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
 
 ## Dónde se guardan
 
