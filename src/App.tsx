@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Channel, invoke } from "@tauri-apps/api/core";
-import { QRCodeSVG } from "qrcode.react";
+import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 
 type Game = { appid: number; name: string; owned: boolean };
 
 function App() {
-  const [qr, setQr] = useState<string>();
+  const [loggingIn, setLoggingIn] = useState(false);
   const [games, setGames] = useState<Game[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
@@ -19,15 +18,16 @@ function App() {
     } catch (e) {
       setError(String(e));
     } finally {
-      setQr(undefined);
+      setLoggingIn(false);
       setBusy(false);
     }
   }
 
   const login = () =>
     load(async () => {
-      await invoke("login", { onQr: new Channel<string>(setQr) });
-      setQr(undefined);
+      setLoggingIn(true);
+      await invoke("login");
+      setLoggingIn(false);
       return true;
     });
 
@@ -54,13 +54,11 @@ function App() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-foreground">
-      {qr ? (
+      {loggingIn ? (
         <>
-          {/* El QR necesita fondo claro para escanearse, también en modo oscuro. */}
-          <div className="rounded-lg bg-white p-4">
-            <QRCodeSVG value={qr} size={208} title="QR de inicio de sesión de Steam" />
-          </div>
-          <p className="text-sm text-muted-foreground">Escanéalo con la app de Steam en tu celular</p>
+          <p className="text-sm text-muted-foreground">Inicia sesión en la ventana de Steam…</p>
+          {/* Sin "Recordarme" Steam pone cookies de sesión y hay que volver a entrar cada vez que se abre la app. */}
+          <p className="text-xs text-muted-foreground">Marca "Recordarme" para no tener que volver a entrar.</p>
         </>
       ) : busy ? (
         <p className="text-sm text-muted-foreground">Cargando biblioteca…</p>

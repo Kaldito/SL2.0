@@ -47,7 +47,9 @@ Todavía no hay linter configurado.
 
 - **`src-tauri/crates/core` (`steamlibrary-core`)**: toda la lógica de dominio va aquí, sin depender de Tauri, para poder probarla con `cargo test` sin la app.
 - **`src-tauri/src/lib.rs` (`steamlibrary_lib`)**: capa delgada de Tauri. Registra plugins y los comandos en `generate_handler![]`. Los comandos nuevos deben delegar en `steamlibrary-core`.
-  - La sesión de Steam (`SteamSession`) vive del lado de Rust; su refresh token se guarda en el llavero del SO (crate `keyring`), nunca en un archivo. Ningún token se manda al webview.
+  - Login de Steam: la página oficial (`store.steampowered.com/login/`) en una ventana aparte con label `steam`. Las cookies se quedan en el perfil de WebView2, y el navegador las renueva con el `auth_refresh.js` de Steam en una ventana oculta. Rust lee la cookie `steamLoginSecure` y pide el `webapi_token` (`auth::session`). El token (`SteamSession`) vive del lado de Rust y nunca se manda al webview de la app.
+  - No volver al login por QR con `platform_type=3` (MobileApp): Steam lo tomó como phishing y restringió la cuenta.
+  - La ventana `steam` carga contenido remoto: no agregarla a `capabilities/`.
   - `single-instance` debe seguir siendo el **primer** plugin registrado.
   - `tauri-plugin-mcp-bridge` sólo se registra en debug y en `127.0.0.1` (su WebSocket no tiene auth); no quitar esas restricciones.
   - Logs con `tauri-plugin-log` a archivo (dir de logs, rotación), stdout y webview. Usar `log::info!` etc.

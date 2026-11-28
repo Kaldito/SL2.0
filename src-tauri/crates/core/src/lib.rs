@@ -16,8 +16,8 @@ pub enum Error {
     Steam(i32),
     #[error("Steam devolvió un token que no se pudo leer")]
     BadToken,
-    #[error("no se pudo usar el llavero del sistema: {0}")]
-    Keyring(#[from] keyring::Error),
+    #[error("Steam no reconoció la sesión; vuelve a iniciar sesión")]
+    NotLoggedIn,
 }
 
 /// reqwest pone la URL en el mensaje, y la URL lleva el `access_token`: el error llega al webview.
