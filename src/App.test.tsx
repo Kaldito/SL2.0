@@ -45,6 +45,7 @@ test("con una sesión guardada muestra la biblioteca sin pedir login", async () 
   mockIPC((cmd) => {
     if (cmd === "restore_session") return true;
     if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 74070 }];
+    if (cmd === "get_picks") return null;
     throw `no debería llamarse ${cmd}`;
   });
 

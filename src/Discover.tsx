@@ -4,9 +4,9 @@ import { Ban, Dices, Plus, RefreshCw, Swords, Trophy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
 
-type Slot = "main" | "secondary";
+export type Slot = "main" | "secondary";
 /** Se guarda en el servidor. `banned` no vuelve a salir en las tiradas. */
-type Pick = { appid: number; status: Slot | "banned" | "completed" };
+export type Pick = { appid: number; status: Slot | "banned" | "completed" };
 /** Lo que se guarda en el historial del servidor; los mismos nombres que `ACTIONS` en `server/src/index.ts`. */
 type Action =
   | "suggest"
@@ -19,11 +19,13 @@ type Action =
   | "drop"
   | "want_secondary"
   | "only_uncompleted_on"
-  | "only_uncompleted_off";
+  | "only_uncompleted_off"
+  | "library_main"
+  | "library_secondary";
 
 // En cola, para que lleguen al servidor en el orden en que pasaron. Sin unirse, Rust no manda nada.
 let queue = Promise.resolve();
-const track = (action: Action, appid?: number) => {
+export const track = (action: Action, appid?: number) => {
   queue = queue.then(() => invoke<void>("log_action", { action, appid }).catch((e) => console.warn("historial:", e)));
 };
 

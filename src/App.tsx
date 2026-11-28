@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
+import { Library } from "@/Library";
 import { type Game, hours, num } from "@/lib/games";
 
 // Con horas empatadas, `sort` es estable y deja el orden alfabético que manda el backend.
@@ -116,17 +117,7 @@ function App() {
               ))}
             </select>
           </div>
-          <ul className="divide-y">
-            {[...games].sort(sorts[sort][1]).map((g) => (
-              <li key={g.appid} className="flex items-center justify-between gap-2 py-2">
-                {g.name}
-                <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground tabular-nums">
-                  {!g.owned && <span className="rounded bg-muted px-2 py-0.5 text-xs">Familia</span>}
-                  {hours(g.playtime)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Library games={[...games].sort(sorts[sort][1])} />
         </TabsContent>
         <TabsContent value="discover" className="flex flex-col items-center justify-center gap-6 py-16 text-center">
           <Discover games={games} completedHours={completedHours} />

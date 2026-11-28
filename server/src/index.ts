@@ -58,7 +58,7 @@ async function users(req: Request, env: Env) {
 const STATUSES = ["main", "secondary", "banned", "completed"];
 
 /**
- * Los juegos que eligió el usuario en Descubrir. `PUT /picks/<appid>` con el estado en el cuerpo lo guarda,
+ * Los juegos que eligió el usuario en Descubrir o en Biblioteca. `PUT /picks/<appid>` con el estado en el cuerpo lo guarda,
  * `DELETE /picks/<appid>` lo quita. Todos responden con la lista completa.
  */
 async function picks(req: Request, env: Env, appid?: string) {
@@ -67,18 +67,13 @@ async function picks(req: Request, env: Env, appid?: string) {
   if (appid && req.method === "PUT") {
     const status = await req.text();
     if (!STATUSES.includes(status)) return new Response("estado inválido", { status: 400 });
-    try {
-      await env.DB.prepare(
-        `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
-      )
-        .bind(steamid, Number(appid), status, Math.floor(Date.now() / 1000))
-        .run();
-    } catch (e) {
-      // `picks_one_per_slot`: ya tiene un juego principal (o secundario).
-      if (/UNIQUE constraint failed/.test(String(e))) return new Response("ya tienes un juego en ese lugar", { status: 409 });
-      throw e;
-    }
+    const upsert = env.DB.prepare(
+      `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+    ).bind(steamid, Number(appid), status, Math.floor(Date.now() / 1000));
+    // Sólo hay un principal y un secundario (`picks_one_per_slot`): el nuevo reemplaza al que había, en la misma transacción.
+    const replaced = env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND status = ?2 AND appid != ?3").bind(steamid, status, Number(appid));
+    await env.DB.batch(status === "main" || status === "secondary" ? [replaced, upsert] : [upsert]);
   } else if (appid && req.method === "DELETE") {
     await env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)).run();
   } else if (appid || req.method !== "GET") {
@@ -88,7 +83,7 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-/** Lo que se puede hacer en Descubrir; los mismos nombres que `Action` en `src/Discover.tsx` de la app. */
+/** Lo que se puede hacer en Descubrir y en Biblioteca; los mismos nombres que `Action` en `src/Discover.tsx` de la app. */
 const ACTIONS = [
   "suggest", // la app sugirió `appid`
   "skip", // "Hoy no, tira otra vez"
@@ -101,6 +96,8 @@ const ACTIONS = [
   "want_secondary",
   "only_uncompleted_on",
   "only_uncompleted_off",
+  "library_main", // eligió `appid` como principal desde Biblioteca (reemplaza al que hubiera)
+  "library_secondary",
 ];
 
 /** `POST /actions` con `{ action, appid? }`: guarda una acción en el historial del usuario. */
