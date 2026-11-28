@@ -4,7 +4,7 @@ use steamlibrary_core::{
     Error,
     auth::{self, Session},
     library::{self, Game},
-    users::{self, User},
+    users::{self, Pick, User},
 };
 use std::time::Duration;
 
@@ -130,6 +130,23 @@ async fn restore_session(app: AppHandle, session: State<'_, SteamSession>) -> Re
     Ok(current.is_some())
 }
 
+/// Olvida la sesión y borra las cookies de Steam del perfil de WebView2, para que `restore_session` no la retome.
+/// No la revoca en Steam: sólo deja de estar en este equipo.
+#[tauri::command]
+async fn logout(app: AppHandle, session: State<'_, SteamSession>) -> Result<(), String> {
+    // El lock se queda hasta el final: así una renovación no vuelve a leer las cookies a medio borrar.
+    let mut current = session.0.lock().await;
+    *current = None;
+    let w = app.get_webview_window("main").ok_or("no se encontró la ventana principal")?;
+    for c in w.cookies().map_err(|e| e.to_string())? {
+        if c.domain().is_some_and(|d| d.ends_with("steampowered.com") || d.ends_with("steamcommunity.com")) {
+            w.delete_cookie(c).map_err(|e| e.to_string())?;
+        }
+    }
+    log::info!("sesión de Steam cerrada");
+    Ok(())
+}
+
 #[tauri::command]
 async fn get_library(app: AppHandle, session: State<'_, SteamSession>) -> Result<Vec<Game>, String> {
     let s = {
@@ -180,20 +197,61 @@ async fn register(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Los usuarios registrados en el servidor. `None` si este usuario de Steam todavía no se unió.
-#[tauri::command]
-async fn list_users(app: AppHandle, session: State<'_, SteamSession>) -> Result<Option<Vec<User>>, String> {
+/// El token del servidor de la cuenta de Steam con sesión. `None` si todavía no se unió.
+async fn server_token(app: &AppHandle, session: &SteamSession) -> Result<Option<String>, String> {
     let me = session.0.lock().await.as_ref().map(|s| s.steamid.clone()).ok_or("no has iniciado sesión en Steam")?;
     let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join(SERVER_TOKEN);
     // El token empieza con el steamid de quien se unió: si ahora la sesión es de otra cuenta de Steam, no vale.
-    let Some(token) = std::fs::read_to_string(&path).ok().filter(|t| t.starts_with(&format!("{me}."))) else {
-        return Ok(None);
-    };
-    let list = users::list(SERVER, &token).await.map_err(|e| e.to_string())?;
-    if list.is_none() {
-        let _ = std::fs::remove_file(&path);
+    Ok(std::fs::read_to_string(path).ok().filter(|t| t.starts_with(&format!("{me}."))))
+}
+
+/// Si el servidor rechazó el token (`None`), lo borra para que la app vuelva a ofrecer unirse.
+fn forget_rejected<T>(app: &AppHandle, r: steamlibrary_core::Result<Option<T>>) -> Result<Option<T>, String> {
+    let r = r.map_err(|e| e.to_string())?;
+    if r.is_none()
+        && let Ok(dir) = app.path().app_data_dir()
+    {
+        let _ = std::fs::remove_file(dir.join(SERVER_TOKEN));
     }
-    Ok(list)
+    Ok(r)
+}
+
+/// Los usuarios registrados en el servidor. `None` si este usuario de Steam todavía no se unió.
+#[tauri::command]
+async fn list_users(app: AppHandle, session: State<'_, SteamSession>) -> Result<Option<Vec<User>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::list(SERVER, &token).await)
+}
+
+/// Los juegos elegidos en Descubrir. `None` si este usuario de Steam todavía no se unió.
+#[tauri::command]
+async fn get_picks(app: AppHandle, session: State<'_, SteamSession>) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::picks(SERVER, &token).await)
+}
+
+/// Guarda el estado de un juego en Descubrir, o lo quita con `status` nulo. Devuelve todos los elegidos.
+#[tauri::command]
+async fn set_pick(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    status: Option<String>,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::set_pick(SERVER, &token, appid, status.as_deref()).await)
+}
+
+/// Guarda una acción de Descubrir en el historial del servidor. Sin unirse no hace nada.
+#[tauri::command]
+async fn log_action(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    action: String,
+    appid: Option<u32>,
+) -> Result<(), String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(()) };
+    forget_rejected(&app, users::log_action(SERVER, &token, &action, appid).await).map(|_| ())
 }
 
 /// El aviso de privacidad en su propia ventana (contenido remoto: no va en `capabilities/`).
@@ -290,7 +348,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, get_library, register, list_users, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, register, list_users, get_picks, set_pick, log_action, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

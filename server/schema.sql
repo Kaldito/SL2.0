@@ -7,3 +7,29 @@ CREATE TABLE IF NOT EXISTS users (
   created_at   INTEGER NOT NULL,
   last_login   INTEGER NOT NULL
 );
+
+-- Los juegos que el usuario eligió en Descubrir.
+CREATE TABLE IF NOT EXISTS picks (
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  appid      INTEGER NOT NULL,
+  -- main: el que juega; secondary: el que alterna; banned: no vuelve a salir; completed: lo terminó.
+  status     TEXT NOT NULL CHECK (status IN ('main', 'secondary', 'banned', 'completed')),
+  -- Segundos Unix.
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, appid)
+);
+-- Un solo juego principal y un solo secundario por usuario.
+CREATE UNIQUE INDEX IF NOT EXISTS picks_one_per_slot ON picks (steam_id, status) WHERE status IN ('main', 'secondary');
+
+-- Historial de lo que hace el usuario en Descubrir (`ACTIONS` en src/index.ts). Todavía no se muestra en la app.
+CREATE TABLE IF NOT EXISTS actions (
+  -- Da el orden: varias acciones caen en el mismo segundo.
+  id         INTEGER PRIMARY KEY,
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  action     TEXT NOT NULL,
+  -- El juego sobre el que actuó, si hay uno.
+  appid      INTEGER,
+  -- Segundos Unix.
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS actions_by_user ON actions (steam_id, id);
