@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 /** `playtime` en minutos. */
 type Game = { appid: number; name: string; owned: boolean; playtime: number };
 
-const hours = (minutes: number) => `${(minutes / 60).toLocaleString("es", { maximumFractionDigits: 1 })} h`;
+// Formato fijo: "." para decimales y "," para miles, sin importar el idioma del sistema.
+const num = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format;
+const hours = (minutes: number) => `${num(minutes / 60)} h`;
 
 // Con horas empatadas, `sort` es estable y deja el orden alfabético que manda el backend.
 const sorts = {
@@ -60,9 +62,9 @@ function App() {
       <main className="min-h-screen bg-background p-6 text-foreground">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-semibold">Biblioteca · {games.length} juegos</h1>
+            <h1 className="text-lg font-semibold">Biblioteca · {num(games.length)} juegos</h1>
             <p className="text-sm text-muted-foreground tabular-nums">
-              {`${played}/${games.length} jugados (${games.length ? Math.round((played / games.length) * 100) : 0} %)`}
+              {`${num(played)}/${num(games.length)} jugados (${games.length ? Math.round((played / games.length) * 100) : 0} %) · ${hours(games.reduce((sum, g) => sum + g.playtime, 0))} en total`}
             </p>
           </div>
           <select

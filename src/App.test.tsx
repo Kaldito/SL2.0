@@ -22,10 +22,10 @@ test("mientras dura el login de Steam lo avisa y luego muestra la biblioteca con
 
   approve();
   expect(await screen.findByText("Biblioteca · 2 juegos")).toBeTruthy();
-  expect(screen.getByText("1/2 jugados (50 %)")).toBeTruthy();
+  expect(screen.getByText("1/2 jugados (50 %) · 9.6 h en total")).toBeTruthy();
   expect(screen.getByText("Hitman 2: Silent Assassin").textContent).toContain("Familia");
   expect(screen.getByText("Portal").textContent).not.toContain("Familia");
-  expect(screen.getByText("Portal").textContent).toContain("9,6 h");
+  expect(screen.getByText("Portal").textContent).toContain("9.6 h");
   expect(screen.getByText("Hitman 2: Silent Assassin").textContent).toContain("0 h");
 });
 
@@ -44,12 +44,13 @@ test("si el login falla muestra el error y deja reintentar", async () => {
 test("con una sesión guardada muestra la biblioteca sin pedir login", async () => {
   mockIPC((cmd) => {
     if (cmd === "restore_session") return true;
-    if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 577 }];
+    if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 74070 }];
     throw `no debería llamarse ${cmd}`;
   });
 
   render(<App />);
   expect(await screen.findByText("Biblioteca · 1 juegos")).toBeTruthy();
+  expect(screen.getByText("Portal").textContent).toContain("1,234.5 h");
 });
 
 const names = () => screen.getAllByRole("listitem").map((li) => li.firstChild?.textContent);
