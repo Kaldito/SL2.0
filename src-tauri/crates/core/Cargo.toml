@@ -11,3 +11,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
+reqwest = { version = "0.13.5", features = ["json", "form", "query"] }
+tokio = { version = "1.54.1", features = ["time"] }
+base64 = "0.22.1"
+keyring = "4.2.0"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["macros", "rt"] }

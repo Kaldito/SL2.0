@@ -22,11 +22,11 @@ thiserror = "2.0.21"
 log = "0.4.35"
 
 [build-dependencies]
-tauri-build = "2.7.6"
+tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 steamlibrary-core = { path = "crates/core" }
-tauri = "2.12.7"
+tauri = { version = "2.12.7", features = [] }
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-log = "2.10.2"
 tauri-plugin-single-instance = "2.5.5"

@@ -1,7 +1,58 @@
 //! App Tauri de SteamLibrary. La lógica vive en `steamlibrary-core`.
 
-use tauri::Manager;
+use steamlibrary_core::{
+    auth::{self, Session},
+    library::{self, Game},
+};
+use tauri::{Manager, State, ipc::Channel};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+use tokio::sync::Mutex;
+
+/// La sesión vive del lado de Rust (y su refresh token en el llavero del SO): los tokens nunca llegan al webview.
+/// Mutex de tokio para no soltarlo mientras se renueva: dos renovaciones a la vez podrían invalidar el token guardado.
+#[derive(Default)]
+struct SteamSession(Mutex<Option<Session>>);
+
+/// Manda por `on_qr` la URL del QR (y sus renovaciones) y termina cuando el usuario lo aprueba.
+#[tauri::command]
+async fn login(on_qr: Channel<String>, session: State<'_, SteamSession>) -> Result<(), String> {
+    let s = auth::login_qr(|url| {
+        let _ = on_qr.send(url.to_owned());
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    log::info!("sesión de Steam iniciada");
+    *session.0.lock().await = Some(s);
+    Ok(())
+}
+
+/// Al abrir la app: retoma la sesión guardada. `false` si hay que escanear el QR.
+#[tauri::command]
+async fn restore_session(session: State<'_, SteamSession>) -> Result<bool, String> {
+    let mut current = session.0.lock().await;
+    if current.is_none() {
+        *current = auth::restore().await.map_err(|e| e.to_string())?;
+        if current.is_some() {
+            log::info!("sesión de Steam recuperada");
+        }
+    }
+    Ok(current.is_some())
+}
+
+#[tauri::command]
+async fn get_library(session: State<'_, SteamSession>) -> Result<Vec<Game>, String> {
+    let s = {
+        let mut current = session.0.lock().await;
+        let s = current.as_mut().ok_or("no has iniciado sesión en Steam")?;
+        if s.expired() {
+            *s = auth::refresh(&s.refresh_token).await.map_err(|e| e.to_string())?;
+        }
+        s.clone()
+    };
+    let games = library::fetch(&s).await.map_err(|e| e.to_string())?;
+    log::info!("biblioteca cargada: {} juegos ({} de la familia)", games.len(), games.iter().filter(|g| !g.owned).count());
+    Ok(games)
+}
 
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let level = if cfg!(debug_assertions) {
@@ -53,7 +104,8 @@ pub fn run() {
             log::info!("SteamLibrary {} starting", app.package_info().version);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![])
+        .manage(SteamSession::default())
+        .invoke_handler(tauri::generate_handler![login, restore_session, get_library])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

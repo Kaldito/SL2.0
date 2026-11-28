@@ -40,7 +40,8 @@ Todavía no hay linter configurado.
 ## Arquitectura
 
 - **`src-tauri/crates/core` (`steamlibrary-core`)**: toda la lógica de dominio va aquí, sin depender de Tauri, para poder probarla con `cargo test` sin la app.
-- **`src-tauri/src/lib.rs` (`steamlibrary_lib`)**: capa delgada de Tauri. Registra plugins y los comandos en `generate_handler![]` (hoy vacío). Los comandos nuevos deben delegar en `steamlibrary-core`.
+- **`src-tauri/src/lib.rs` (`steamlibrary_lib`)**: capa delgada de Tauri. Registra plugins y los comandos en `generate_handler![]`. Los comandos nuevos deben delegar en `steamlibrary-core`.
+  - La sesión de Steam (`SteamSession`) vive del lado de Rust; su refresh token se guarda en el llavero del SO (crate `keyring`), nunca en un archivo. Ningún token se manda al webview.
   - `single-instance` debe seguir siendo el **primer** plugin registrado.
   - `tauri-plugin-mcp-bridge` sólo se registra en debug y en `127.0.0.1` (su WebSocket no tiene auth); no quitar esas restricciones.
   - Logs con `tauri-plugin-log` a archivo (dir de logs, rotación), stdout y webview. Usar `log::info!` etc.
