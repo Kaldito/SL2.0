@@ -53,6 +53,21 @@ test("con una sesión guardada muestra la biblioteca sin pedir login", async () 
   expect(screen.getByText("Portal").textContent).toContain("1,234.5 h");
 });
 
+test("cerrar sesión borra la sesión en Rust y vuelve al botón de login", async () => {
+  const calls: string[] = [];
+  mockIPC((cmd) => {
+    calls.push(cmd);
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 0 }];
+  });
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
+  expect(await screen.findByRole("button", { name: "Iniciar sesión con Steam" })).toBeTruthy();
+  expect(calls).toContain("logout");
+  expect(screen.queryByText("Portal")).toBeNull();
+});
+
 const names = () => screen.getAllByRole("listitem").map((li) => li.firstChild?.textContent);
 
 test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden elegido", async () => {

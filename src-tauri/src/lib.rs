@@ -130,6 +130,23 @@ async fn restore_session(app: AppHandle, session: State<'_, SteamSession>) -> Re
     Ok(current.is_some())
 }
 
+/// Olvida la sesión y borra las cookies de Steam del perfil de WebView2, para que `restore_session` no la retome.
+/// No la revoca en Steam: sólo deja de estar en este equipo.
+#[tauri::command]
+async fn logout(app: AppHandle, session: State<'_, SteamSession>) -> Result<(), String> {
+    // El lock se queda hasta el final: así una renovación no vuelve a leer las cookies a medio borrar.
+    let mut current = session.0.lock().await;
+    *current = None;
+    let w = app.get_webview_window("main").ok_or("no se encontró la ventana principal")?;
+    for c in w.cookies().map_err(|e| e.to_string())? {
+        if c.domain().is_some_and(|d| d.ends_with("steampowered.com") || d.ends_with("steamcommunity.com")) {
+            w.delete_cookie(c).map_err(|e| e.to_string())?;
+        }
+    }
+    log::info!("sesión de Steam cerrada");
+    Ok(())
+}
+
 #[tauri::command]
 async fn get_library(app: AppHandle, session: State<'_, SteamSession>) -> Result<Vec<Game>, String> {
     let s = {
@@ -290,7 +307,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, get_library, register, list_users, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, register, list_users, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

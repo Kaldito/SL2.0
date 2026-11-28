@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Dices } from "lucide-react";
+import { Dices, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users } from "@/Users";
@@ -58,6 +58,18 @@ function App() {
       return true;
     });
 
+  // Vuelve a la pantalla de login aunque falle: Rust ya olvidó la sesión.
+  async function logout() {
+    setError(undefined);
+    try {
+      await invoke("logout");
+    } catch (e) {
+      setError(String(e));
+    }
+    setGames(undefined);
+    setPick(undefined);
+  }
+
   // Al abrir la app retoma la sesión guardada; si no hay, se queda el botón de login.
   useEffect(() => {
     load(() => invoke<boolean>("restore_session"));
@@ -67,11 +79,17 @@ function App() {
     const played = games.filter((g) => g.playtime > 0).length;
     return (
       <Tabs defaultValue="library" className="min-h-screen bg-background p-6 text-foreground">
-        <TabsList>
-          <TabsTrigger value="library">Biblioteca</TabsTrigger>
-          <TabsTrigger value="discover">Descubrir</TabsTrigger>
-          <TabsTrigger value="users">Usuarios</TabsTrigger>
-        </TabsList>
+        <div className="flex items-center justify-between gap-2">
+          <TabsList>
+            <TabsTrigger value="library">Biblioteca</TabsTrigger>
+            <TabsTrigger value="discover">Descubrir</TabsTrigger>
+            <TabsTrigger value="users">Usuarios</TabsTrigger>
+          </TabsList>
+          <Button variant="ghost" size="sm" onClick={logout}>
+            <LogOut />
+            Cerrar sesión
+          </Button>
+        </div>
         <TabsContent value="library" className="text-base">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
