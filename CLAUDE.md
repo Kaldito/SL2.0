@@ -62,6 +62,11 @@ Todavía no hay linter configurado.
 
 `.mcp.json` configura el MCP de Tauri (`@hypothesi/tauri-mcp-server`), que se conecta a la app corriendo en `pnpm tauri dev` a través del mcp-bridge para inspeccionarla y probarla.
 
+## Ramas
+
+- Se trabaja en `develop`: ahí van los commits del día a día.
+- `main` sólo recibe PRs desde `develop`, y cada merge es una versión nueva: en `develop` subir `"version"` en `src-tauri/tauri.conf.json`, abrir el PR a `main`, mergearlo y correr `pnpm release` desde `main` actualizado (el release crea el tag sobre `main` en GitHub).
+
 ## Commits
 
 Usamos [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/):

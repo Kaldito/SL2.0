@@ -12,6 +12,8 @@ pub struct Game {
     pub name: String,
     /// `false` si el juego viene del préstamo familiar.
     pub owned: bool,
+    /// Minutos que lo ha jugado el usuario.
+    pub playtime: u32,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +27,9 @@ struct OwnedGame {
     appid: u32,
     #[serde(default)]
     name: String,
+    /// En minutos.
+    #[serde(default)]
+    playtime_forever: u32,
 }
 
 #[derive(Deserialize)]
@@ -46,6 +51,9 @@ struct SharedApp {
     owner_steamids: Vec<String>,
     /// 0 = se puede jugar, 1 = su licencia no se presta, 3 = juego gratis.
     exclude_reason: i32,
+    /// Lo que lo ha jugado quien pide la lista (no el dueño), en minutos.
+    #[serde(default)]
+    rt_playtime: u32,
 }
 
 /// Junta las dos listas, porque ninguna trae todo: `GetOwnedGames` no incluye la
@@ -53,7 +61,7 @@ struct SharedApp {
 fn merge(steamid: &str, owned: Vec<OwnedGame>, shared: Vec<SharedApp>) -> Vec<Game> {
     let mut games: HashMap<u32, Game> = owned
         .into_iter()
-        .map(|g| (g.appid, Game { appid: g.appid, name: g.name, owned: true }))
+        .map(|g| (g.appid, Game { appid: g.appid, name: g.name, owned: true, playtime: g.playtime_forever }))
         .collect();
     for app in shared {
         let owned = app.owner_steamids.iter().any(|id| id == steamid);
@@ -61,7 +69,7 @@ fn merge(steamid: &str, owned: Vec<OwnedGame>, shared: Vec<SharedApp>) -> Vec<Ga
         if owned || app.exclude_reason == 0 {
             games
                 .entry(app.appid)
-                .or_insert(Game { appid: app.appid, name: app.name, owned });
+                .or_insert(Game { appid: app.appid, name: app.name, owned, playtime: app.rt_playtime });
         }
     }
     let mut games: Vec<Game> = games.into_values().collect();
@@ -126,8 +134,8 @@ mod tests {
         let shared: SharedApps = serde_json::from_str(
             r#"{"apps": [
                 {"appid": 400, "name": "Portal", "owner_steamids": ["76561198000000001"], "exclude_reason": 0},
-                {"appid": 440, "name": "Team Fortress 2", "owner_steamids": ["76561198000000001"], "exclude_reason": 3},
-                {"appid": 6850, "name": "Hitman 2: Silent Assassin", "owner_steamids": ["76561198000000002"], "exclude_reason": 0},
+                {"appid": 440, "name": "Team Fortress 2", "owner_steamids": ["76561198000000001"], "exclude_reason": 3, "rt_playtime": 43},
+                {"appid": 6850, "name": "Hitman 2: Silent Assassin", "owner_steamids": ["76561198000000002"], "exclude_reason": 0, "rt_playtime": 120},
                 {"appid": 252490, "name": "Rust", "owner_steamids": ["76561198000000002"], "exclude_reason": 1},
                 {"appid": 1426210, "name": "It Takes Two", "owner_steamids": ["76561198000000002", "76561198000000001"], "exclude_reason": 1}
             ]}"#,
@@ -136,15 +144,15 @@ mod tests {
 
         let games = merge(ME, owned.games, shared.apps);
 
-        let got: Vec<(&str, bool)> = games.iter().map(|g| (g.name.as_str(), g.owned)).collect();
+        let got: Vec<(&str, bool, u32)> = games.iter().map(|g| (g.name.as_str(), g.owned, g.playtime)).collect();
         assert_eq!(
             got,
             [
-                ("Hitman 2: Silent Assassin", false),
-                ("It Takes Two", true),
-                ("Portal", true),
-                ("Team Fortress 2", true),
-                ("Wallpaper Engine", true),
+                ("Hitman 2: Silent Assassin", false, 120),
+                ("It Takes Two", true, 0),
+                ("Portal", true, 577),
+                ("Team Fortress 2", true, 43),
+                ("Wallpaper Engine", true, 10),
             ]
         );
     }
