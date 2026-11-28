@@ -2,13 +2,31 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 
-type Game = { appid: number; name: string; owned: boolean };
+/** `playtime` en minutos. */
+type Game = { appid: number; name: string; owned: boolean; playtime: number };
+
+const hours = (minutes: number) => `${(minutes / 60).toLocaleString("es", { maximumFractionDigits: 1 })} h`;
+
+// Con horas empatadas, `sort` es estable y deja el orden alfabético que manda el backend.
+const sorts = {
+  "name-asc": ["Nombre (A-Z)", (a, b) => a.name.localeCompare(b.name, "es")],
+  "name-desc": ["Nombre (Z-A)", (a, b) => b.name.localeCompare(a.name, "es")],
+  "playtime-desc": ["Más horas jugadas", (a, b) => b.playtime - a.playtime],
+  "playtime-asc": ["Menos horas jugadas", (a, b) => a.playtime - b.playtime],
+} satisfies Record<string, [string, (a: Game, b: Game) => number]>;
+type Sort = keyof typeof sorts;
+
+function savedSort(): Sort {
+  const sort = localStorage.getItem("sort");
+  return sort && Object.hasOwn(sorts, sort) ? (sort as Sort) : "name-asc";
+}
 
 function App() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [games, setGames] = useState<Game[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
+  const [sort, setSort] = useState(savedSort);
 
   async function load(signIn: () => Promise<boolean>) {
     setError(undefined);
@@ -37,14 +55,40 @@ function App() {
   }, []);
 
   if (games) {
+    const played = games.filter((g) => g.playtime > 0).length;
     return (
       <main className="min-h-screen bg-background p-6 text-foreground">
-        <h1 className="mb-4 text-lg font-semibold">Biblioteca · {games.length} juegos</h1>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h1 className="text-lg font-semibold">Biblioteca · {games.length} juegos</h1>
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {`${played}/${games.length} jugados (${games.length ? Math.round((played / games.length) * 100) : 0} %)`}
+            </p>
+          </div>
+          <select
+            aria-label="Ordenar"
+            className="rounded-md border bg-background px-2 py-1 text-sm"
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value as Sort);
+              localStorage.setItem("sort", e.target.value);
+            }}
+          >
+            {Object.entries(sorts).map(([value, [label]]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
         <ul className="divide-y">
-          {games.map((g) => (
-            <li key={g.appid} className="flex items-center justify-between py-2">
+          {[...games].sort(sorts[sort][1]).map((g) => (
+            <li key={g.appid} className="flex items-center justify-between gap-2 py-2">
               {g.name}
-              {!g.owned && <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">Familia</span>}
+              <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground tabular-nums">
+                {!g.owned && <span className="rounded bg-muted px-2 py-0.5 text-xs">Familia</span>}
+                {hours(g.playtime)}
+              </span>
             </li>
           ))}
         </ul>
