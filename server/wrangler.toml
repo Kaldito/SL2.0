@@ -1,0 +1,14 @@
+name = "sl2"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sl2"
+# Creada con `pnpm wrangler d1 create sl2 --location=enam`. `wrangler dev` usa una copia local, no ésta.
+database_id = "477895e2-ea1a-4085-9cdd-bba67eb6ceb6"
+
+# La app en debug usa esta dirección (`SERVER` en src-tauri/src/lib.rs).
+[dev]
+ip = "127.0.0.1"
+port = 8787

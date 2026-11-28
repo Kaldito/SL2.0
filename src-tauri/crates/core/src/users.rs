@@ -1,0 +1,86 @@
+//! La cuenta en el servidor de SL2.0 (`server/`): registro con Steam OpenID y lista de usuarios.
+//! El servidor es quien verifica con Steam la respuesta de OpenID; la app sólo se la reenvía.
+
+use reqwest::{StatusCode, Url, header::CONTENT_TYPE};
+use serde::{Deserialize, Serialize};
+
+use crate::{Error, Result};
+
+#[derive(Serialize, Deserialize)]
+pub struct User {
+    pub steam_id: String,
+    pub persona_name: String,
+    pub avatar_url: Option<String>,
+}
+
+fn return_to(server: &str) -> String {
+    format!("{server}/openid/return")
+}
+
+/// La página de Steam donde el usuario confirma quién es. Al aceptar, Steam redirige a `return_to` con la respuesta firmada.
+pub fn login_url(server: &str) -> Url {
+    let return_to = return_to(server);
+    Url::parse_with_params(
+        "https://steamcommunity.com/openid/login",
+        [
+            ("openid.ns", "http://specs.openid.net/auth/2.0"),
+            ("openid.mode", "checkid_setup"),
+            ("openid.return_to", return_to.as_str()),
+            ("openid.realm", server),
+            ("openid.identity", "http://specs.openid.net/auth/2.0/identifier_select"),
+            ("openid.claimed_id", "http://specs.openid.net/auth/2.0/identifier_select"),
+        ],
+    )
+    .expect("la URL de OpenID es fija")
+}
+
+/// Si `url` es la redirección de Steam a `return_to`, que trae la respuesta de OpenID.
+pub fn is_return(server: &str, url: &Url) -> bool {
+    url.as_str().split(['?', '#']).next() == Some(return_to(server).as_str())
+}
+
+/// Cambia la respuesta de OpenID por el token del servidor.
+pub async fn register(server: &str, response: &Url) -> Result<String> {
+    let res = reqwest::Client::new()
+        .post(format!("{server}/login"))
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(response.query().unwrap_or_default().to_owned())
+        .send()
+        .await?;
+    if !res.status().is_success() {
+        return Err(Error::Server(res.status().as_u16()));
+    }
+    Ok(res.text().await?)
+}
+
+/// Los usuarios registrados. `None` si el servidor ya no acepta el token (caducó o se borró la cuenta).
+pub async fn list(server: &str, token: &str) -> Result<Option<Vec<User>>> {
+    let res = reqwest::Client::new().get(format!("{server}/users")).bearer_auth(token).send().await?;
+    match res.status() {
+        StatusCode::UNAUTHORIZED => Ok(None),
+        s if s.is_success() => Ok(Some(res.json().await?)),
+        s => Err(Error::Server(s.as_u16())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    #[test]
+    fn steam_vuelve_al_return_to_del_servidor() {
+        let server = "http://127.0.0.1:8787";
+        let login = login_url(server);
+        let params: HashMap<_, _> = login.query_pairs().collect();
+        assert_eq!(params["openid.return_to"], "http://127.0.0.1:8787/openid/return");
+        assert_eq!(params["openid.realm"], server);
+
+        let back = Url::parse("http://127.0.0.1:8787/openid/return?openid.mode=id_res&openid.sig=x").unwrap();
+        assert!(is_return(server, &back));
+        assert!(!is_return(server, &login));
+        assert!(!is_return(server, &Url::parse("http://127.0.0.1:8787/openid/returned").unwrap()));
+        assert!(!is_return(server, &Url::parse("https://otra.web/openid/return?openid.mode=id_res").unwrap()));
+    }
+}

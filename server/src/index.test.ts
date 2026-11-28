@@ -1,0 +1,67 @@
+import { expect, test } from "vitest";
+import { sign, verify, verifyOpenId } from "./index";
+
+const RETURN_TO = "https://api.example/openid/return";
+const ME = "76561198000000001";
+
+/** Lo que manda Steam al redirigir a `return_to`, emitido hace `ageMs`. */
+function steamResponse(ageMs = 0) {
+  const issued = new Date(Date.now() - ageMs).toISOString().slice(0, 19) + "Z";
+  return new URLSearchParams({
+    "openid.ns": "http://specs.openid.net/auth/2.0",
+    "openid.mode": "id_res",
+    "openid.op_endpoint": "https://steamcommunity.com/openid/login",
+    "openid.claimed_id": `https://steamcommunity.com/openid/id/${ME}`,
+    "openid.identity": `https://steamcommunity.com/openid/id/${ME}`,
+    "openid.return_to": RETURN_TO,
+    "openid.response_nonce": `${issued}abc123`,
+    "openid.assoc_handle": "1234567890",
+    "openid.signed": "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle",
+    "openid.sig": "firma",
+  });
+}
+
+/** Steam contestando a `check_authentication`; guarda lo que se le preguntó. */
+function steam(valid: boolean) {
+  const asked: URLSearchParams[] = [];
+  const fetcher = (async (_url: string, init: RequestInit) => {
+    asked.push(init.body as URLSearchParams);
+    return new Response(`ns:http://specs.openid.net/auth/2.0\nis_valid:${valid}\n`);
+  }) as typeof fetch;
+  return { fetcher, asked };
+}
+
+test("acepta la respuesta de OpenID sólo si Steam confirma que la firmó para nuestro return_to", async () => {
+  const ok = steam(true);
+  expect(await verifyOpenId(steamResponse(), RETURN_TO, ok.fetcher)).toBe(ME);
+  expect(ok.asked[0].get("openid.mode")).toBe("check_authentication");
+  expect(ok.asked[0].get("openid.sig")).toBe("firma");
+
+  expect(await verifyOpenId(steamResponse(), RETURN_TO, steam(false).fetcher)).toBeNull();
+});
+
+test("rechaza sin preguntarle a Steam las respuestas para otra web, viejas o con campos sin firmar", async () => {
+  const { fetcher, asked } = steam(true);
+  expect(await verifyOpenId(steamResponse(), "https://otra.web/openid/return", fetcher)).toBeNull();
+  expect(await verifyOpenId(steamResponse(10 * 60 * 1000), RETURN_TO, fetcher)).toBeNull();
+
+  const unsigned = steamResponse();
+  unsigned.set("openid.signed", "signed,op_endpoint,identity,response_nonce,assoc_handle");
+  expect(await verifyOpenId(unsigned, RETURN_TO, fetcher)).toBeNull();
+
+  const notSteam = steamResponse();
+  notSteam.set("openid.claimed_id", "https://otra.web/openid/id/76561198000000001");
+  expect(await verifyOpenId(notSteam, RETURN_TO, fetcher)).toBeNull();
+
+  expect(asked).toHaveLength(0);
+});
+
+test("el token sólo vale con nuestra firma, sin cambios y antes de caducar", async () => {
+  const token = await sign(ME, 2000, "secreto");
+  expect(await verify(token, "secreto", 1000)).toBe(ME);
+  expect(await verify(token, "otro-secreto", 1000)).toBeNull();
+  expect(await verify(token, "secreto", 3000)).toBeNull();
+  expect(await verify(token.replace(ME, "76561198000000002"), "secreto", 1000)).toBeNull();
+  expect(await verify(token.replace(".2000.", ".9999."), "secreto", 1000)).toBeNull();
+  expect(await verify("basura", "secreto", 1000)).toBeNull();
+});

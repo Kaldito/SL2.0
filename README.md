@@ -1,4 +1,4 @@
-# SteamLibrary 2.0
+# SL2.0
 
 App de escritorio hecha con Tauri 2.
 

@@ -1,0 +1,99 @@
+// API de SL2.0: registra a los usuarios con Steam OpenID y lista a los registrados.
+
+export interface Env {
+  DB: D1Database;
+  /** Web API key de Steam, para el nombre y el avatar (`GetPlayerSummaries`). */
+  STEAM_API_KEY: string;
+  /** Con lo que se firman los tokens; si cambia, todos tienen que volver a unirse. */
+  TOKEN_SECRET: string;
+}
+
+const STEAM_OPENID = "https://steamcommunity.com/openid/login";
+const TOKEN_TTL = 365 * 24 * 60 * 60;
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (req.method === "POST" && url.pathname === "/login") return login(req, env, `${url.origin}/openid/return`);
+    if (req.method === "GET" && url.pathname === "/users") return users(req, env);
+    return new Response("no encontrado", { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;
+
+/** Recibe los `openid.*` con los que Steam redirigió a `return_to`, registra al usuario y le da un token. */
+async function login(req: Request, env: Env, returnTo: string) {
+  const steamid = await verifyOpenId(new URLSearchParams(await req.text()), returnTo);
+  if (!steamid) return new Response("Steam no confirmó tu identidad", { status: 401 });
+  const { name, avatar } = await profile(steamid, env.STEAM_API_KEY);
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    `INSERT INTO users (steam_id, persona_name, avatar_url, created_at, last_login) VALUES (?1, ?2, ?3, ?4, ?4)
+     ON CONFLICT (steam_id) DO UPDATE SET persona_name = excluded.persona_name, avatar_url = excluded.avatar_url, last_login = excluded.last_login`,
+  )
+    .bind(steamid, name, avatar, now)
+    .run();
+  return new Response(await sign(steamid, now + TOKEN_TTL, env.TOKEN_SECRET));
+}
+
+async function users(req: Request, env: Env) {
+  const token = req.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
+  const steamid = await verify(token, env.TOKEN_SECRET);
+  // Si se borró al usuario de la tabla, su token deja de valer y la app le vuelve a ofrecer unirse.
+  if (!steamid || !(await env.DB.prepare("SELECT 1 FROM users WHERE steam_id = ?1").bind(steamid).first())) {
+    return new Response("token inválido", { status: 401 });
+  }
+  const { results } = await env.DB.prepare("SELECT steam_id, persona_name, avatar_url FROM users ORDER BY created_at").all();
+  return Response.json(results);
+}
+
+/** El SteamID64 si Steam confirma que firmó esta respuesta para nuestro `return_to`; si no, `null`. */
+export async function verifyOpenId(params: URLSearchParams, returnTo: string, fetcher: typeof fetch = fetch) {
+  const signed = params.get("openid.signed")?.split(",") ?? [];
+  const claimed = params.get("openid.claimed_id")?.match(/^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/);
+  // El nonce empieza con la hora en que Steam la emitió: una respuesta vieja no se acepta.
+  const issued = Date.parse(params.get("openid.response_nonce")?.slice(0, 20) ?? "");
+  if (
+    params.get("openid.mode") !== "id_res" ||
+    // Sin esto valdría una respuesta que Steam firmó para otra web.
+    params.get("openid.return_to") !== returnTo ||
+    !["claimed_id", "return_to", "response_nonce"].every((f) => signed.includes(f)) ||
+    !(Date.now() - issued < 5 * 60 * 1000) ||
+    !claimed
+  ) {
+    return null;
+  }
+  const check = new URLSearchParams(params);
+  check.set("openid.mode", "check_authentication");
+  const res = await fetcher(STEAM_OPENID, { method: "POST", body: check });
+  return /^is_valid:true$/m.test(await res.text()) ? claimed[1] : null;
+}
+
+async function profile(steamid: string, key: string) {
+  const url = `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?${new URLSearchParams({ key, steamids: steamid })}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`GetPlayerSummaries respondió ${res.status}`);
+  const { response } = await res.json<{ response: { players: { personaname: string; avatarfull: string }[] } }>();
+  const p = response.players[0];
+  return { name: p?.personaname ?? steamid, avatar: p?.avatarfull ?? null };
+}
+
+const encoder = new TextEncoder();
+const hmacKey = (secret: string) =>
+  crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** `<steamid>.<caducidad>.<firma>`. La app lee el steamid del principio. */
+export async function sign(steamid: string, exp: number, secret: string) {
+  const payload = `${steamid}.${exp}`;
+  return `${payload}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(payload)))}`;
+}
+
+/** El steamid del token si lo firmamos nosotros y no ha caducado; si no, `null`. */
+export async function verify(token: string, secret: string, now = Date.now() / 1000) {
+  const parts = token.split(".");
+  const [steamid, exp, sig] = parts;
+  if (parts.length !== 3 || !/^[0-9a-f]{64}$/.test(sig) || !(Number(exp) > now)) return null;
+  const bytes = Uint8Array.from(sig.match(/../g)!, (h) => parseInt(h, 16));
+  const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), bytes, encoder.encode(`${steamid}.${exp}`));
+  return ok ? steamid : null;
+}

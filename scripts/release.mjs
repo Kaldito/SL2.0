@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const repo = "Kaldito/SteamLibrary2.0";
+const repo = "Kaldito/SL2.0";
 const { version, productName } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const tag = `v${version}`;
 const dir = "src-tauri/target/release/bundle/nsis";

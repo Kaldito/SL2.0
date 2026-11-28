@@ -1,7 +1,7 @@
 [package]
 name = "steamlibrary-core"
 version = "0.1.0"
-description = "Lógica de SteamLibrary sin dependencias de Tauri"
+description = "Lógica de SL2.0 sin dependencias de Tauri"
 edition = "2024"
 rust-version = "1.90"
 publish = false

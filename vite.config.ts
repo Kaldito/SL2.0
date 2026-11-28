@@ -32,6 +32,8 @@ export default defineConfig(() => ({
   },
 
   test: {
+    // `server/` tiene sus propios tests.
+    include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
   },

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Users } from "@/Users";
 
 /** `playtime` en minutos. */
 type Game = { appid: number; name: string; owned: boolean; playtime: number };
@@ -24,6 +25,9 @@ function savedSort(): Sort {
   const sort = localStorage.getItem("sort");
   return sort && Object.hasOwn(sorts, sort) ? (sort as Sort) : "name-asc";
 }
+
+// Los términos de la Steam Web API piden que no parezca que Valve respalda la app.
+const notAffiliated = <p className="mt-8 text-center text-xs text-muted-foreground">SL2.0 no está afiliada con Valve ni con Steam.</p>;
 
 function App() {
   const [loggingIn, setLoggingIn] = useState(false);
@@ -66,6 +70,7 @@ function App() {
         <TabsList>
           <TabsTrigger value="library">Biblioteca</TabsTrigger>
           <TabsTrigger value="discover">Descubrir</TabsTrigger>
+          <TabsTrigger value="users">Usuarios</TabsTrigger>
         </TabsList>
         <TabsContent value="library" className="text-base">
           <div className="mb-4 flex items-center justify-between gap-2">
@@ -127,6 +132,10 @@ function App() {
             </div>
           )}
         </TabsContent>
+        <TabsContent value="users">
+          <Users />
+        </TabsContent>
+        {notAffiliated}
       </Tabs>
     );
   }
@@ -149,6 +158,7 @@ function App() {
           {error}
         </p>
       )}
+      {notAffiliated}
     </main>
   );
 }
