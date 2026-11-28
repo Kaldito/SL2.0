@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { LogOut } from "lucide-react";
+import { LogOut, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users } from "@/Users";
@@ -38,6 +38,14 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [sort, setSort] = useState(savedSort);
   const [completedHours, setCompletedHours] = useState(savedCompletedHours);
+  // main.tsx ya puso la clase `dark` guardada antes del primer render.
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+
+  function toggleTheme() {
+    document.documentElement.classList.toggle("dark", !dark);
+    localStorage.setItem("theme", dark ? "light" : "dark");
+    setDark(!dark);
+  }
 
   async function load(signIn: () => Promise<boolean>) {
     setError(undefined);
@@ -88,10 +96,15 @@ function App() {
             <TabsTrigger value="users">Usuarios</TabsTrigger>
             <TabsTrigger value="settings">Ajustes</TabsTrigger>
           </TabsList>
-          <Button variant="ghost" size="sm" onClick={logout}>
-            <LogOut />
-            Cerrar sesión
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" aria-label={dark ? "Modo claro" : "Modo oscuro"} onClick={toggleTheme}>
+              {dark ? <Sun /> : <Moon />}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={logout}>
+              <LogOut />
+              Cerrar sesión
+            </Button>
+          </div>
         </div>
         <TabsContent value="library" className="text-base">
           <div className="mb-4 flex items-center justify-between gap-2">

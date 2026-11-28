@@ -127,3 +127,20 @@ test("cuenta como completados los juegos con las horas de Ajustes o más y recue
   render(<App />);
   expect(await screen.findByText(/· 3 completados ·/)).toBeTruthy();
 });
+
+test("el botón de tema alterna el modo oscuro y lo guarda", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [];
+    if (cmd === "get_picks") return null;
+  });
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Modo oscuro" }));
+  expect(document.documentElement.classList.contains("dark")).toBe(true);
+  expect(localStorage.getItem("theme")).toBe("dark");
+
+  fireEvent.click(screen.getByRole("button", { name: "Modo claro" }));
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
+  expect(localStorage.getItem("theme")).toBe("light");
+});
