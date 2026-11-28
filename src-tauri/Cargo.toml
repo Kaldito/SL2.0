@@ -1,0 +1,44 @@
+[package]
+name = "steamlibrary"
+version = "0.1.0"
+description = "SteamLibrary 2.0"
+authors = ["Dante Kaled"]
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[lib]
+# El sufijo `_lib` evita que el nombre de la lib choque con el del binario en Windows.
+name = "steamlibrary_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[workspace]
+members = ["crates/core"]
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+log = "0.4.35"
+
+[build-dependencies]
+tauri-build = "2.7.6"
+
+[dependencies]
+steamlibrary-core = { path = "crates/core" }
+tauri = "2.12.7"
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-log = "2.10.2"
+tauri-plugin-single-instance = "2.5.5"
+tokio = { version = "1.54.1", features = ["sync"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+
+# Guía de optimización: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

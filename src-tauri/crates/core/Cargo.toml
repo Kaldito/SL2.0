@@ -1,0 +1,13 @@
+[package]
+name = "steamlibrary-core"
+version = "0.1.0"
+description = "Lógica de SteamLibrary sin dependencias de Tauri"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
