@@ -22,7 +22,7 @@ test("mientras dura el login de Steam lo avisa y luego muestra la biblioteca con
 
   approve();
   expect(await screen.findByText("Biblioteca · 2 juegos")).toBeTruthy();
-  expect(screen.getByText("1/2 jugados (50 %) · 9.6 h en total")).toBeTruthy();
+  expect(screen.getByText("1/2 jugados (50 %) · 0 completados · 9.6 h en total")).toBeTruthy();
   expect(screen.getByText("Hitman 2: Silent Assassin").textContent).toContain("Familia");
   expect(screen.getByText("Portal").textContent).not.toContain("Familia");
   expect(screen.getByText("Portal").textContent).toContain("9.6 h");
@@ -124,4 +124,31 @@ test("la pestaña Descubrir elige un juego al azar de la biblioteca", async () =
   expect(screen.getByText("Hitman 2: Silent Assassin")).toBeTruthy();
   expect(screen.getByText("Sin jugar todavía · Familia")).toBeTruthy();
   random.mockRestore();
+});
+
+test("cuenta como completados los juegos con las horas de Ajustes o más y recuerda el valor", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") {
+      return [
+        { appid: 400, name: "Portal", owned: true, playtime: 600 },
+        { appid: 440, name: "Team Fortress 2", owned: true, playtime: 599 },
+        { appid: 620, name: "Portal 2", owned: true, playtime: 120 },
+      ];
+    }
+  });
+
+  const { unmount } = render(<App />);
+  expect(await screen.findByText(/· 1 completados ·/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Ajustes" }));
+  const input = await screen.findByRole("spinbutton", { name: "Horas para contar un juego como completado" });
+  fireEvent.change(input, { target: { value: "2" } });
+  fireEvent.change(input, { target: { value: "" } }); // un campo vacío no cambia el valor
+  fireEvent.click(screen.getByRole("tab", { name: "Biblioteca" }));
+  expect(await screen.findByText(/· 3 completados ·/)).toBeTruthy();
+
+  unmount();
+  render(<App />);
+  expect(await screen.findByText(/· 3 completados ·/)).toBeTruthy();
 });
