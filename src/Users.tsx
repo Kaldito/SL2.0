@@ -55,8 +55,8 @@ export function Users() {
           <div>
             <h2 className="text-2xl font-semibold">Únete a SL2.0</h2>
             <p className="max-w-md text-muted-foreground">
-              Al unirte guardamos tu SteamID, tu nombre y tu avatar de Steam, y cuándo te uniste. Los demás usuarios verán
-              tu nombre y tu avatar en esta lista.
+              Al unirte guardamos tu SteamID, tu nombre y tu avatar de Steam, cuándo te uniste y los juegos que elijas en
+              Descubrir. Los demás usuarios verán tu nombre y tu avatar en esta lista.
             </p>
           </div>
           <Button onClick={join} disabled={joining}>

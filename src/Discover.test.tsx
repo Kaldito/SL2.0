@@ -1,0 +1,115 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { Discover } from "./Discover";
+
+const games = [
+  { appid: 6850, name: "Hitman 2: Silent Assassin", owned: false, playtime: 0 },
+  { appid: 400, name: "Portal", owned: true, playtime: 600 },
+  { appid: 620, name: "Portal 2", owned: true, playtime: 120 },
+];
+
+type Pick = { appid: number; status: string };
+
+/** El servidor: guarda los juegos elegidos como lo haría la D1. */
+function server(picks: Pick[] | null = []) {
+  const calls: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "get_picks") return picks;
+    if (cmd === "set_pick") {
+      const { appid, status } = args as Pick;
+      calls.push(args);
+      picks = picks!.filter((p) => p.appid !== appid).concat(status ? [{ appid, status }] : []);
+      return picks;
+    }
+  });
+  return calls;
+}
+
+const random = vi.spyOn(Math, "random");
+afterEach(() => random.mockReset());
+
+test("sin unirse sólo se puede tirar otra vez, sin repetir el juego, y recuerda el filtro de sin completar", async () => {
+  server(null);
+  random.mockReturnValue(0);
+
+  const { unmount } = render(<Discover games={games} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Elige por mí" }));
+  expect(screen.getByText("Sin jugar todavía · Familia")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /hasta el final/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /No me lo vuelvas/ })).toBeNull();
+  expect(screen.getByText(/Únete a SL2.0/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Hoy no, tira otra vez" }));
+  expect(screen.getByText("Portal")).toBeTruthy();
+  expect(screen.getByText("10 h jugadas")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Sólo juegos sin completar/ }));
+  expect(screen.getByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
+  unmount();
+  render(<Discover games={games} completedHours={10} />);
+  expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /Sólo juegos sin completar/ })).checked).toBe(true);
+});
+
+test("vetar guarda el juego y tira otra vez; aceptar lo deja como principal y ya no se tira por él", async () => {
+  const calls = server();
+  random.mockReturnValue(0);
+
+  render(<Discover games={games} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Elige por mí" }));
+  fireEvent.click(screen.getByRole("button", { name: "No me lo vuelvas a sugerir" }));
+  expect(await screen.findByText("Portal")).toBeTruthy();
+  expect(screen.getByText(/entre tus 2 juegos/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "¡Me lo juego hasta el final!" }));
+  const playing = await screen.findByRole("region", { name: "Estás jugando" });
+  expect(playing.textContent).toContain("Portal");
+  expect(screen.queryByRole("button", { name: "Elige por mí" })).toBeNull();
+  expect(calls).toEqual([
+    { appid: 6850, status: "banned" },
+    { appid: 400, status: "main" },
+  ]);
+});
+
+test("con principal y secundario no se puede tirar; terminar sólo se habilita con las horas de completado", async () => {
+  const calls = server([
+    { appid: 400, status: "main" },
+    { appid: 6850, status: "banned" },
+  ]);
+  random.mockReturnValue(0);
+
+  render(<Discover games={games} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Elegir un juego secundario" }));
+  // Hitman está vetado y Portal es el principal: sólo queda Portal 2.
+  expect(screen.getByText(/entre tus 1 juegos/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Elige por mí" }));
+  fireEvent.click(screen.getByRole("button", { name: "¡Me lo juego hasta el final!" }));
+
+  const secondary = await screen.findByRole("region", { name: "Tu juego secundario" });
+  expect(secondary.textContent).toContain("Portal 2");
+  expect(screen.queryByRole("button", { name: "Elige por mí" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Elegir un juego secundario" })).toBeNull();
+
+  const [mainDone, secondaryDone] = screen.getAllByRole<HTMLButtonElement>("button", { name: "¡Lo terminé!" });
+  expect(secondaryDone.disabled).toBe(true);
+  fireEvent.click(mainDone);
+  expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
+  expect(calls.at(-1)).toEqual({ appid: 400, status: "completed" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
+  // Portal 2 vuelve a poder salir; Portal ya está terminado. No se tira solo.
+  await screen.findByText(/entre tus 1 juegos/);
+  expect(screen.getByRole("button", { name: "Elige por mí" })).toBeTruthy();
+  expect(calls.at(-1)).toEqual({ appid: 620, status: null });
+});
+
+test("cambiar de juego lo quita y tira al instante sin repetirlo", async () => {
+  const calls = server([{ appid: 6850, status: "main" }]);
+  random.mockReturnValue(0);
+
+  render(<Discover games={games} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cambiar de juego" }));
+  expect(await screen.findByRole("button", { name: "¡Me lo juego hasta el final!" })).toBeTruthy();
+  expect(screen.getByText("Portal")).toBeTruthy();
+  expect(calls).toEqual([{ appid: 6850, status: null }]);
+});

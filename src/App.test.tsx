@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import App from "./App";
@@ -98,32 +98,6 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
   render(<App />);
   await screen.findByText("Biblioteca · 3 juegos");
   expect(names()).toEqual(["Portal", "Hitman 2: Silent Assassin", "Team Fortress 2"]);
-});
-
-test("la pestaña Descubrir elige un juego al azar de la biblioteca", async () => {
-  mockIPC((cmd) => {
-    if (cmd === "restore_session") return true;
-    if (cmd === "get_library") {
-      return [
-        { appid: 6850, name: "Hitman 2: Silent Assassin", owned: false, playtime: 0 },
-        { appid: 400, name: "Portal", owned: true, playtime: 577 },
-      ];
-    }
-  });
-  const random = vi.spyOn(Math, "random");
-
-  render(<App />);
-  fireEvent.click(await screen.findByRole("tab", { name: "Descubrir" }));
-  random.mockReturnValueOnce(0.9);
-  fireEvent.click(await screen.findByRole("button", { name: "Elige por mí" }));
-  expect(screen.getByText("Portal")).toBeTruthy();
-  expect(screen.getByText("9.6 h jugadas")).toBeTruthy();
-
-  random.mockReturnValueOnce(0);
-  fireEvent.click(screen.getByRole("button", { name: "Elegir otro" }));
-  expect(screen.getByText("Hitman 2: Silent Assassin")).toBeTruthy();
-  expect(screen.getByText("Sin jugar todavía · Familia")).toBeTruthy();
-  random.mockRestore();
 });
 
 test("cuenta como completados los juegos con las horas de Ajustes o más y recuerda el valor", async () => {

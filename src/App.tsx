@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Dices, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users } from "@/Users";
-
-/** `playtime` en minutos. */
-type Game = { appid: number; name: string; owned: boolean; playtime: number };
-
-// Formato fijo: "." para decimales y "," para miles, sin importar el idioma del sistema.
-const num = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format;
-const hours = (minutes: number) => `${num(minutes / 60)} h`;
+import { Discover } from "@/Discover";
+import { type Game, hours, num } from "@/lib/games";
 
 // Con horas empatadas, `sort` es estable y deja el orden alfabético que manda el backend.
 const sorts = {
@@ -41,7 +36,6 @@ function App() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [sort, setSort] = useState(savedSort);
-  const [pick, setPick] = useState<Game>();
   const [completedHours, setCompletedHours] = useState(savedCompletedHours);
 
   async function load(signIn: () => Promise<boolean>) {
@@ -74,7 +68,6 @@ function App() {
       setError(String(e));
     }
     setGames(undefined);
-    setPick(undefined);
   }
 
   // Al abrir la app retoma la sesión guardada; si no hay, se queda el botón de login.
@@ -136,28 +129,7 @@ function App() {
           </ul>
         </TabsContent>
         <TabsContent value="discover" className="flex flex-col items-center justify-center gap-6 py-16 text-center">
-          <div>
-            <h2 className="text-2xl font-semibold">¿No sabes qué jugar?</h2>
-            <p className="text-muted-foreground">Deja que el azar elija entre tus {num(games.length)} juegos.</p>
-          </div>
-          <Button
-            size="lg"
-            className="h-14 px-8 text-lg"
-            disabled={!games.length}
-            onClick={() => setPick(games[Math.floor(Math.random() * games.length)])}
-          >
-            <Dices className="size-6" />
-            {pick ? "Elegir otro" : "Elige por mí"}
-          </Button>
-          {pick && (
-            <div aria-live="polite" className="rounded-lg border px-8 py-6">
-              <p className="text-2xl font-semibold">{pick.name}</p>
-              <p className="text-muted-foreground tabular-nums">
-                {pick.playtime ? `${hours(pick.playtime)} jugadas` : "Sin jugar todavía"}
-                {!pick.owned && " · Familia"}
-              </p>
-            </div>
-          )}
+          <Discover games={games} completedHours={completedHours} />
         </TabsContent>
         <TabsContent value="users">
           <Users />

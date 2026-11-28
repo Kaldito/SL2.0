@@ -1,4 +1,4 @@
-// API de SL2.0: registra a los usuarios con Steam OpenID y lista a los registrados.
+// API de SL2.0: registra a los usuarios con Steam OpenID, lista a los registrados y guarda los juegos que eligen.
 
 export interface Env {
   DB: D1Database;
@@ -16,6 +16,8 @@ export default {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/login") return login(req, env, `${url.origin}/openid/return`);
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
+    const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
+    if (pick) return picks(req, env, pick[1]);
     return new Response("no encontrado", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
@@ -35,14 +37,53 @@ async function login(req: Request, env: Env, returnTo: string) {
   return new Response(await sign(steamid, now + TOKEN_TTL, env.TOKEN_SECRET));
 }
 
-async function users(req: Request, env: Env) {
+/** El steamid del token si es válido y el usuario sigue registrado; si no, `null`. */
+async function authorize(req: Request, env: Env) {
   const token = req.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
   const steamid = await verify(token, env.TOKEN_SECRET);
   // Si se borró al usuario de la tabla, su token deja de valer y la app le vuelve a ofrecer unirse.
-  if (!steamid || !(await env.DB.prepare("SELECT 1 FROM users WHERE steam_id = ?1").bind(steamid).first())) {
-    return new Response("token inválido", { status: 401 });
-  }
+  if (!steamid || !(await env.DB.prepare("SELECT 1 FROM users WHERE steam_id = ?1").bind(steamid).first())) return null;
+  return steamid;
+}
+
+const unauthorized = () => new Response("token inválido", { status: 401 });
+
+async function users(req: Request, env: Env) {
+  if (!(await authorize(req, env))) return unauthorized();
   const { results } = await env.DB.prepare("SELECT steam_id, persona_name, avatar_url FROM users ORDER BY created_at").all();
+  return Response.json(results);
+}
+
+const STATUSES = ["main", "secondary", "banned", "completed"];
+
+/**
+ * Los juegos que eligió el usuario en Descubrir. `PUT /picks/<appid>` con el estado en el cuerpo lo guarda,
+ * `DELETE /picks/<appid>` lo quita. Todos responden con la lista completa.
+ */
+async function picks(req: Request, env: Env, appid?: string) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  if (appid && req.method === "PUT") {
+    const status = await req.text();
+    if (!STATUSES.includes(status)) return new Response("estado inválido", { status: 400 });
+    try {
+      await env.DB.prepare(
+        `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+      )
+        .bind(steamid, Number(appid), status, Math.floor(Date.now() / 1000))
+        .run();
+    } catch (e) {
+      // `picks_one_per_slot`: ya tiene un juego principal (o secundario).
+      if (/UNIQUE constraint failed/.test(String(e))) return new Response("ya tienes un juego en ese lugar", { status: 409 });
+      throw e;
+    }
+  } else if (appid && req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)).run();
+  } else if (appid || req.method !== "GET") {
+    return new Response("no encontrado", { status: 404 });
+  }
+  const { results } = await env.DB.prepare("SELECT appid, status FROM picks WHERE steam_id = ?1").bind(steamid).all();
   return Response.json(results);
 }
 

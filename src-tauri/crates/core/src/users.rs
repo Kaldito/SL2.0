@@ -1,8 +1,8 @@
-//! La cuenta en el servidor de SL2.0 (`server/`): registro con Steam OpenID y lista de usuarios.
+//! La cuenta en el servidor de SL2.0 (`server/`): registro con Steam OpenID, lista de usuarios y juegos elegidos en Descubrir.
 //! El servidor es quien verifica con Steam la respuesta de OpenID; la app sólo se la reenvía.
 
-use reqwest::{StatusCode, Url, header::CONTENT_TYPE};
-use serde::{Deserialize, Serialize};
+use reqwest::{RequestBuilder, StatusCode, Url, header::CONTENT_TYPE};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{Error, Result};
 
@@ -11,6 +11,13 @@ pub struct User {
     pub steam_id: String,
     pub persona_name: String,
     pub avatar_url: Option<String>,
+}
+
+/// Un juego elegido en Descubrir. `status`: `main`, `secondary`, `banned` o `completed` (lo valida el servidor).
+#[derive(Serialize, Deserialize)]
+pub struct Pick {
+    pub appid: u32,
+    pub status: String,
 }
 
 fn return_to(server: &str) -> String {
@@ -53,14 +60,35 @@ pub async fn register(server: &str, response: &Url) -> Result<String> {
     Ok(res.text().await?)
 }
 
-/// Los usuarios registrados. `None` si el servidor ya no acepta el token (caducó o se borró la cuenta).
-pub async fn list(server: &str, token: &str) -> Result<Option<Vec<User>>> {
-    let res = reqwest::Client::new().get(format!("{server}/users")).bearer_auth(token).send().await?;
+/// Una petición con el token. `None` si el servidor ya no lo acepta (caducó o se borró la cuenta).
+async fn send<T: DeserializeOwned>(req: RequestBuilder, token: &str) -> Result<Option<T>> {
+    let res = req.bearer_auth(token).send().await?;
     match res.status() {
         StatusCode::UNAUTHORIZED => Ok(None),
         s if s.is_success() => Ok(Some(res.json().await?)),
         s => Err(Error::Server(s.as_u16())),
     }
+}
+
+/// Los usuarios registrados.
+pub async fn list(server: &str, token: &str) -> Result<Option<Vec<User>>> {
+    send(reqwest::Client::new().get(format!("{server}/users")), token).await
+}
+
+/// Los juegos que eligió este usuario.
+pub async fn picks(server: &str, token: &str) -> Result<Option<Vec<Pick>>> {
+    send(reqwest::Client::new().get(format!("{server}/picks")), token).await
+}
+
+/// Guarda el estado de un juego, o lo quita con `None`. Devuelve todos los juegos elegidos.
+pub async fn set_pick(server: &str, token: &str, appid: u32, status: Option<&str>) -> Result<Option<Vec<Pick>>> {
+    let url = format!("{server}/picks/{appid}");
+    let client = reqwest::Client::new();
+    let req = match status {
+        Some(s) => client.put(url).body(s.to_owned()),
+        None => client.delete(url),
+    };
+    send(req, token).await
 }
 
 #[cfg(test)]
