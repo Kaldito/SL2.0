@@ -66,7 +66,7 @@ Va **antes** que la app: hay versiones viejas instaladas llamando a la API.
 1. Si cambió qué datos de Steam se guardan o dónde, revisa que `PRIVACY.md` ya lo diga. Si no, detente: el aviso se actualiza antes de desplegar.
 2. Si cambió `server/schema.sql`: el archivo usa `CREATE ... IF NOT EXISTS`, así que crea tablas e índices nuevos, pero **no modifica tablas existentes** (columnas nuevas, un `CHECK` distinto). Si el diff toca una tabla que ya existe, detente y dile al usuario qué `ALTER` hace falta. Si sólo agrega tablas o índices, o sólo cambian comentarios:
    ```bash
-   pnpm -C server wrangler d1 execute sl2 --remote --file schema.sql
+   pnpm -C server exec wrangler d1 execute sl2 --remote --file schema.sql
    ```
 3. `pnpm -C server run deploy`.
 
@@ -94,7 +94,7 @@ git pull
 pnpm release
 ```
 
-`pnpm release` compila el instalador en release y tarda varios minutos: córrelo con `run_in_background` y espera la notificación. Falla si el tag ya existe. Al terminar, comprueba con `gh release view v<X.Y.Z>` que tenga el `.exe` y `latest.json`.
+`pnpm release` compila el instalador en release y tarda varios minutos: córrelo con `run_in_background` y espera la notificación. Falla si el tag ya existe. Si compiló y firmó pero falló `gh release create` (ya pasó, con un aviso engañoso de que faltaba el scope `workflow`), no recompiles: revisa con `gh release view v<X.Y.Z>` que no se haya creado y reintenta sólo el `gh release create` que imprimió el error. Al terminar, comprueba con `gh release view v<X.Y.Z>` que tenga el `.exe` y `latest.json`.
 
 ## 10. Cerrar
 
