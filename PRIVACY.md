@@ -1,0 +1,47 @@
+# Aviso de privacidad de SL2.0
+
+Última actualización: 28 de noviembre de 2026.
+
+SL2.0 es una app de escritorio gratuita para ver tu biblioteca de Steam. **SL2.0 no está afiliada, patrocinada ni respaldada por Valve Corporation ni por Steam.** Steam y el logotipo de Steam son marcas registradas de Valve Corporation en Estados Unidos y otros países.
+
+## Responsable
+
+Dante Kaled, en México, es el responsable de los datos personales que se describen aquí. Para cualquier duda o solicitud escribe a **dantekaled100@gmail.com**.
+
+## Lo que no sale de tu computadora
+
+- **Tu contraseña de Steam.** La escribes sólo en la página oficial de Steam; SL2.0 no la ve ni la guarda.
+- **Tu sesión de Steam.** Se queda en el navegador interno de la app, en tu computadora.
+- **Tu biblioteca y tus horas jugadas.** La app se las pide directamente a Steam desde tu computadora y no las manda a nuestro servidor.
+
+## Lo que guardamos en nuestro servidor
+
+Sólo si pulsas **Unirme con Steam** en la pestaña Usuarios:
+
+- Tu **SteamID**, el número público de tu cuenta de Steam. Steam nos lo confirma con su inicio de sesión (OpenID).
+- Tu **nombre de perfil** y la **dirección de tu avatar**, que le pedimos a la Web API de Steam en ese momento.
+- La **fecha en que te uniste** y la de tu **último inicio de sesión** en el servidor.
+
+En tu computadora queda además un token con el que la app se identifica ante el servidor.
+
+## Para qué los usamos
+
+Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
+
+## Dónde se guardan
+
+En una base de datos de Cloudflare (Cloudflare D1) alojada en Estados Unidos. Cloudflare es el proveedor de alojamiento y no usa estos datos para fines propios.
+
+## Tus derechos
+
+Puedes pedir el acceso a tus datos, corregirlos, borrarlos (y con eso salir de la lista) u oponerte a su uso escribiendo a **dantekaled100@gmail.com**. Incluye tu SteamID o el enlace a tu perfil de Steam. Responderemos en un máximo de 20 días hábiles.
+
+## Los datos de Steam se ofrecen "tal cual"
+
+Los datos de Steam que muestra SL2.0 (tu biblioteca, tus horas jugadas, los nombres y avatares) vienen de Steam y se ofrecen "tal cual", "con todos sus defectos" y "según disponibilidad". Todo el riesgo en cuanto a su calidad, rendimiento y exactitud es tuyo. En la máxima medida permitida por la ley, ni Valve, ni los editores y desarrolladores de juegos de Steam, ni sus proveedores, ni SL2.0 otorgan garantías ni condiciones de ningún tipo, expresas, legales o implícitas, incluidas las de comerciabilidad, idoneidad para un fin determinado, esfuerzo profesional, exactitud, titularidad, disfrute pacífico, ausencia de gravámenes, no infracción, las que surjan de la costumbre o de los usos del comercio, y las de acceso o uso ininterrumpido o sin errores.
+
+En ningún caso Valve, sus proveedores o SL2.0 serán responsables de daño alguno, incluidos los daños indirectos, consecuentes, especiales, incidentales o punitivos, que resulten del uso de SL2.0 o de los datos de Steam, aunque se les haya advertido de esa posibilidad, sea por incumplimiento de contrato, de garantía, por negligencia o por cualquier otra causa, en la medida en que la ley lo permita. Si no estás de acuerdo con algo de esto, tu único recurso es dejar de usar SL2.0.
+
+## Cambios a este aviso
+
+Cualquier cambio se publica en esta página con su fecha.

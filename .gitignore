@@ -17,3 +17,7 @@ Thumbs.db
 
 # Secretos locales
 .env
+.dev.vars
+
+# Estado local de `wrangler dev` (la D1 local, entre otros)
+.wrangler/

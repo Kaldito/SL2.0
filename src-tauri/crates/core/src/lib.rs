@@ -1,7 +1,8 @@
-//! Lógica de SteamLibrary, independiente de Tauri.
+//! Lógica de SL2.0, independiente de Tauri.
 
 pub mod auth;
 pub mod library;
+pub mod users;
 
 use serde::{Deserialize, de::DeserializeOwned};
 
@@ -9,7 +10,7 @@ const API: &str = "https://api.steampowered.com";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("error de red con Steam: {0}")]
+    #[error("error de red: {0}")]
     Http(reqwest::Error),
     /// Steam responde 200 aunque falle; el código real viene en la cabecera `x-eresult`.
     #[error("Steam rechazó la petición (EResult {0})")]
@@ -18,6 +19,8 @@ pub enum Error {
     BadToken,
     #[error("Steam no reconoció la sesión; vuelve a iniciar sesión")]
     NotLoggedIn,
+    #[error("el servidor de SL2.0 respondió con error {0}")]
+    Server(u16),
 }
 
 /// reqwest pone la URL en el mensaje, y la URL lleva el `access_token`: el error llega al webview.

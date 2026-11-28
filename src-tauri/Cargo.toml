@@ -1,7 +1,7 @@
 [package]
 name = "steamlibrary"
 version = "0.1.0"
-description = "SteamLibrary 2.0"
+description = "SL2.0"
 authors = ["Dante Kaled"]
 edition = "2024"
 rust-version = "1.90"

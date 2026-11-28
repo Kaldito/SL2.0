@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-# SteamLibrary 2.0
+# SL2.0
 
 App de escritorio con Tauri 2 (backend en Rust) y React 19 + TypeScript + Vite (frontend). Gestor de paquetes: pnpm.
 
@@ -32,6 +32,18 @@ cargo test -p steamlibrary-core              # tests de la lógica
 cargo test -p steamlibrary-core <nombre>     # un solo test
 ```
 
+Servidor (desde `server/`, proyecto de pnpm aparte; su `pnpm install` es independiente del de la raíz):
+
+```bash
+pnpm dev            # wrangler dev en 127.0.0.1:8787, que es a donde apunta la app en debug
+pnpm test           # tests del Worker (vitest en node)
+pnpm check          # tipos
+pnpm run deploy     # wrangler deploy a Cloudflare (`pnpm deploy` a secas es un comando de pnpm, no el script)
+pnpm wrangler d1 execute sl2 --local --file schema.sql   # crea la tabla en la D1 local (--remote en producción)
+```
+
+Los secretos del Worker (`STEAM_API_KEY`, `TOKEN_SECRET`) van en `server/.dev.vars` para `wrangler dev` (ignorado por git) y con `pnpm wrangler secret put <NOMBRE>` en producción. Nunca en `wrangler.toml`: el repo es público.
+
 Todavía no hay linter configurado.
 
 ## Tests
@@ -53,6 +65,13 @@ Todavía no hay linter configurado.
   - `single-instance` debe seguir siendo el **primer** plugin registrado.
   - `tauri-plugin-mcp-bridge` sólo se registra en debug y en `127.0.0.1` (su WebSocket no tiene auth); no quitar esas restricciones.
   - Logs con `tauri-plugin-log` a archivo (dir de logs, rotación), stdout y webview. Usar `log::info!` etc.
+- **`server/`**: API en un Cloudflare Worker (TypeScript) con D1. Registra usuarios con Steam OpenID y lista a los registrados.
+  - La app abre `steamcommunity.com/openid/login` en una ventana `openid` y, con `on_navigation`, atrapa la redirección a `<server>/openid/return` sin cargarla. Rust le manda esos parámetros a `POST /login`, y el Worker los verifica con Steam (`check_authentication`) antes de crear el usuario. La app nunca le manda al servidor el `webapi_token` ni las cookies de Steam.
+  - El Worker devuelve un token HMAC `<steamid>.<caducidad>.<firma>` que Rust guarda en `server-token` (directorio de datos de la app) y manda en `GET /users`. Con un 401, Rust lo borra y la app vuelve a ofrecer unirse.
+  - `SERVER` en `src-tauri/src/lib.rs` apunta a `wrangler dev` en debug y al Worker publicado en release.
+  - `PRIVACY.md` es el aviso de privacidad que exigen los términos de la Steam Web API (la app lo abre desde la pestaña Usuarios). Si el servidor empieza a guardar otros datos de Steam o cambia de país, hay que actualizarlo **antes** de desplegar. La D1 se creó en Estados Unidos (`--location=enam`), que es lo que dice el aviso.
+  - La app no debe parecer respaldada por Valve: el nombre no lleva "Steam" y la UI muestra "no está afiliada con Valve ni con Steam".
+  - Hay versiones viejas de la app instaladas llamando a la API: no romper endpoints existentes, y desplegar el Worker antes de publicar la versión de la app que lo usa.
 - **Dependencias compartidas** (`serde`, `serde_json`, `thiserror`, `log`) se declaran en `[workspace.dependencies]` de `src-tauri/Cargo.toml` y se usan con `{ workspace = true }`.
 - **Permisos**: un plugin o comando nuevo que el frontend invoque necesita su permiso en `src-tauri/capabilities/default.json`.
 - **Frontend**: `src/`, alias `@` → `src/`. Tailwind v4 (config en `src/index.css`, no hay `tailwind.config`). shadcn/ui estilo `base-nova` sobre Base UI (no Radix); componentes en `src/components/ui`, se agregan con `pnpm dlx shadcn@latest add <componente>`. Iconos: lucide-react.

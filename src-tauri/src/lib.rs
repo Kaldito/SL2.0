@@ -1,9 +1,10 @@
-//! App Tauri de SteamLibrary. La lógica vive en `steamlibrary-core`.
+//! App Tauri de SL2.0. La lógica vive en `steamlibrary-core`.
 
 use steamlibrary_core::{
     Error,
     auth::{self, Session},
     library::{self, Game},
+    users::{self, User},
 };
 use std::time::Duration;
 
@@ -19,6 +20,19 @@ use tokio::sync::Mutex;
 struct SteamSession(Mutex<Option<Session>>);
 
 const STORE: &str = "https://store.steampowered.com/";
+
+/// La API de `server/`. En debug, la de `wrangler dev`.
+const SERVER: &str = if cfg!(debug_assertions) {
+    "http://127.0.0.1:8787"
+} else {
+    "https://sl2.sl2-server.workers.dev"
+};
+
+/// El token del servidor, en el directorio de datos de la app.
+const SERVER_TOKEN: &str = "server-token";
+
+/// Lo exigen los términos de la Steam Web API, por los datos de Steam que guarda el servidor.
+const PRIVACY: &str = "https://github.com/Kaldito/SL2.0/blob/main/PRIVACY.md";
 
 /// Una cookie del perfil de WebView2, que comparten todas las ventanas (así sobrevive a reiniciar la app).
 /// Sólo desde código async: en Windows leer cookies desde el hilo principal se traba.
@@ -131,6 +145,71 @@ async fn get_library(app: AppHandle, session: State<'_, SteamSession>) -> Result
     Ok(games)
 }
 
+/// Abre la página de OpenID de Steam y, cuando el usuario confirma, lo registra en el servidor.
+#[tauri::command]
+async fn register(app: AppHandle) -> Result<(), String> {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    // Contenido remoto, como la ventana "steam": no va en `capabilities/`.
+    let window = WebviewWindowBuilder::new(&app, "openid", WebviewUrl::External(users::login_url(SERVER)))
+        .title("Unirme a SL2.0 con Steam")
+        // La redirección al servidor no se carga: la respuesta de Steam se le manda desde aquí.
+        .on_navigation(move |url| {
+            if !users::is_return(SERVER, url) {
+                return true;
+            }
+            let _ = tx.send(url.clone());
+            false
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = loop {
+        match tokio::time::timeout(Duration::from_secs(1), rx.recv()).await {
+            Ok(r) => break r,
+            Err(_) if app.get_webview_window("openid").is_none() => break None,
+            Err(_) => {}
+        }
+    };
+    let _ = window.destroy();
+    let response = response.ok_or("no se confirmó la cuenta de Steam")?;
+    let token = users::register(SERVER, &response).await.map_err(|e| e.to_string())?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)
+        .and_then(|_| std::fs::write(dir.join(SERVER_TOKEN), token))
+        .map_err(|e| format!("no se pudo guardar el token del servidor: {e}"))?;
+    log::info!("registrado en el servidor");
+    Ok(())
+}
+
+/// Los usuarios registrados en el servidor. `None` si este usuario de Steam todavía no se unió.
+#[tauri::command]
+async fn list_users(app: AppHandle, session: State<'_, SteamSession>) -> Result<Option<Vec<User>>, String> {
+    let me = session.0.lock().await.as_ref().map(|s| s.steamid.clone()).ok_or("no has iniciado sesión en Steam")?;
+    let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join(SERVER_TOKEN);
+    // El token empieza con el steamid de quien se unió: si ahora la sesión es de otra cuenta de Steam, no vale.
+    let Some(token) = std::fs::read_to_string(&path).ok().filter(|t| t.starts_with(&format!("{me}."))) else {
+        return Ok(None);
+    };
+    let list = users::list(SERVER, &token).await.map_err(|e| e.to_string())?;
+    if list.is_none() {
+        let _ = std::fs::remove_file(&path);
+    }
+    Ok(list)
+}
+
+/// El aviso de privacidad en su propia ventana (contenido remoto: no va en `capabilities/`).
+/// Async porque en Windows crear una ventana desde un comando síncrono se traba.
+#[tauri::command]
+async fn open_privacy(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("privacy") {
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(&app, "privacy", WebviewUrl::External(PRIVACY.parse().expect("la URL del aviso es fija")))
+        .title("Aviso de privacidad de SL2.0")
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Si hay una versión publicada más nueva, pregunta y la instala. En Windows el instalador cierra la app.
 async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
     let Some(update) = app.updater()?.check().await? else {
@@ -201,7 +280,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            log::info!("SteamLibrary {} starting", app.package_info().version);
+            log::info!("SL2.0 {} starting", app.package_info().version);
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = check_update(handle).await {
@@ -211,7 +290,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, get_library])
+        .invoke_handler(tauri::generate_handler![login, restore_session, get_library, register, list_users, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
