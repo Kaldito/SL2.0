@@ -10,5 +10,35 @@
         "repo": "DietrichGebert/ponytail"
       }
     }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git describe:*)",
+      "Bash(git fetch:*)",
+      "Bash(git pull:*)",
+      "Bash(git checkout main)",
+      "Bash(git checkout develop)",
+      "Bash(git add src-tauri/tauri.conf.json)",
+      "Bash(git commit -m \"chore: sube la versión a:*)",
+      "Bash(git push origin develop)",
+      "Bash(gh auth status:*)",
+      "Bash(gh release view:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr create --base main --head develop:*)",
+      "Bash(gh pr merge --merge:*)",
+      "Bash(pnpm check)",
+      "Bash(pnpm test)",
+      "Bash(pnpm release)",
+      "Bash(cargo test:*)",
+      "Bash(pnpm -C server check)",
+      "Bash(pnpm -C server test)",
+      "Bash(pnpm -C server run deploy)",
+      "Bash(pnpm -C server wrangler d1 execute sl2 --remote --file schema.sql)",
+      "Edit(src-tauri/tauri.conf.json)"
+    ]
   }
 }
