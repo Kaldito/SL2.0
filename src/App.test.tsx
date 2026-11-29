@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import App from "./App";
 
@@ -21,8 +21,10 @@ test("mientras dura el login de Steam lo avisa y luego muestra la biblioteca con
   expect(await screen.findByText("Inicia sesión en la ventana de Steam…")).toBeTruthy();
 
   approve();
-  expect(await screen.findByText("Biblioteca · 2 juegos")).toBeTruthy();
-  expect(screen.getByText("1/2 jugados (50 %) · 0 completados · 9.6 h en total")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Biblioteca" })).toBeTruthy();
+  expect(screen.getByText("1/2")).toBeTruthy();
+  expect(screen.getByText("jugados (50 %)")).toBeTruthy();
+  expect(screen.getByText("en total").previousElementSibling?.textContent).toBe("9.6 h");
   expect(screen.getByText("Hitman 2: Silent Assassin").textContent).toContain("Familia");
   expect(screen.getByText("Portal").textContent).not.toContain("Familia");
   expect(screen.getByText("Portal").textContent).toContain("9.6 h");
@@ -50,7 +52,7 @@ test("con una sesión guardada muestra la biblioteca sin pedir login", async () 
   });
 
   render(<App />);
-  expect(await screen.findByText("Biblioteca · 1 juegos")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Biblioteca" })).toBeTruthy();
   expect(screen.getByText("Portal").textContent).toContain("1,234.5 h");
 });
 
@@ -84,7 +86,7 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
   });
 
   const { unmount } = render(<App />);
-  await screen.findByText("Biblioteca · 3 juegos");
+  await screen.findByRole("heading", { name: "Biblioteca" });
   expect(names()).toEqual(["Hitman 2: Silent Assassin", "Portal", "Team Fortress 2"]);
 
   const select = screen.getByRole("combobox", { name: "Ordenar" });
@@ -97,11 +99,11 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
 
   unmount();
   render(<App />);
-  await screen.findByText("Biblioteca · 3 juegos");
+  await screen.findByRole("heading", { name: "Biblioteca" });
   expect(names()).toEqual(["Portal", "Hitman 2: Silent Assassin", "Team Fortress 2"]);
 });
 
-test("cuenta como completados los juegos con las horas de Ajustes o más y recuerda el valor", async () => {
+test("Ajustes se abre como modal flotante, actualiza las horas de completado en vivo y recuerda el valor", async () => {
   mockIPC((cmd) => {
     if (cmd === "restore_session") return true;
     if (cmd === "get_library") {
@@ -114,18 +116,72 @@ test("cuenta como completados los juegos con las horas de Ajustes o más y recue
   });
 
   const { unmount } = render(<App />);
-  expect(await screen.findByText(/· 1 completados ·/)).toBeTruthy();
+  await screen.findByRole("heading", { name: "Biblioteca" });
+  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("1");
 
-  fireEvent.click(screen.getByRole("tab", { name: "Ajustes" }));
-  const input = await screen.findByRole("spinbutton", { name: "Horas para contar un juego como completado" });
+  fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+  const dialog = await screen.findByRole("dialog");
+  const input = within(dialog).getByRole("spinbutton", { name: "Horas para contar un juego como completado" });
   fireEvent.change(input, { target: { value: "2" } });
   fireEvent.change(input, { target: { value: "" } }); // un campo vacío no cambia el valor
-  fireEvent.click(screen.getByRole("tab", { name: "Biblioteca" }));
-  expect(await screen.findByText(/· 3 completados ·/)).toBeTruthy();
+  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("3");
 
   unmount();
   render(<App />);
-  expect(await screen.findByText(/· 3 completados ·/)).toBeTruthy();
+  await screen.findByRole("heading", { name: "Biblioteca" });
+  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("3");
+});
+
+test("la cápsula flotante refleja el juego activo en vivo, navega a Descubrir y se repliega ahí", async () => {
+  let picks: { appid: number; status: string }[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") {
+      return [
+        { appid: 400, name: "Portal", owned: true, playtime: 360 },
+        { appid: 620, name: "Portal 2", owned: true, playtime: 60 },
+      ];
+    }
+    if (cmd === "get_picks") return picks;
+    if (cmd === "set_pick") {
+      const { appid, status } = args as { appid: number; status: string };
+      picks = picks.filter((p) => p.appid !== appid && p.status !== status).concat({ appid, status });
+      return picks;
+    }
+    if (cmd === "log_action") return;
+  });
+
+  render(<App />);
+  expect(await screen.findByText("Sin juego activo")).toBeTruthy();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Elegir Portal como juego principal" }));
+  const capsuleButton = await screen.findByRole("button", { name: /Jugando ahora.*Portal/i });
+  expect(capsuleButton.textContent).toContain("6 h / 10 h");
+
+  fireEvent.click(capsuleButton);
+  const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+  expect(within(nav).getByRole("button", { name: "Descubrir" }).getAttribute("aria-current")).toBe("page");
+  // En Descubrir la cápsula inferior se oculta del árbol accesible para evitar redundancia.
+  expect(screen.queryByRole("button", { name: /Jugando ahora.*Portal/i })).toBeNull();
+});
+
+test("los atajos de teclado cambian de vista y abren Ajustes", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [];
+    if (cmd === "get_picks") return null;
+    if (cmd === "list_users") return null;
+  });
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Biblioteca" });
+  const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+
+  fireEvent.keyDown(window, { key: "3", ctrlKey: true });
+  expect(within(nav).getByRole("button", { name: "Usuarios" }).getAttribute("aria-current")).toBe("page");
+
+  fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+  expect(await screen.findByRole("dialog")).toBeTruthy();
 });
 
 test("el botón de tema alterna el modo oscuro y lo guarda", async () => {
@@ -136,7 +192,8 @@ test("el botón de tema alterna el modo oscuro y lo guarda", async () => {
   });
 
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Modo oscuro" }));
+  await screen.findByRole("heading", { name: "Biblioteca" });
+  fireEvent.click(screen.getByRole("button", { name: "Modo oscuro" }));
   expect(document.documentElement.classList.contains("dark")).toBe(true);
   expect(localStorage.getItem("theme")).toBe("dark");
 

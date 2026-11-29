@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 type User = { steam_id: string; persona_name: string; avatar_url: string | null };
 
 /** Los usuarios registrados en el servidor. Quien todavía no se unió ve el botón para hacerlo. */
-export function Users() {
+export function Users({ onJoined }: { onJoined?: () => void } = {}) {
   // `null`: este usuario de Steam todavía no se unió.
   const [users, setUsers] = useState<User[] | null>();
   const [joining, setJoining] = useState(false);
@@ -25,6 +25,7 @@ export function Users() {
     try {
       await invoke("register");
       await load();
+      onJoined?.();
     } catch (e) {
       setError(String(e));
     } finally {

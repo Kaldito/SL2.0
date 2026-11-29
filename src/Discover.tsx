@@ -3,10 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { Ban, Dices, Plus, RefreshCw, Swords, Trophy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
+import type { Pick, Slot } from "@/lib/picks";
 
-export type Slot = "main" | "secondary";
-/** Se guarda en el servidor. `banned` no vuelve a salir en las tiradas. */
-export type Pick = { appid: number; status: Slot | "banned" | "completed" };
+export type { Pick, Slot };
 /** Lo que se guarda en el historial del servidor; los mismos nombres que `ACTIONS` en `server/src/index.ts`. */
 type Action =
   | "suggest"
@@ -40,19 +39,36 @@ const info = (g: Game) => (
 );
 
 /** Elige al azar el juego principal y uno secundario; mientras haya lugar libre se puede volver a tirar. */
-export function Discover({ games, completedHours }: { games: Game[]; completedHours: number }) {
+export function Discover({
+  games,
+  completedHours,
+  picks: externalPicks,
+  picksError,
+  onPicksChange,
+}: {
+  games: Game[];
+  completedHours: number;
+  picks?: Pick[] | null;
+  picksError?: string;
+  onPicksChange?: (next: Pick[] | null) => void;
+}) {
   // `null`: todavía no se unió al servidor, que es donde se guardan. `undefined`: cargando.
-  const [picks, setPicks] = useState<Pick[] | null>();
+  const [localPicks, setLocalPicks] = useState<Pick[] | null>();
   const [error, setError] = useState<string>();
   const [candidate, setCandidate] = useState<Game>();
   const [wantSecondary, setWantSecondary] = useState(false);
   const [skipCompleted, setSkipCompleted] = useState(() => localStorage.getItem("skipCompleted") === "true");
 
+  const controlled = onPicksChange !== undefined;
+  const picks = controlled ? externalPicks : localPicks;
+  const updatePicks = controlled ? onPicksChange : setLocalPicks;
+  const displayError = error ?? picksError;
+
   /** `set_pick` con `status: null` quita el juego. Ambos comandos responden con todos los juegos elegidos. */
   async function save(cmd: "get_picks" | "set_pick", args?: { appid: number; status: Pick["status"] | null }) {
     setError(undefined);
     try {
-      setPicks(await invoke<Pick[] | null>(cmd, args));
+      updatePicks(await invoke<Pick[] | null>(cmd, args));
       return true;
     } catch (e) {
       setError(String(e));
@@ -61,8 +77,9 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
   }
 
   useEffect(() => {
+    if (controlled) return;
     save("get_picks");
-  }, []);
+  }, [controlled]);
 
   const isCompleted = (g: Game) => g.playtime >= completedHours * 60;
   const inSlot = (slot: Slot) => {
@@ -80,7 +97,7 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
     if (g) track("suggest", g.appid);
   };
 
-  if (picks === undefined && !error) return <p className="text-sm text-muted-foreground">Cargando…</p>;
+  if (picks === undefined && !displayError) return <p className="text-sm text-muted-foreground">Cargando…</p>;
 
   const playing = (label: string, g: Game) => (
     <section aria-label={label} className="flex flex-col items-center gap-4 rounded-lg border px-8 py-6">
@@ -215,9 +232,9 @@ export function Discover({ games, completedHours }: { games: Game[]; completedHo
           )}
         </section>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+      {displayError && (
+        <p role="alert" className="text-sm text-destructive-text">
+          {displayError}
         </p>
       )}
     </>

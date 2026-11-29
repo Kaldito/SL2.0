@@ -11,15 +11,28 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").to
 const labels = { main: "principal", secondary: "secundario" } satisfies Record<Slot, string>;
 
 /** La lista de juegos. Desde aquí también se elige el principal y el secundario, que se guardan en el servidor como en Descubrir. */
-export function Library({ games }: { games: Game[] }) {
+export function Library({
+  games,
+  picks: externalPicks,
+  onPicksChange,
+}: {
+  games: Game[];
+  picks?: Pick[] | null;
+  onPicksChange?: (next: Pick[] | null) => void;
+}) {
   // `null`: todavía no se unió al servidor y no hay dónde guardarlos. `undefined`: cargando.
-  const [picks, setPicks] = useState<Pick[] | null>();
+  const [localPicks, setLocalPicks] = useState<Pick[] | null>();
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
 
+  const controlled = onPicksChange !== undefined;
+  const picks = controlled ? externalPicks : localPicks;
+  const updatePicks = controlled ? onPicksChange : setLocalPicks;
+
   useEffect(() => {
-    invoke<Pick[] | null>("get_picks").then(setPicks, (e) => setError(String(e)));
-  }, []);
+    if (controlled) return;
+    invoke<Pick[] | null>("get_picks").then(setLocalPicks, (e) => setError(String(e)));
+  }, [controlled]);
 
   async function choose(g: Game, slot: Slot) {
     setError(undefined);
@@ -29,7 +42,7 @@ export function Library({ games }: { games: Game[] }) {
       const replace = `Tu juego ${labels[slot]} es ${name}. ¿Lo cambias por ${g.name}?`;
       if (name && !(await confirm(replace, { title: "SL2.0", kind: "warning", okLabel: "Cambiar", cancelLabel: "Cancelar" }))) return;
       // El servidor quita al que estaba en ese lugar.
-      setPicks(await invoke<Pick[] | null>("set_pick", { appid: g.appid, status: slot }));
+      updatePicks(await invoke<Pick[] | null>("set_pick", { appid: g.appid, status: slot }));
       track(`library_${slot}`, g.appid);
     } catch (e) {
       setError(String(e));
