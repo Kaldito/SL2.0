@@ -3,6 +3,7 @@ import { Dices, LibraryBig, LogOut, Moon, Settings, Sun, Users as UsersIcon } fr
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BrandMark } from "@/components/brand-mark";
+import { AmbientBackdrop } from "@/components/library/ambient-backdrop";
 import { WindowControls } from "@/components/window-controls";
 import { num } from "@/lib/games";
 
@@ -20,6 +21,7 @@ type AppShellProps = {
   view: AppView;
   onViewChange: (view: AppView) => void;
   gamesCount: number;
+  ambientAppId?: number | null;
   dark: boolean;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -37,6 +39,7 @@ export function AppShell({
   view,
   onViewChange,
   gamesCount,
+  ambientAppId = null,
   dark,
   onToggleTheme,
   onOpenSettings,
@@ -128,6 +131,8 @@ export function AppShell({
             "radial-gradient(50% 340px at 50% 22%, var(--ambient-ember), transparent 74%)",
         }}
       />
+      {/* Atmósfera dinámica reactiva de Biblioteca (library_hero.jpg desenfocado) */}
+      <AmbientBackdrop appid={ambientAppId} visible={view === "library"} />
       {/* Micro-grano óptico en Dark para evitar banding sobre superficies oscuras */}
       <div aria-hidden="true" className="stage-grain pointer-events-none absolute inset-0" />
 
@@ -262,7 +267,7 @@ export function AppShell({
           key={view}
           className={cn(
             "animate-view-enter relative mx-auto w-full px-6 pt-24 pb-28 lg:px-10",
-            view === "discover" ? "max-w-2xl" : "max-w-5xl",
+            view === "discover" ? "max-w-2xl" : view === "library" ? "max-w-6xl" : "max-w-5xl",
           )}
         >
           {children}

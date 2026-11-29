@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Trophy } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppShell, type AppView } from "@/components/app-shell";
 import { AuthScreen } from "@/components/auth-screen";
@@ -10,21 +9,7 @@ import { usePicks } from "@/hooks/use-picks";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
 import { Library } from "@/Library";
-import { type Game, hours, num } from "@/lib/games";
-
-// Con horas empatadas, `sort` es estable y deja el orden alfabético que manda el backend.
-const sorts = {
-  "name-asc": ["Nombre (A-Z)", (a, b) => a.name.localeCompare(b.name, "es")],
-  "name-desc": ["Nombre (Z-A)", (a, b) => b.name.localeCompare(a.name, "es")],
-  "playtime-desc": ["Más horas jugadas", (a, b) => b.playtime - a.playtime],
-  "playtime-asc": ["Menos horas jugadas", (a, b) => a.playtime - b.playtime],
-} satisfies Record<string, [string, (a: Game, b: Game) => number]>;
-type Sort = keyof typeof sorts;
-
-function savedSort(): Sort {
-  const sort = localStorage.getItem("sort");
-  return sort && Object.hasOwn(sorts, sort) ? (sort as Sort) : "name-asc";
-}
+import type { Game } from "@/lib/games";
 
 // Horas mínimas para contar un juego como completado; se cambia en Ajustes.
 function savedCompletedHours() {
@@ -39,8 +24,8 @@ function App() {
   const [games, setGames] = useState<Game[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
-  const [sort, setSort] = useState(savedSort);
   const [completedHours, setCompletedHours] = useState(savedCompletedHours);
+  const [ambientAppId, setAmbientAppId] = useState<number | null>(null);
   // main.tsx ya puso la clase `dark` guardada antes del primer render.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
 
@@ -91,6 +76,7 @@ function App() {
       setError(String(e));
     }
     setGames(undefined);
+    setAmbientAppId(null);
     setSettingsOpen(false);
     setView("library");
   }
@@ -115,17 +101,13 @@ function App() {
     );
   }
 
-  const played = games.filter((g) => g.playtime > 0).length;
-  const playedPct = games.length ? Math.round((played / games.length) * 100) : 0;
-  const completed = games.filter((g) => g.playtime >= completedHours * 60).length;
-  const totalMinutes = games.reduce((sum, g) => sum + g.playtime, 0);
-
   return (
     <TooltipProvider>
       <AppShell
         view={view}
         onViewChange={setView}
         gamesCount={games.length}
+        ambientAppId={ambientAppId}
         dark={dark}
         onToggleTheme={toggleTheme}
         onOpenSettings={() => setSettingsOpen((open) => !open)}
@@ -141,55 +123,13 @@ function App() {
         }
       >
         {view === "library" && (
-          <div className="flex flex-col gap-6">
-            <section className="flex flex-col gap-5">
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <h1 className="type-hero text-foreground">Biblioteca</h1>
-                <select
-                  aria-label="Ordenar"
-                  className="h-8 rounded-4xl border border-border-strong bg-card/70 px-3.5 text-sm text-foreground backdrop-blur-md outline-none transition-colors duration-120 hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
-                  value={sort}
-                  onChange={(e) => {
-                    setSort(e.target.value as Sort);
-                    localStorage.setItem("sort", e.target.value);
-                  }}
-                >
-                  {Object.entries(sorts).map(([value, [label]]) => (
-                    <option key={value} value={value} className="bg-popover text-popover-foreground">
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Franja editorial de métricas integrada directo al lienzo (sin cajas KPI de SaaS) */}
-              <div className="flex flex-wrap items-baseline gap-x-8 gap-y-3 border-b border-border pb-5 tabular-nums">
-                <div className="flex items-baseline gap-2">
-                  <span className="type-title text-foreground">{num(games.length)}</span>
-                  <span className="type-caption text-muted-foreground">juegos</span>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="type-title text-foreground">
-                    {num(played)}/{num(games.length)}
-                  </span>
-                  <span className="type-caption text-muted-foreground">jugados ({playedPct} %)</span>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="inline-flex items-center gap-1.5 type-title text-foreground">
-                    <Trophy className="size-4 text-ember-text" aria-hidden="true" />
-                    {num(completed)}
-                  </span>
-                  <span className="type-caption text-muted-foreground">completados</span>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="type-title text-foreground">{hours(totalMinutes)}</span>
-                  <span className="type-caption text-muted-foreground">en total</span>
-                </div>
-              </div>
-            </section>
-
-            <Library games={[...games].sort(sorts[sort][1])} picks={picks} onPicksChange={setPicks} />
-          </div>
+          <Library
+            games={games}
+            completedHours={completedHours}
+            picks={picks}
+            onPicksChange={setPicks}
+            onAmbientAppChange={setAmbientAppId}
+          />
         )}
 
         {view === "discover" && (

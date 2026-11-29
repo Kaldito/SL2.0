@@ -72,7 +72,7 @@ test("sin unirse al servidor no se puede elegir", async () => {
 
   render(<Library games={games} />);
   await screen.findByText("Portal");
-  await waitFor(() => expect(screen.queryAllByRole("button")).toEqual([]));
+  await waitFor(() => expect(screen.queryAllByRole("button", { name: /^Elegir .* como juego/ })).toEqual([]));
 });
 
 test("la búsqueda filtra por nombre sin importar mayúsculas ni acentos", async () => {
@@ -82,4 +82,42 @@ test("la búsqueda filtra por nombre sin importar mayúsculas ni acentos", async
   fireEvent.change(await screen.findByRole("searchbox", { name: "Buscar" }), { target: { value: " POKEMON" } });
   expect(screen.getByText("Pokémon")).toBeTruthy();
   expect(screen.queryByText("Portal")).toBeNull();
+});
+
+test("filtra por categoría y alterna entre portadas y lista recordando la vista", async () => {
+  server([]);
+
+  const { unmount } = render(<Library games={games} completedHours={10} />);
+  await screen.findByText("Portal");
+
+  fireEvent.click(screen.getByRole("button", { name: /Familia/i }));
+  expect(screen.getByText("Hitman 2: Silent Assassin")).toBeTruthy();
+  expect(screen.queryByText("Portal")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: /Completados/i }));
+  expect(screen.getByText("Portal")).toBeTruthy();
+  expect(screen.queryByText("Hitman 2: Silent Assassin")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Vista en lista" }));
+  expect(screen.getByRole("button", { name: "Vista en lista" }).getAttribute("aria-pressed")).toBe("true");
+
+  unmount();
+  render(<Library games={games} completedHours={10} />);
+  expect(screen.getByRole("button", { name: "Vista en lista" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("Quick Look abre los detalles del juego y permite marcarlo terminado o vetarlo", async () => {
+  const { saved, logged } = server([]);
+
+  render(<Library games={games} completedHours={10} />);
+  await screen.findByText("Portal");
+
+  fireEvent.click(screen.getByRole("button", { name: "Ver detalles de Portal" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("Portal");
+  expect(dialog.textContent).toContain("10 h");
+
+  fireEvent.click(screen.getByRole("button", { name: "¡Lo terminé!" }));
+  await waitFor(() => expect(saved).toEqual([{ appid: 400, status: "completed" }]));
+  await waitFor(() => expect(logged).toEqual([{ action: "complete", appid: 400 }]));
 });

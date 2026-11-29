@@ -1,0 +1,135 @@
+import { Ban, Flame, Trophy, Users } from "lucide-react";
+import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { type Game, hours } from "@/lib/games";
+import type { Pick, Slot } from "@/lib/picks";
+import { RowThumbnail } from "./game-artwork";
+import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
+
+type GameRowProps = {
+  game: Game;
+  status?: Pick["status"];
+  completedHours: number;
+  canPick: boolean;
+  onInspect: (game: Game) => void;
+  onChoose: (game: Game, slot: Slot) => void;
+  onAmbientFocus: (appid: number) => void;
+  onAmbientBlur: (appid: number) => void;
+};
+
+/** Fila editorial compacta para el modo Lista de Biblioteca. */
+export function GameRow({
+  game,
+  status,
+  completedHours,
+  canPick,
+  onInspect,
+  onChoose,
+  onAmbientFocus,
+  onAmbientBlur,
+}: GameRowProps) {
+  const completed = isGameCompleted(game, completedHours, status);
+  const progress = progressPercent(game.playtime, completedHours);
+  const isMain = status === "main";
+  const isSecondary = status === "secondary";
+  const isBanned = status === "banned";
+
+  return (
+    <li
+      className={cn(
+        "library-row-cv group relative flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors duration-120 hover:bg-accent/45 focus-within:bg-accent/45",
+        isBanned && "opacity-70 hover:opacity-100 focus-within:opacity-100",
+      )}
+      onMouseEnter={() => onAmbientFocus(game.appid)}
+      onMouseLeave={() => onAmbientBlur(game.appid)}
+      onFocus={() => onAmbientFocus(game.appid)}
+      onBlur={() => onAmbientBlur(game.appid)}
+    >
+      {/* Acento lateral para juego activo */}
+      {(isMain || isSecondary) && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-2 bottom-2 left-0 w-0.5 rounded-r-4xl",
+            isMain ? "bg-ember" : "bg-teal",
+          )}
+        />
+      )}
+
+      {/* Botón estirado para abrir Quick Look */}
+      <button
+        type="button"
+        onClick={() => onInspect(game)}
+        aria-label={`Ver detalles de ${game.name}`}
+        className="absolute inset-0 z-[1] outline-none focus-visible:ring-2 focus-visible:ring-ring/75 focus-visible:ring-inset"
+      />
+
+      <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-3">
+        <RowThumbnail appid={game.appid} name={game.name} />
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="truncate type-subhead text-foreground">{game.name}</span>
+          {isMain && (
+            <Badge variant="ember">
+              <Flame data-icon="inline-start" />
+              Principal
+            </Badge>
+          )}
+          {isSecondary && <Badge variant="teal">Secundario</Badge>}
+          {isBanned && (
+            <Badge variant="destructive">
+              <Ban data-icon="inline-start" />
+              Vetado
+            </Badge>
+          )}
+          {!game.owned && (
+            <Badge variant="family">
+              <Users data-icon="inline-start" />
+              Familia
+            </Badge>
+          )}
+        </div>
+      </div>
+
+      <div className="relative z-[2] flex shrink-0 items-center gap-2.5">
+        {canPick && (
+          <div className="flex items-center gap-1.5 opacity-0 transition-opacity duration-120 group-hover:opacity-100 group-focus-within:opacity-100">
+            {(["main", "secondary"] as const).map((slot) =>
+              status === slot ? null : (
+                <Button
+                  key={slot}
+                  variant="outline"
+                  size="xs"
+                  aria-label={`Elegir ${game.name} como juego ${SLOT_LABELS[slot]}`}
+                  className="capitalize"
+                  onClick={() => onChoose(game, slot)}
+                >
+                  {SLOT_LABELS[slot]}
+                </Button>
+              ),
+            )}
+          </div>
+        )}
+
+        {/* Micro-barra de progreso */}
+        <div
+          aria-hidden="true"
+          className="hidden h-1.5 w-16 overflow-hidden rounded-4xl bg-muted md:block"
+        >
+          <div
+            className={cn(
+              "h-full rounded-4xl transition-[width] duration-200",
+              completed || isMain ? "bg-ember" : isSecondary ? "bg-teal" : "bg-primary/80",
+            )}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+
+        <span className="inline-flex min-w-18 items-center justify-end gap-1.5 type-label text-muted-foreground tabular-nums">
+          {completed && <Trophy className="size-3.5 shrink-0 text-ember-text" aria-hidden="true" />}
+          <span>{hours(game.playtime)}</span>
+        </span>
+      </div>
+    </li>
+  );
+}

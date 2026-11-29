@@ -25,10 +25,12 @@ test("mientras dura el login de Steam lo avisa y luego muestra la biblioteca con
   expect(screen.getByText("1/2")).toBeTruthy();
   expect(screen.getByText("jugados (50 %)")).toBeTruthy();
   expect(screen.getByText("en total").previousElementSibling?.textContent).toBe("9.6 h");
-  expect(screen.getByText("Hitman 2: Silent Assassin").textContent).toContain("Familia");
-  expect(screen.getByText("Portal").textContent).not.toContain("Familia");
-  expect(screen.getByText("Portal").textContent).toContain("9.6 h");
-  expect(screen.getByText("Hitman 2: Silent Assassin").textContent).toContain("0 h");
+  const hitmanCard = screen.getByText("Hitman 2: Silent Assassin").closest("li");
+  const portalCard = screen.getByText("Portal").closest("li");
+  expect(hitmanCard?.textContent).toContain("Familia");
+  expect(portalCard?.textContent).not.toContain("Familia");
+  expect(portalCard?.textContent).toContain("9.6 h");
+  expect(hitmanCard?.textContent).toContain("0 h");
 });
 
 test("si el login falla muestra el error y deja reintentar", async () => {
@@ -53,7 +55,7 @@ test("con una sesión guardada muestra la biblioteca sin pedir login", async () 
 
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Biblioteca" })).toBeTruthy();
-  expect(screen.getByText("Portal").textContent).toContain("1,234.5 h");
+  expect(screen.getByText("Portal").closest("li")?.textContent).toContain("1,234.5 h");
 });
 
 test("cerrar sesión borra la sesión en Rust y vuelve al botón de login", async () => {
@@ -71,7 +73,10 @@ test("cerrar sesión borra la sesión en Rust y vuelve al botón de login", asyn
   expect(screen.queryByText("Portal")).toBeNull();
 });
 
-const names = () => screen.getAllByRole("listitem").map((li) => li.firstChild?.textContent);
+const names = () =>
+  screen
+    .getAllByRole("listitem")
+    .map((li) => li.querySelector("button[aria-label^='Ver detalles de ']")?.getAttribute("aria-label")?.replace("Ver detalles de ", ""));
 
 test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden elegido", async () => {
   mockIPC((cmd) => {

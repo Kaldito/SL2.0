@@ -59,6 +59,12 @@
   --color-teal-soft: var(--teal-soft);
   --color-teal-text: var(--teal-text);
 
+  --color-poster-surface: var(--poster-surface);
+  --color-poster-pill: var(--poster-pill);
+  --color-poster-pill-border: var(--poster-pill-border);
+  --color-poster-fg: var(--poster-fg);
+  --color-poster-fg-muted: var(--poster-fg-muted);
+
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -159,7 +165,25 @@
   --ambient-cobalt: oklch(0.58 0.16 252 / 0.07);
   --ambient-cobalt-soft: oklch(0.62 0.12 240 / 0.04);
   --ambient-ember: oklch(0.785 0.162 72 / 0.09);
+  --ambient-art-opacity: 0.12;
   --grain-opacity: 0;
+
+  /* Superficies sobre fotografía/portadas (siempre contraste oscuro sobre arte) */
+  --poster-surface: oklch(0.92 0.008 248);
+  --poster-pill: oklch(0.14 0.018 250 / 74%);
+  --poster-pill-border: oklch(0.96 0.015 248 / 18%);
+  --poster-fg: oklch(0.98 0.005 248);
+  --poster-fg-muted: oklch(0.84 0.018 248);
+  --poster-scrim: oklch(0.11 0.016 250);
+  --poster-shadow:
+    0 1px 2px rgb(15 23 34 / 0.06),
+    0 6px 16px rgb(15 23 34 / 0.08),
+    0 0 0 1px rgb(15 23 34 / 0.05);
+  --poster-shadow-hover:
+    0 14px 32px rgb(15 23 34 / 0.16),
+    0 4px 10px rgb(15 23 34 / 0.08),
+    0 0 0 1px rgb(15 23 34 / 0.06);
+  --poster-bloom-opacity: 0.42;
 }
 
 /* Modo Oscuro — Liquid Cobalt & Ember (Predeterminado) */
@@ -238,7 +262,25 @@
   --ambient-cobalt: oklch(0.58 0.18 252 / 0.14);
   --ambient-cobalt-soft: oklch(0.54 0.14 235 / 0.08);
   --ambient-ember: oklch(0.785 0.162 72 / 0.12);
+  --ambient-art-opacity: 0.20;
   --grain-opacity: 0.022;
+
+  /* Superficies sobre fotografía/portadas */
+  --poster-surface: oklch(0.18 0.020 248);
+  --poster-pill: oklch(0.12 0.016 250 / 76%);
+  --poster-pill-border: oklch(0.96 0.015 248 / 18%);
+  --poster-fg: oklch(0.98 0.005 248);
+  --poster-fg-muted: oklch(0.82 0.020 248);
+  --poster-scrim: oklch(0.10 0.016 250);
+  --poster-shadow:
+    0 2px 6px rgb(2 6 12 / 0.36),
+    0 10px 24px rgb(2 6 12 / 0.28),
+    0 0 0 1px oklch(1 0 0 / 7%);
+  --poster-shadow-hover:
+    0 18px 40px rgb(2 6 12 / 0.56),
+    0 6px 16px rgb(2 6 12 / 0.36),
+    0 0 0 1px oklch(1 0 0 / 16%);
+  --poster-bloom-opacity: 0.56;
 }
 
 /* Materiales Liquid Glass */
@@ -305,6 +347,99 @@
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-repeat: repeat;
   background-size: 160px 160px;
+}
+
+@utility poster-glass-pill {
+  background-color: var(--poster-pill);
+  color: var(--poster-fg);
+  border: 1px solid var(--poster-pill-border);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 16%),
+    0 4px 12px rgb(2 6 12 / 0.32);
+}
+
+@utility ambient-art-mask {
+  mask-image: linear-gradient(to bottom, black 0%, black 22%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 22%, transparent 100%);
+}
+
+@utility library-row-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+/* Física espacial 3D tipo Apple TV / visionOS para portadas de Biblioteca */
+.poster-tilt-card {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --tilt-scale: 1;
+  --glare-x: 50%;
+  --glare-y: 25%;
+  --pill-x: 0px;
+  --pill-y: 0px;
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(var(--tilt-scale), var(--tilt-scale), 1);
+  transition:
+    transform 460ms var(--ease-out-expo),
+    box-shadow 300ms ease-out,
+    opacity 200ms ease-out;
+  will-change: transform;
+}
+
+.poster-tilt-card[data-tilting="true"] {
+  --tilt-scale: 1.04;
+  transition:
+    transform 90ms linear,
+    box-shadow 220ms ease-out,
+    opacity 200ms ease-out;
+}
+
+.poster-tilt-glare {
+  background: radial-gradient(
+    circle 210px at var(--glare-x) var(--glare-y),
+    oklch(1 0 0 / 28%) 0%,
+    oklch(1 0 0 / 8%) 34%,
+    transparent 68%
+  );
+}
+
+.poster-parallax-layer {
+  transform: translate3d(var(--pill-x), var(--pill-y), 0);
+  transition: transform 460ms var(--ease-out-expo);
+}
+
+.poster-tilt-card[data-tilting="true"] .poster-parallax-layer {
+  transition: transform 90ms linear;
+}
+
+@keyframes poster-bloom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: var(--poster-bloom-opacity);
+    transform: scale(1);
+  }
+}
+
+.poster-bloom {
+  animation: poster-bloom-in 320ms var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster-tilt-card,
+  .poster-tilt-card[data-tilting="true"] {
+    transform: none;
+    transition: box-shadow 180ms ease-out, opacity 180ms ease-out;
+  }
+  .poster-parallax-layer {
+    transform: none;
+  }
+  .poster-bloom {
+    animation-duration: 120ms;
+  }
 }
 
 /* Escala tipográfica (@utility para evitar colisión con cn()/tailwind-merge) */
