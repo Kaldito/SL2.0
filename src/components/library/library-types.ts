@@ -10,10 +10,12 @@ export const SLOT_LABELS = {
   secondary: "secundario",
 } satisfies Record<Slot, string>;
 
+const esCollator = new Intl.Collator("es");
+
 // Con horas empatadas, `sort` es estable y deja el orden alfabético que manda el backend.
 export const LIBRARY_SORTS = {
-  "name-asc": ["Nombre (A-Z)", (a, b) => a.name.localeCompare(b.name, "es")],
-  "name-desc": ["Nombre (Z-A)", (a, b) => b.name.localeCompare(a.name, "es")],
+  "name-asc": ["Nombre (A-Z)", (a, b) => esCollator.compare(a.name, b.name)],
+  "name-desc": ["Nombre (Z-A)", (a, b) => esCollator.compare(b.name, a.name)],
   "playtime-desc": ["Más horas jugadas", (a, b) => b.playtime - a.playtime],
   "playtime-asc": ["Menos horas jugadas", (a, b) => a.playtime - b.playtime],
 } satisfies Record<string, [string, (a: Game, b: Game) => number]>;

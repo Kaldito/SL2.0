@@ -6,6 +6,7 @@ import { AuthScreen } from "@/components/auth-screen";
 import { NowPlayingCapsule } from "@/components/now-playing-capsule";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { usePicks } from "@/hooks/use-picks";
+import { setAmbientApp } from "@/lib/ambient-store";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
 import { Library } from "@/Library";
@@ -25,7 +26,6 @@ function App() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [completedHours, setCompletedHours] = useState(savedCompletedHours);
-  const [ambientAppId, setAmbientAppId] = useState<number | null>(null);
   // main.tsx ya puso la clase `dark` guardada antes del primer render.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
 
@@ -44,6 +44,14 @@ function App() {
   const updateCompletedHours = useCallback((h: number) => {
     setCompletedHours(h);
     localStorage.setItem("completedHours", String(h));
+  }, []);
+
+  const toggleSettings = useCallback(() => {
+    setSettingsOpen((open) => !open);
+  }, []);
+
+  const openDiscover = useCallback(() => {
+    setView("discover");
   }, []);
 
   async function load(signIn: () => Promise<boolean>) {
@@ -68,7 +76,7 @@ function App() {
     });
 
   // Vuelve a la pantalla de login aunque falle: Rust ya olvidó la sesión.
-  async function logout() {
+  const logout = useCallback(async () => {
     setError(undefined);
     try {
       await invoke("logout");
@@ -76,10 +84,10 @@ function App() {
       setError(String(e));
     }
     setGames(undefined);
-    setAmbientAppId(null);
+    setAmbientApp(null);
     setSettingsOpen(false);
     setView("library");
-  }
+  }, []);
 
   // Al abrir la app retoma la sesión guardada; si no hay, se queda el botón de login.
   useEffect(() => {
@@ -107,10 +115,9 @@ function App() {
         view={view}
         onViewChange={setView}
         gamesCount={games.length}
-        ambientAppId={ambientAppId}
         dark={dark}
         onToggleTheme={toggleTheme}
-        onOpenSettings={() => setSettingsOpen((open) => !open)}
+        onOpenSettings={toggleSettings}
         onLogout={logout}
         capsule={
           <NowPlayingCapsule
@@ -118,34 +125,44 @@ function App() {
             picks={picks}
             completedHours={completedHours}
             hidden={view === "discover"}
-            onOpenDiscover={() => setView("discover")}
+            onOpenDiscover={openDiscover}
           />
         }
       >
-        {view === "library" && (
+        {/* Biblioteca permanece montada en segundo plano para que volver a ella sea instantáneo */}
+        <div
+          hidden={view !== "library"}
+          aria-hidden={view !== "library"}
+          className={view === "library" ? "animate-view-enter" : undefined}
+        >
           <Library
             games={games}
             completedHours={completedHours}
             picks={picks}
             onPicksChange={setPicks}
-            onAmbientAppChange={setAmbientAppId}
+            onAmbientAppChange={setAmbientApp}
+            active={view === "library"}
           />
-        )}
+        </div>
 
         {view === "discover" && (
-          <div className="flex min-h-[calc(100vh-15rem)] flex-col items-center justify-center gap-6">
+          <div className="animate-view-enter flex min-h-[calc(100vh-15rem)] flex-col items-center justify-center gap-6">
             <Discover
               games={games}
               completedHours={completedHours}
               picks={picks}
               picksError={picksError}
               onPicksChange={setPicks}
-              onAmbientAppChange={setAmbientAppId}
+              onAmbientAppChange={setAmbientApp}
             />
           </div>
         )}
 
-        {view === "users" && <Users onJoined={refreshPicks} />}
+        {view === "users" && (
+          <div className="animate-view-enter">
+            <Users onJoined={refreshPicks} />
+          </div>
+        )}
       </AppShell>
 
       <SettingsDialog

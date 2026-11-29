@@ -121,3 +121,65 @@ test("Quick Look abre los detalles del juego y permite marcarlo terminado o veta
   await waitFor(() => expect(saved).toEqual([{ appid: 400, status: "completed" }]));
   await waitFor(() => expect(logged).toEqual([{ action: "complete", appid: 400 }]));
 });
+
+test("virtualiza bibliotecas grandes y sólo monta las filas cercanas al viewport", async () => {
+  server([]);
+  const manyGames = Array.from({ length: 400 }, (_, i) => ({
+    appid: i + 1,
+    name: `Juego ${String(i + 1).padStart(3, "0")}`,
+    owned: true,
+    playtime: i * 10,
+  }));
+
+  const originalGetComputedStyle = window.getComputedStyle;
+  window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+    const style = originalGetComputedStyle(el, pseudo);
+    if (el.tagName === "UL" && el.getAttribute("aria-label") === "Juegos de la biblioteca") {
+      return new Proxy(style, {
+        get(target, prop) {
+          if (prop === "gridTemplateColumns") return "180px 180px 180px 180px 180px";
+          if (prop === "rowGap") return "14px";
+          const val = Reflect.get(target, prop);
+          return typeof val === "function" ? val.bind(target) : val;
+        },
+      });
+    }
+    return style;
+  }) as typeof window.getComputedStyle;
+
+  try {
+    const { container } = render(
+      <div data-scroll-container="" style={{ height: 800, overflowY: "auto" }}>
+        <Library games={manyGames} />
+      </div>,
+    );
+
+    const scrollEl = container.querySelector<HTMLElement>("[data-scroll-container]")!;
+    const listEl = await screen.findByRole("list", { name: "Juegos de la biblioteca" });
+
+    Object.defineProperty(scrollEl, "clientHeight", { configurable: true, value: 800 });
+    scrollEl.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 800);
+    listEl.getBoundingClientRect = () => new DOMRect(0, 200, 956, 20000);
+
+    // Dispara re-medición tras asignar geometría real del viewport.
+    fireEvent(window, new Event("resize"));
+
+    await waitFor(() => {
+      const renderedItems = screen.getAllByRole("listitem");
+      expect(renderedItems.length).toBeGreaterThan(0);
+      expect(renderedItems.length).toBeLessThan(60);
+    });
+    expect(Number.parseInt(listEl.style.paddingBottom, 10)).toBeGreaterThan(10000);
+
+    // Al desplazarse hacia abajo monta los juegos de esa zona y agrega paddingTop.
+    Object.defineProperty(scrollEl, "scrollTop", { configurable: true, writable: true, value: 5000 });
+    fireEvent.scroll(scrollEl);
+
+    await waitFor(() => {
+      expect(Number.parseInt(listEl.style.paddingTop, 10)).toBeGreaterThan(2000);
+    });
+    expect(screen.queryByRole("button", { name: "Ver detalles de Juego 001" })).toBeNull();
+  } finally {
+    window.getComputedStyle = originalGetComputedStyle;
+  }
+});

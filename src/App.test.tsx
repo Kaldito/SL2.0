@@ -206,3 +206,30 @@ test("el botón de tema alterna el modo oscuro y lo guarda", async () => {
   expect(document.documentElement.classList.contains("dark")).toBe(false);
   expect(localStorage.getItem("theme")).toBe("light");
 });
+
+test("Biblioteca permanece montada al cambiar a Descubrir y volver, conservando la búsqueda", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") {
+      return [
+        { appid: 400, name: "Portal", owned: true, playtime: 360 },
+        { appid: 620, name: "Portal 2", owned: true, playtime: 60 },
+        { appid: 440, name: "Team Fortress 2", owned: true, playtime: 43 },
+      ];
+    }
+    if (cmd === "get_picks") return [];
+  });
+
+  render(<App />);
+  const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Buscar" });
+  fireEvent.change(search, { target: { value: "Portal" } });
+  expect(names()).toEqual(["Portal", "Portal 2"]);
+
+  const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Descubrir" }));
+  expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
+
+  fireEvent.click(within(nav).getByRole("button", { name: /Biblioteca/ }));
+  expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Buscar" }).value).toBe("Portal");
+  expect(names()).toEqual(["Portal", "Portal 2"]);
+});

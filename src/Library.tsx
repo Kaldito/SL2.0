@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { SearchX, Sparkles, Trophy } from "lucide-react";
@@ -21,6 +21,7 @@ import {
   type LibrarySort,
   type LibraryViewMode,
 } from "@/components/library/library-types";
+import { useVirtualWindow } from "@/components/library/use-virtual-window";
 import { type Pick, type Slot, track } from "@/Discover";
 import { type Game, hours, num } from "@/lib/games";
 
@@ -30,20 +31,22 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").to
 /**
  * Escenario vivo de Biblioteca (Apple TV × Steam Deck):
  * cabecera editorial + progreso de colección, dock de búsqueda/filtros/zoom en Liquid Glass,
- * muro de portadas 2:3 (o lista editorial), atmósfera reactiva y Quick Look al seleccionar un juego.
+ * muro virtualizado de portadas 2:3 (o lista editorial), atmósfera reactiva y Quick Look.
  */
-export function Library({
+export const Library = memo(function Library({
   games,
   completedHours = 10,
   picks: externalPicks,
   onPicksChange,
   onAmbientAppChange,
+  active = true,
 }: {
   games: Game[];
   completedHours?: number;
   picks?: Pick[] | null;
   onPicksChange?: (next: Pick[] | null) => void;
   onAmbientAppChange?: (appid: number | null) => void;
+  active?: boolean;
 }) {
   // `null`: todavía no se unió al servidor y no hay dónde guardarlos. `undefined`: cargando.
   const [localPicks, setLocalPicks] = useState<Pick[] | null>();
@@ -51,20 +54,36 @@ export function Library({
   const [busy, setBusy] = useState(false);
 
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [sort, setSort] = useState<LibrarySort>(savedLibrarySort);
   const [viewMode, setViewMode] = useState<LibraryViewMode>(savedViewMode);
   const [density, setDensity] = useState<GridDensity>(savedGridDensity);
   const [inspectedAppId, setInspectedAppId] = useState<number | null>(null);
-  const [hoveredAppId, setHoveredAppId] = useState<number | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const hoverTimerRef = useRef<number | undefined>(undefined);
   const blurTimerRef = useRef<number | undefined>(undefined);
+
+  // Hover ambiental sin estado React para evitar re-renderizar toda la biblioteca al pasar el cursor.
+  const hoveredAppIdRef = useRef<number | null>(null);
+  const inspectedAppIdRef = useRef<number | null>(null);
+  const defaultAmbientAppIdRef = useRef<number | null>(null);
+  const activeRef = useRef(active);
+  const onAmbientAppChangeRef = useRef(onAmbientAppChange);
 
   const controlled = onPicksChange !== undefined;
   const picks = controlled ? externalPicks : localPicks;
   const updatePicks = controlled ? onPicksChange : setLocalPicks;
+
+  const gamesRef = useRef(games);
+  const picksRef = useRef(picks);
+  gamesRef.current = games;
+  picksRef.current = picks;
+  inspectedAppIdRef.current = inspectedAppId;
+  activeRef.current = active;
+  onAmbientAppChangeRef.current = onAmbientAppChange;
 
   useEffect(() => {
     if (controlled) return;
@@ -73,6 +92,7 @@ export function Library({
 
   // Atajos de teclado locales de Biblioteca: `/` o `Ctrl+F` enfoca buscar; `Esc` limpia búsqueda.
   useEffect(() => {
+    if (!active) return;
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       const inField =
@@ -89,13 +109,13 @@ export function Library({
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === "Escape" && document.activeElement === searchRef.current) {
-        if (query) setQuery("");
+        if (searchRef.current?.value) setQuery("");
         searchRef.current?.blur();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [query]);
+  }, [active]);
 
   useEffect(
     () => () => {
@@ -105,6 +125,13 @@ export function Library({
     [],
   );
 
+  // Precomputa nombres normalizados una sola vez al cargar la biblioteca.
+  const foldedNameByApp = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const g of games) map.set(g.appid, fold(g.name));
+    return map;
+  }, [games]);
+
   const statusByApp = useMemo(() => {
     const map = new Map<number, Pick["status"]>();
     if (picks) {
@@ -113,10 +140,11 @@ export function Library({
     return map;
   }, [picks]);
 
-  // Estadísticas editoriales de toda la biblioteca
+  // Estadísticas editoriales de toda la biblioteca en una sola pasada.
   const stats = useMemo(() => {
     let played = 0;
     let completed = 0;
+    let playingCount = 0;
     let totalMinutes = 0;
     let family = 0;
     let banned = 0;
@@ -124,21 +152,21 @@ export function Library({
 
     for (const g of games) {
       const st = statusByApp.get(g.appid);
+      const isDone = isGameCompleted(g, completedHours, st);
       totalMinutes += g.playtime;
-      if (g.playtime > 0) played += 1;
-      if (isGameCompleted(g, completedHours, st)) completed += 1;
+      if (g.playtime > 0) {
+        played += 1;
+        if (!isDone) playingCount += 1;
+        if (!topPlayed || g.playtime > topPlayed.playtime) topPlayed = g;
+      }
+      if (isDone) completed += 1;
       if (!g.owned) family += 1;
       if (st === "banned") banned += 1;
-      if (g.playtime > 0 && (!topPlayed || g.playtime > topPlayed.playtime)) topPlayed = g;
     }
 
     const total = games.length;
     const playedPct = total ? Math.round((played / total) * 100) : 0;
     const completedPct = total ? Math.round((completed / total) * 100) : 0;
-    const playingCount = games.filter((g) => {
-      const st = statusByApp.get(g.appid);
-      return g.playtime > 0 && !isGameCompleted(g, completedHours, st);
-    }).length;
     const unplayedCount = total - played;
 
     const counts: FilterCounts = {
@@ -169,29 +197,87 @@ export function Library({
     return stats.topPlayed?.appid ?? games[0]?.appid ?? null;
   }, [games, picks, stats.topPlayed]);
 
+  defaultAmbientAppIdRef.current = defaultAmbientAppId;
+
+  const emitAmbient = useCallback(() => {
+    if (!activeRef.current) return;
+    onAmbientAppChangeRef.current?.(
+      inspectedAppIdRef.current ?? hoveredAppIdRef.current ?? defaultAmbientAppIdRef.current,
+    );
+  }, []);
+
   useEffect(() => {
-    onAmbientAppChange?.(inspectedAppId ?? hoveredAppId ?? defaultAmbientAppId);
-  }, [inspectedAppId, hoveredAppId, defaultAmbientAppId, onAmbientAppChange]);
+    if (!active) {
+      window.clearTimeout(hoverTimerRef.current);
+      window.clearTimeout(blurTimerRef.current);
+      hoveredAppIdRef.current = null;
+      return;
+    }
+    emitAmbient();
+  }, [active, inspectedAppId, defaultAmbientAppId, onAmbientAppChange, emitAmbient]);
 
-  const handleAmbientFocus = useCallback((appid: number) => {
-    window.clearTimeout(blurTimerRef.current);
-    window.clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = window.setTimeout(() => setHoveredAppId(appid), 220);
+  const handleAmbientFocus = useCallback(
+    (appid: number) => {
+      window.clearTimeout(blurTimerRef.current);
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = window.setTimeout(() => {
+        if (hoveredAppIdRef.current === appid) return;
+        hoveredAppIdRef.current = appid;
+        emitAmbient();
+      }, 220);
+    },
+    [emitAmbient],
+  );
+
+  const handleAmbientBlur = useCallback(
+    (appid: number) => {
+      window.clearTimeout(hoverTimerRef.current);
+      window.clearTimeout(blurTimerRef.current);
+      // Espera breve al cruzar el espacio entre tarjetas para no volver al fondo por defecto entre juego y juego.
+      blurTimerRef.current = window.setTimeout(() => {
+        if (hoveredAppIdRef.current !== appid) return;
+        hoveredAppIdRef.current = null;
+        emitAmbient();
+      }, 360);
+    },
+    [emitAmbient],
+  );
+
+  const scrollToListTop = useCallback(() => {
+    const listEl = listRef.current;
+    const scrollEl = listEl?.closest<HTMLElement>("[data-scroll-container]");
+    if (!listEl || !scrollEl) return;
+    const listTop = listEl.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop;
+    const targetTop = Math.max(0, listTop - 168);
+    if (scrollEl.scrollTop > targetTop) {
+      scrollEl.scrollTop = targetTop;
+    }
   }, []);
 
-  const handleAmbientBlur = useCallback((appid: number) => {
-    window.clearTimeout(hoverTimerRef.current);
-    window.clearTimeout(blurTimerRef.current);
-    // Espera breve al cruzar el espacio entre tarjetas para no volver al fondo por defecto entre juego y juego.
-    blurTimerRef.current = window.setTimeout(() => {
-      setHoveredAppId((prev) => (prev === appid ? null : prev));
-    }, 360);
-  }, []);
+  const handleQueryChange = useCallback(
+    (next: string) => {
+      setQuery(next);
+      scrollToListTop();
+    },
+    [scrollToListTop],
+  );
 
-  const handleSortChange = useCallback((next: LibrarySort) => {
-    setSort(next);
-    localStorage.setItem("sort", next);
-  }, []);
+  const handleFilterChange = useCallback(
+    (next: LibraryFilter) => {
+      setFilter(next);
+      scrollToListTop();
+    },
+    [scrollToListTop],
+  );
+
+  const handleSortChange = useCallback(
+    (next: LibrarySort) => {
+      setSort(next);
+      localStorage.setItem("sort", next);
+      scrollToListTop();
+    },
+    [scrollToListTop],
+  );
 
   const handleViewModeChange = useCallback((next: LibraryViewMode) => {
     setViewMode(next);
@@ -203,10 +289,18 @@ export function Library({
     localStorage.setItem("libraryDensity", next);
   }, []);
 
+  const handleInspect = useCallback((game: Game) => {
+    setInspectedAppId(game.appid);
+  }, []);
+
+  const handleQuickLookOpenChange = useCallback((open: boolean) => {
+    if (!open) setInspectedAppId(null);
+  }, []);
+
   const visibleGames = useMemo(() => {
-    const q = fold(query.trim());
+    const q = fold(deferredQuery.trim());
     const filtered = games.filter((g) => {
-      if (q && !fold(g.name).includes(q)) return false;
+      if (q && !(foldedNameByApp.get(g.appid) ?? "").includes(q)) return false;
       const st = statusByApp.get(g.appid);
       switch (filter) {
         case "unplayed":
@@ -223,8 +317,21 @@ export function Library({
           return true;
       }
     });
-    return [...filtered].sort(LIBRARY_SORTS[sort][1]);
-  }, [games, query, filter, sort, completedHours, statusByApp]);
+    return filtered.sort(LIBRARY_SORTS[sort][1]);
+  }, [games, foldedNameByApp, deferredQuery, filter, sort, completedHours, statusByApp]);
+
+  const virtualWindow = useVirtualWindow({
+    listRef,
+    itemCount: visibleGames.length,
+    mode: viewMode,
+    density,
+    active,
+  });
+
+  const renderedGames = useMemo(
+    () => visibleGames.slice(virtualWindow.startIndex, virtualWindow.endIndex),
+    [visibleGames, virtualWindow.startIndex, virtualWindow.endIndex],
+  );
 
   const inspectedGame = useMemo(
     () => (inspectedAppId !== null ? (games.find((g) => g.appid === inspectedAppId) ?? null) : null),
@@ -234,8 +341,8 @@ export function Library({
   const choose = useCallback(
     async (g: Game, slot: Slot) => {
       setError(undefined);
-      const current = picks?.find((p) => p.status === slot);
-      const name = current && (games.find((x) => x.appid === current.appid)?.name ?? `App ${current.appid}`);
+      const current = picksRef.current?.find((p) => p.status === slot);
+      const name = current && (gamesRef.current.find((x) => x.appid === current.appid)?.name ?? `App ${current.appid}`);
       setBusy(true);
       try {
         const replace = `Tu juego ${SLOT_LABELS[slot]} es ${name}. ¿Lo cambias por ${g.name}?`;
@@ -254,7 +361,7 @@ export function Library({
         setBusy(false);
       }
     },
-    [games, picks, updatePicks],
+    [updatePicks],
   );
 
   const updateStatus = useCallback(
@@ -272,6 +379,11 @@ export function Library({
     },
     [updatePicks],
   );
+
+  const handleDrop = useCallback((g: Game) => updateStatus(g, null, "drop"), [updateStatus]);
+  const handleComplete = useCallback((g: Game) => updateStatus(g, "completed", "complete"), [updateStatus]);
+  const handleBan = useCallback((g: Game) => updateStatus(g, "banned", "ban"), [updateStatus]);
+  const handleUnban = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
   const canPick = Boolean(picks);
 
@@ -342,9 +454,9 @@ export function Library({
       <LibraryToolbar
         searchRef={searchRef}
         query={query}
-        onQueryChange={setQuery}
+        onQueryChange={handleQueryChange}
         filter={filter}
-        onFilterChange={setFilter}
+        onFilterChange={handleFilterChange}
         counts={stats.counts}
         visibleCount={visibleGames.length}
         totalCount={stats.total}
@@ -356,7 +468,7 @@ export function Library({
         onDensityChange={handleDensityChange}
       />
 
-      {/* Estantería de portadas 2:3 o Lista editorial */}
+      {/* Estantería virtualizada de portadas 2:3 o Lista editorial */}
       {games.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-card/55 px-6 py-16 text-center">
           <p className="type-heading text-foreground">Tu biblioteca está vacía</p>
@@ -390,10 +502,15 @@ export function Library({
         </div>
       ) : viewMode === "grid" ? (
         <ul
+          ref={listRef}
           aria-label="Juegos de la biblioteca"
           className={cn("relative z-[1] grid", GRID_DENSITY_CLASSES[density])}
+          style={{
+            paddingTop: virtualWindow.paddingTop,
+            paddingBottom: virtualWindow.paddingBottom,
+          }}
         >
-          {visibleGames.map((g) => (
+          {renderedGames.map((g) => (
             <GamePosterCard
               key={g.appid}
               game={g}
@@ -401,7 +518,7 @@ export function Library({
               completedHours={completedHours}
               canPick={canPick}
               compact={density === "compact"}
-              onInspect={(game) => setInspectedAppId(game.appid)}
+              onInspect={handleInspect}
               onChoose={choose}
               onAmbientFocus={handleAmbientFocus}
               onAmbientBlur={handleAmbientBlur}
@@ -410,17 +527,22 @@ export function Library({
         </ul>
       ) : (
         <ul
+          ref={listRef}
           aria-label="Juegos de la biblioteca"
-          className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border bg-card/65 backdrop-blur-md [box-shadow:inset_0_1px_0_var(--specular),var(--elevation-sm)]"
+          className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border bg-card/85 [box-shadow:inset_0_1px_0_var(--specular),var(--elevation-sm)]"
+          style={{
+            paddingTop: virtualWindow.paddingTop,
+            paddingBottom: virtualWindow.paddingBottom,
+          }}
         >
-          {visibleGames.map((g) => (
+          {renderedGames.map((g) => (
             <GameRow
               key={g.appid}
               game={g}
               status={statusByApp.get(g.appid)}
               completedHours={completedHours}
               canPick={canPick}
-              onInspect={(game) => setInspectedAppId(game.appid)}
+              onInspect={handleInspect}
               onChoose={choose}
               onAmbientFocus={handleAmbientFocus}
               onAmbientBlur={handleAmbientBlur}
@@ -437,15 +559,13 @@ export function Library({
         picksLoaded={picks !== undefined}
         joinedServer={picks !== null}
         busy={busy}
-        onOpenChange={(open) => {
-          if (!open) setInspectedAppId(null);
-        }}
+        onOpenChange={handleQuickLookOpenChange}
         onChoose={choose}
-        onDrop={(g) => updateStatus(g, null, "drop")}
-        onComplete={(g) => updateStatus(g, "completed", "complete")}
-        onBan={(g) => updateStatus(g, "banned", "ban")}
-        onUnban={(g) => updateStatus(g, null)}
+        onDrop={handleDrop}
+        onComplete={handleComplete}
+        onBan={handleBan}
+        onUnban={handleUnban}
       />
     </div>
   );
-}
+});

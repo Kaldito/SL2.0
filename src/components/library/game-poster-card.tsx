@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { Ban, Flame, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
@@ -24,10 +24,10 @@ type GamePosterCardProps = {
 /**
  * Tarjeta póster 2:3 espacial (Apple TV × Liquid Glass):
  * - Sin borde negro duro: definición por sombra suave y brillo especular.
- * - Inclinación 3D física siguiendo el cursor + reflejo especular líquido + paralaje en píldoras.
- * - Halo de color extraído de la propia portada que florece suavemente detrás de la tarjeta al hacer hover.
+ * - Inclinación 3D física siguiendo el cursor (coalescida en rAF) + reflejo especular + paralaje.
+ * - Halo cromático montado bajo demanda sólo durante el hover para mantener 60fps al hacer scroll.
  */
-export function GamePosterCard({
+export const GamePosterCard = memo(function GamePosterCard({
   game,
   status,
   completedHours,
@@ -39,6 +39,9 @@ export function GamePosterCard({
   onAmbientBlur,
 }: GamePosterCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const rectRef = useRef<DOMRect | null>(null);
+  const rafRef = useRef(0);
+  const pointerPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [hovered, setHovered] = useState(false);
 
   const completed = isGameCompleted(game, completedHours, status);
@@ -46,32 +49,45 @@ export function GamePosterCard({
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";
 
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
   const handlePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    const el = cardRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    pointerPosRef.current.x = e.clientX;
+    pointerPosRef.current.y = e.clientY;
+    if (rafRef.current !== 0) return;
 
-    // Coordenadas normalizadas [-0.5, 0.5] respecto al centro de la portada
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const el = cardRef.current;
+      if (!el) return;
+      const rect = rectRef.current ?? el.getBoundingClientRect();
+      rectRef.current = rect;
+      if (!rect.width || !rect.height) return;
 
-    const rotateY = nx * 13; // ±6.5°
-    const rotateX = -ny * 12; // ±6°
-    const glareX = (nx + 0.5) * 100;
-    const glareY = (ny + 0.5) * 100;
-    const pillX = nx * 9;
-    const pillY = ny * 7;
+      // Coordenadas normalizadas [-0.5, 0.5] respecto al centro de la portada
+      const nx = (pointerPosRef.current.x - rect.left) / rect.width - 0.5;
+      const ny = (pointerPosRef.current.y - rect.top) / rect.height - 0.5;
 
-    el.style.setProperty("--tilt-x", `${rotateX.toFixed(2)}deg`);
-    el.style.setProperty("--tilt-y", `${rotateY.toFixed(2)}deg`);
-    el.style.setProperty("--glare-x", `${glareX.toFixed(1)}%`);
-    el.style.setProperty("--glare-y", `${glareY.toFixed(1)}%`);
-    el.style.setProperty("--pill-x", `${pillX.toFixed(2)}px`);
-    el.style.setProperty("--pill-y", `${pillY.toFixed(2)}px`);
+      const rotateY = nx * 13; // ±6.5°
+      const rotateX = -ny * 12; // ±6°
+      const glareX = (nx + 0.5) * 100;
+      const glareY = (ny + 0.5) * 100;
+      const pillX = nx * 9;
+      const pillY = ny * 7;
+
+      el.style.setProperty("--tilt-x", `${rotateX.toFixed(2)}deg`);
+      el.style.setProperty("--tilt-y", `${rotateY.toFixed(2)}deg`);
+      el.style.setProperty("--glare-x", `${glareX.toFixed(1)}%`);
+      el.style.setProperty("--glare-y", `${glareY.toFixed(1)}%`);
+      el.style.setProperty("--pill-x", `${pillX.toFixed(2)}px`);
+      el.style.setProperty("--pill-y", `${pillY.toFixed(2)}px`);
+    });
   }, []);
 
   const resetTilt = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    rectRef.current = null;
     const el = cardRef.current;
     if (!el) return;
     el.style.setProperty("--tilt-x", "0deg");
@@ -83,6 +99,7 @@ export function GamePosterCard({
   }, []);
 
   const handleEnter = useCallback(() => {
+    rectRef.current = cardRef.current?.getBoundingClientRect() ?? null;
     setHovered(true);
     onAmbientFocus(game.appid);
   }, [game.appid, onAmbientFocus]);
@@ -93,13 +110,17 @@ export function GamePosterCard({
     onAmbientBlur(game.appid);
   }, [game.appid, onAmbientBlur, resetTilt]);
 
+  const handleFocus = useCallback(() => onAmbientFocus(game.appid), [game.appid, onAmbientFocus]);
+  const handleBlur = useCallback(() => onAmbientBlur(game.appid), [game.appid, onAmbientBlur]);
+  const handleInspectClick = useCallback(() => onInspect(game), [game, onInspect]);
+
   return (
     <li
-      className="group relative transition-[z-index] hover:z-10 focus-within:z-10"
+      className="group relative [contain:layout_style] transition-[z-index] hover:z-10 focus-within:z-10"
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      onFocus={() => onAmbientFocus(game.appid)}
-      onBlur={() => onAmbientBlur(game.appid)}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
     >
       {/* Halo cromático propio de la portada que florece detrás al hacer hover (montado bajo demanda) */}
       {hovered && (
@@ -123,7 +144,7 @@ export function GamePosterCard({
       <div
         ref={cardRef}
         data-tilting={hovered ? "true" : "false"}
-        onPointerMove={handlePointerMove}
+        onPointerMove={hovered ? handlePointerMove : undefined}
         className={cn(
           "poster-tilt-card relative aspect-[2/3] rounded-xl",
           isMain &&
@@ -136,16 +157,15 @@ export function GamePosterCard({
           isBanned && "opacity-65 hover:opacity-100 focus-within:opacity-100",
         )}
       >
-        {/* Capa recortada con el arte + reflejo especular que sigue al cursor */}
-        <div className="absolute inset-0 overflow-hidden rounded-xl">
+        {/* Capa recortada con el arte + reflejo especular bajo demanda al hacer hover */}
+        <div className="absolute inset-0 overflow-hidden rounded-xl contain-strict">
           <PosterArtwork appid={game.appid} name={game.name} />
-          <div
-            aria-hidden="true"
-            className={cn(
-              "poster-tilt-glare pointer-events-none absolute inset-0 rounded-xl mix-blend-soft-light transition-opacity duration-240 ease-out",
-              hovered ? "opacity-100" : "opacity-0",
-            )}
-          />
+          {hovered && (
+            <div
+              aria-hidden="true"
+              className="poster-tilt-glare pointer-events-none absolute inset-0 rounded-xl mix-blend-soft-light"
+            />
+          )}
           {/* Bisel especular superior sutil */}
           <div
             aria-hidden="true"
@@ -159,7 +179,7 @@ export function GamePosterCard({
         {/* Botón principal estirado para abrir Quick Look con clic o teclado */}
         <button
           type="button"
-          onClick={() => onInspect(game)}
+          onClick={handleInspectClick}
           aria-label={`Ver detalles de ${game.name}`}
           className="absolute inset-0 z-[2] cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/85"
         />
@@ -168,18 +188,16 @@ export function GamePosterCard({
         <div className="poster-parallax-layer pointer-events-none absolute inset-x-2 top-2 z-[3] flex items-start justify-between gap-1">
           <div className="flex flex-wrap items-center gap-1">
             {isMain && (
-              <Badge variant="ember" className="backdrop-blur-md">
+              <Badge variant="ember">
                 <Flame data-icon="inline-start" />
                 {!compact && "Principal"}
               </Badge>
             )}
             {isSecondary && (
-              <Badge variant="teal" className="backdrop-blur-md">
-                {compact ? "Sec." : "Secundario"}
-              </Badge>
+              <Badge variant="teal">{compact ? "Sec." : "Secundario"}</Badge>
             )}
             {isBanned && (
-              <Badge variant="destructive" className="backdrop-blur-md">
+              <Badge variant="destructive">
                 <Ban data-icon="inline-start" />
                 {!compact && "Vetado"}
               </Badge>
@@ -187,7 +205,7 @@ export function GamePosterCard({
           </div>
 
           {!game.owned && (
-            <span className="poster-glass-pill inline-flex h-5 items-center gap-1 rounded-4xl px-2 text-[11px] font-medium">
+            <span className="poster-pill-lite inline-flex h-5 items-center gap-1 rounded-4xl px-2 text-[11px] font-medium">
               <Users className="size-3 shrink-0" aria-hidden="true" />
               {!compact && <span>Familia</span>}
               {compact && <span className="sr-only">Familia</span>}
@@ -198,7 +216,7 @@ export function GamePosterCard({
         {/* Píldora flotante de horas + acciones rápidas con paralaje en profundidad */}
         <div className="poster-parallax-layer pointer-events-none absolute inset-x-2 bottom-2.5 z-[3] flex flex-col items-center gap-1.5">
           {canPick && (
-            <div className="pointer-events-auto flex w-full items-center justify-center gap-1 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-within:opacity-100">
+            <div className="pointer-events-auto flex w-full items-center justify-center gap-1 opacity-0 transition-opacity duration-160 ease-out group-hover:opacity-100 group-focus-within:opacity-100">
               {(["main", "secondary"] as const).map((slot) =>
                 status === slot ? null : (
                   <Button
@@ -208,7 +226,7 @@ export function GamePosterCard({
                     aria-label={`Elegir ${game.name} como juego ${SLOT_LABELS[slot]}`}
                     onClick={() => onChoose(game, slot)}
                     className={cn(
-                      "rounded-4xl border-poster-pill-border bg-poster-pill text-poster-fg backdrop-blur-md hover:border-poster-fg-muted/40 hover:bg-poster-surface hover:text-poster-fg",
+                      "rounded-4xl border-poster-pill-border bg-poster-pill text-poster-fg hover:border-poster-fg-muted/40 hover:bg-poster-surface hover:text-poster-fg",
                       compact && "px-1.5 text-[11px]",
                     )}
                   >
@@ -226,7 +244,7 @@ export function GamePosterCard({
             </div>
           )}
 
-          <span className="poster-glass-pill inline-flex items-center gap-1.5 rounded-4xl px-2.5 py-0.5 type-caption font-medium tabular-nums">
+          <span className="poster-pill-lite inline-flex items-center gap-1.5 rounded-4xl px-2.5 py-0.5 type-caption font-medium tabular-nums">
             {completed && <Trophy className="size-3 shrink-0 text-ember" aria-hidden="true" />}
             <span>{hours(game.playtime)}</span>
           </span>
@@ -234,4 +252,4 @@ export function GamePosterCard({
       </div>
     </li>
   );
-}
+});

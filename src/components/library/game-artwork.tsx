@@ -1,32 +1,95 @@
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { gameMonogram, heroCandidates, posterCandidates, thumbnailCandidates } from "@/lib/steam-art";
 
+// Caché ligera en memoria por sesión: evita re-intentar 404s y elimina el parpadeo de opacidad
+// al reciclar tarjetas virtualizadas o volver a la pestaña de Biblioteca.
+const loadedUrls = new Set<string>();
+const failedUrls = new Set<string>();
+
+function firstAvailableIndex(candidates: string[]) {
+  for (let i = 0; i < candidates.length; i += 1) {
+    if (!failedUrls.has(candidates[i])) return i;
+  }
+  return candidates.length;
+}
+
 function useFallbackSrc(candidates: string[]) {
   const key = candidates.join("|");
-  const [index, setIndex] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const initialIndex = firstAvailableIndex(candidates);
+  const initialSrc = initialIndex < candidates.length ? candidates[initialIndex] : null;
+
+  const [state, setState] = useState(() => ({
+    key,
+    index: initialIndex,
+    loaded: Boolean(initialSrc && loadedUrls.has(initialSrc)),
+  }));
+
+  // Sincroniza inmediatamente cuando cambia el `appid` sin esperar un ciclo extra de efecto.
+  const effectiveIndex = state.key === key ? state.index : initialIndex;
+  const effectiveSrc = effectiveIndex < candidates.length ? candidates[effectiveIndex] : null;
+  const effectiveLoaded =
+    state.key === key ? state.loaded : Boolean(effectiveSrc && loadedUrls.has(effectiveSrc));
+
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    setIndex(0);
-    setLoaded(false);
-  }, [key]);
+    if (state.key !== key) {
+      setState({
+        key,
+        index: initialIndex,
+        loaded: Boolean(initialSrc && loadedUrls.has(initialSrc)),
+      });
+    }
+  }, [key, initialIndex, initialSrc, state.key]);
 
-  const src = index < candidates.length ? candidates[index] : null;
-  const onError = () => {
-    setLoaded(false);
-    setIndex((i) => i + 1);
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!effectiveSrc || effectiveLoaded || !img) return;
+    if (img.complete && img.naturalWidth > 0) {
+      loadedUrls.add(effectiveSrc);
+      setState({ key, index: effectiveIndex, loaded: true });
+    }
+  }, [key, effectiveIndex, effectiveSrc, effectiveLoaded]);
+
+  const onError = useCallback(() => {
+    if (effectiveSrc) failedUrls.add(effectiveSrc);
+    let nextIndex = effectiveIndex + 1;
+    while (nextIndex < candidates.length && failedUrls.has(candidates[nextIndex])) {
+      nextIndex += 1;
+    }
+    const nextSrc = nextIndex < candidates.length ? candidates[nextIndex] : null;
+    setState({
+      key,
+      index: nextIndex,
+      loaded: Boolean(nextSrc && loadedUrls.has(nextSrc)),
+    });
+  }, [candidates, effectiveIndex, effectiveSrc, key]);
+
+  const onLoad = useCallback(() => {
+    if (effectiveSrc) loadedUrls.add(effectiveSrc);
+    setState((prev) =>
+      prev.key === key && prev.index === effectiveIndex && prev.loaded
+        ? prev
+        : { key, index: effectiveIndex, loaded: true },
+    );
+  }, [effectiveIndex, effectiveSrc, key]);
+
+  return {
+    imgRef,
+    src: effectiveSrc,
+    loaded: effectiveLoaded,
+    isFallbackFormat: effectiveIndex > 0,
+    onError,
+    onLoad,
   };
-  const onLoad = () => setLoaded(true);
-
-  return { src, loaded, isFallbackFormat: index > 0, onError, onLoad };
 }
 
 /**
  * Portada vertical 2:3 de Steam (`library_600x900.jpg` -> `header.jpg` -> portada editorial tipográfica).
  * Mientras carga o si el juego no tiene póster vertical, muestra una composición coherente con el design system.
  */
-export function PosterArtwork({
+export const PosterArtwork = memo(function PosterArtwork({
   appid,
   name,
   className,
@@ -35,32 +98,33 @@ export function PosterArtwork({
   name: string;
   className?: string;
 }) {
-  const candidates = posterCandidates(appid);
-  const { src, loaded, isFallbackFormat, onError, onLoad } = useFallbackSrc(candidates);
-  const monogram = gameMonogram(name);
+  const candidates = useMemo(() => posterCandidates(appid), [appid]);
+  const { imgRef, src, loaded, isFallbackFormat, onError, onLoad } = useFallbackSrc(candidates);
+  const showFallback = !loaded || isFallbackFormat;
+  const monogram = useMemo(() => (showFallback ? gameMonogram(name) : ""), [showFallback, name]);
 
   return (
     <div className={cn("relative h-full w-full overflow-hidden bg-poster-surface select-none", className)}>
-      {/* Portada editorial de respaldo (monograma mientras carga; título completo si Steam no tiene arte) */}
-      <div
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center transition-opacity duration-240",
-          loaded && !isFallbackFormat ? "opacity-0" : "opacity-100",
-        )}
-        style={{
-          background:
-            "radial-gradient(90% 65% at 50% 18%, var(--ambient-cobalt), transparent 72%), linear-gradient(160deg, var(--poster-surface) 0%, var(--poster-scrim) 100%)",
-        }}
-      >
-        <span className="inline-flex size-11 items-center justify-center rounded-xl border border-poster-pill-border bg-poster-pill type-heading tracking-tight text-poster-fg">
-          {monogram}
-        </span>
-        {!src && <span className="line-clamp-3 type-label text-poster-fg/90">{name}</span>}
-      </div>
+      {/* Portada editorial de respaldo (se desmonta al cargar el póster completo para ahorrar capas DOM) */}
+      {showFallback && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center"
+          style={{
+            background:
+              "radial-gradient(90% 65% at 50% 18%, var(--ambient-cobalt), transparent 72%), linear-gradient(160deg, var(--poster-surface) 0%, var(--poster-scrim) 100%)",
+          }}
+        >
+          <span className="inline-flex size-11 items-center justify-center rounded-xl border border-poster-pill-border bg-poster-pill type-heading tracking-tight text-poster-fg">
+            {monogram}
+          </span>
+          {!src && <span className="line-clamp-3 type-label text-poster-fg/90">{name}</span>}
+        </div>
+      )}
 
       {src && (
         <img
+          ref={imgRef}
           src={src}
           alt=""
           loading="lazy"
@@ -68,7 +132,7 @@ export function PosterArtwork({
           onLoad={onLoad}
           onError={onError}
           className={cn(
-            "relative h-full w-full transition-opacity duration-240 ease-out",
+            "relative h-full w-full transition-opacity duration-200 ease-out",
             isFallbackFormat ? "object-contain p-2" : "object-cover",
             loaded ? "opacity-100" : "opacity-0",
           )}
@@ -76,12 +140,21 @@ export function PosterArtwork({
       )}
     </div>
   );
-}
+});
 
 /** Miniatura horizontal compacta para la vista de Lista editorial (`capsule_231x87.jpg` -> `header.jpg` -> monograma). */
-export function RowThumbnail({ appid, name, className }: { appid: number; name: string; className?: string }) {
-  const candidates = thumbnailCandidates(appid);
-  const { src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+export const RowThumbnail = memo(function RowThumbnail({
+  appid,
+  name,
+  className,
+}: {
+  appid: number;
+  name: string;
+  className?: string;
+}) {
+  const candidates = useMemo(() => thumbnailCandidates(appid), [appid]);
+  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+  const monogram = useMemo(() => (!loaded ? gameMonogram(name) : ""), [loaded, name]);
 
   return (
     <div
@@ -90,21 +163,21 @@ export function RowThumbnail({ appid, name, className }: { appid: number; name: 
         className,
       )}
     >
-      <div
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-0 flex items-center justify-center type-caption font-semibold text-poster-fg-muted transition-opacity duration-180",
-          loaded ? "opacity-0" : "opacity-100",
-        )}
-        style={{
-          background:
-            "radial-gradient(100% 100% at 30% 20%, var(--ambient-cobalt), transparent 75%), var(--poster-surface)",
-        }}
-      >
-        {gameMonogram(name)}
-      </div>
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center type-caption font-semibold text-poster-fg-muted"
+          style={{
+            background:
+              "radial-gradient(100% 100% at 30% 20%, var(--ambient-cobalt), transparent 75%), var(--poster-surface)",
+          }}
+        >
+          {monogram}
+        </div>
+      )}
       {src && (
         <img
+          ref={imgRef}
           src={src}
           alt=""
           loading="lazy"
@@ -112,19 +185,25 @@ export function RowThumbnail({ appid, name, className }: { appid: number; name: 
           onLoad={onLoad}
           onError={onError}
           className={cn(
-            "relative h-full w-full object-cover transition-opacity duration-180",
+            "relative h-full w-full object-cover transition-opacity duration-160",
             loaded ? "opacity-100" : "opacity-0",
           )}
         />
       )}
     </div>
   );
-}
+});
 
 /** Banner panorámico (`library_hero.jpg` -> `header.jpg` -> atmósfera Cobalt) para el modal Quick Look. */
-export function HeroBannerArtwork({ appid, className }: { appid: number; className?: string }) {
-  const candidates = heroCandidates(appid);
-  const { src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+export const HeroBannerArtwork = memo(function HeroBannerArtwork({
+  appid,
+  className,
+}: {
+  appid: number;
+  className?: string;
+}) {
+  const candidates = useMemo(() => heroCandidates(appid), [appid]);
+  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(candidates);
 
   return (
     <div className={cn("relative h-full w-full overflow-hidden bg-poster-surface", className)}>
@@ -138,17 +217,18 @@ export function HeroBannerArtwork({ appid, className }: { appid: number; classNa
       />
       {src && (
         <img
+          ref={imgRef}
           src={src}
           alt=""
           decoding="async"
           onLoad={onLoad}
           onError={onError}
           className={cn(
-            "relative h-full w-full object-cover object-center transition-opacity duration-280 ease-out",
+            "relative h-full w-full object-cover object-center transition-opacity duration-240 ease-out",
             loaded ? "opacity-100" : "opacity-0",
           )}
         />
       )}
     </div>
   );
-}
+});

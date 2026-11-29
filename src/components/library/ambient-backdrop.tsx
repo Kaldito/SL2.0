@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { useAmbientApp } from "@/lib/ambient-store";
 import { heroCandidates } from "@/lib/steam-art";
 
 type Layer = { id: number; src: string; active: boolean };
@@ -9,7 +10,15 @@ type Layer = { id: number; src: string; active: boolean };
  * realiza un verdadero crossfade de doble capa (700ms) entre `library_hero.jpg` anterior y nueva,
  * precargando cada imagen antes de revelarla para evitar saltos bruscos de color.
  */
-export function AmbientBackdrop({ appid, visible }: { appid: number | null; visible: boolean }) {
+export const AmbientBackdrop = memo(function AmbientBackdrop({
+  appid: externalAppId,
+  visible,
+}: {
+  appid?: number | null;
+  visible: boolean;
+}) {
+  const storeAppId = useAmbientApp();
+  const appid = externalAppId !== undefined ? externalAppId : storeAppId;
   const [layers, setLayers] = useState<Layer[]>([]);
   const nextIdRef = useRef(0);
   const currentSrcRef = useRef<string | null>(null);
@@ -68,7 +77,7 @@ export function AmbientBackdrop({ appid, visible }: { appid: number | null; visi
     <div
       aria-hidden="true"
       className={cn(
-        "ambient-art-mask pointer-events-none absolute inset-x-0 top-0 h-[500px] overflow-hidden transition-opacity duration-700 ease-out",
+        "ambient-art-mask pointer-events-none absolute inset-x-0 top-0 h-[500px] overflow-hidden contain-strict transition-opacity duration-700 ease-out",
         visible && layers.length > 0 ? "opacity-[var(--ambient-art-opacity)]" : "opacity-0",
       )}
     >
@@ -86,4 +95,4 @@ export function AmbientBackdrop({ appid, visible }: { appid: number | null; visi
       ))}
     </div>
   );
-}
+});

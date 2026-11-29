@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Dices, LibraryBig, LogOut, Moon, Settings, Sun, Users as UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -31,6 +31,28 @@ type AppShellProps = {
 };
 
 /**
+ * Restaura `scrollTop` antes de que se ejecuten los `useLayoutEffect` de las vistas hijas
+ * (como la virtualización de Biblioteca), evitando cualquier parpadeo al volver a la pestaña.
+ */
+function ScrollRestorer({
+  scrollRef,
+  view,
+  libraryScrollTopRef,
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>;
+  view: AppView;
+  libraryScrollTopRef: RefObject<number>;
+}) {
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = view === "library" ? libraryScrollTopRef.current : 0;
+  }, [libraryScrollTopRef, scrollRef, view]);
+
+  return null;
+}
+
+/**
  * Spatial Stage Shell de SL2.0 (v2.0 Liquid Cobalt & Ember):
  * lienzo edge-to-edge con atmósfera nocturna Steam, isla de navegación flotante con lente deslizante,
  * progressive blur scrims, controles de ventana frameless y cápsula dinámica inferior.
@@ -39,7 +61,7 @@ export function AppShell({
   view,
   onViewChange,
   gamesCount,
-  ambientAppId = null,
+  ambientAppId,
   dark,
   onToggleTheme,
   onOpenSettings,
@@ -82,6 +104,24 @@ export function AppShell({
       window.removeEventListener("resize", measureLens);
     };
   }, [view, measureLens]);
+
+  // Conserva la posición de scroll de Biblioteca al cambiar a Descubrir o Usuarios y volver.
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const libraryScrollTopRef = useRef(0);
+  const viewRef = useRef<AppView>(view);
+  viewRef.current = view;
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      if (viewRef.current === "library") {
+        libraryScrollTopRef.current = el.scrollTop;
+      }
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
 
   // Atajos de teclado de consola/escritorio: Ctrl+1/2/3 y Ctrl+,.
   useEffect(() => {
@@ -269,14 +309,14 @@ export function AppShell({
       </header>
 
       {/* Lienzo scrollable edge-to-edge */}
-      <div className="relative h-full w-full overflow-y-auto">
+      <div ref={scrollRef} data-scroll-container className="relative h-full w-full overflow-y-auto">
         <main
-          key={view}
           className={cn(
-            "animate-view-enter relative mx-auto w-full px-6 pt-24 pb-28 lg:px-10",
+            "relative mx-auto w-full px-6 pt-24 pb-28 lg:px-10",
             view === "discover" ? "max-w-4xl" : view === "library" ? "max-w-6xl" : "max-w-5xl",
           )}
         >
+          <ScrollRestorer scrollRef={scrollRef} view={view} libraryScrollTopRef={libraryScrollTopRef} />
           {children}
 
           {/* Los términos de la Steam Web API piden que no parezca que Valve respalda la app. */}

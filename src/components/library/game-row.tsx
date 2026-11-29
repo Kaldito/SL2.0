@@ -1,3 +1,4 @@
+import { memo, useCallback } from "react";
 import { Ban, Flame, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
@@ -18,8 +19,8 @@ type GameRowProps = {
   onAmbientBlur: (appid: number) => void;
 };
 
-/** Fila editorial compacta para el modo Lista de Biblioteca. */
-export function GameRow({
+/** Fila editorial compacta de altura uniforme (56px) para la lista virtualizada de Biblioteca. */
+export const GameRow = memo(function GameRow({
   game,
   status,
   completedHours,
@@ -35,16 +36,20 @@ export function GameRow({
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";
 
+  const handleEnter = useCallback(() => onAmbientFocus(game.appid), [game.appid, onAmbientFocus]);
+  const handleLeave = useCallback(() => onAmbientBlur(game.appid), [game.appid, onAmbientBlur]);
+  const handleInspectClick = useCallback(() => onInspect(game), [game, onInspect]);
+
   return (
     <li
       className={cn(
-        "library-row-cv group relative flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors duration-120 hover:bg-accent/45 focus-within:bg-accent/45",
+        "group relative flex h-14 items-center justify-between gap-3 px-3.5 [contain:layout_style] transition-colors duration-120 hover:bg-accent/45 focus-within:bg-accent/45",
         isBanned && "opacity-70 hover:opacity-100 focus-within:opacity-100",
       )}
-      onMouseEnter={() => onAmbientFocus(game.appid)}
-      onMouseLeave={() => onAmbientBlur(game.appid)}
-      onFocus={() => onAmbientFocus(game.appid)}
-      onBlur={() => onAmbientBlur(game.appid)}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+      onFocus={handleEnter}
+      onBlur={handleLeave}
     >
       {/* Acento lateral para juego activo */}
       {(isMain || isSecondary) && (
@@ -60,30 +65,34 @@ export function GameRow({
       {/* Botón estirado para abrir Quick Look */}
       <button
         type="button"
-        onClick={() => onInspect(game)}
+        onClick={handleInspectClick}
         aria-label={`Ver detalles de ${game.name}`}
         className="absolute inset-0 z-[1] outline-none focus-visible:ring-2 focus-visible:ring-ring/75 focus-visible:ring-inset"
       />
 
       <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-3">
         <RowThumbnail appid={game.appid} name={game.name} />
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           <span className="truncate type-subhead text-foreground">{game.name}</span>
           {isMain && (
-            <Badge variant="ember">
+            <Badge variant="ember" className="shrink-0">
               <Flame data-icon="inline-start" />
               Principal
             </Badge>
           )}
-          {isSecondary && <Badge variant="teal">Secundario</Badge>}
+          {isSecondary && (
+            <Badge variant="teal" className="shrink-0">
+              Secundario
+            </Badge>
+          )}
           {isBanned && (
-            <Badge variant="destructive">
+            <Badge variant="destructive" className="shrink-0">
               <Ban data-icon="inline-start" />
               Vetado
             </Badge>
           )}
           {!game.owned && (
-            <Badge variant="family">
+            <Badge variant="family" className="shrink-0">
               <Users data-icon="inline-start" />
               Familia
             </Badge>
@@ -132,4 +141,4 @@ export function GameRow({
       </div>
     </li>
   );
-}
+});

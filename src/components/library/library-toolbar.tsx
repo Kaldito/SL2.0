@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { memo, type RefObject } from "react";
 import { ArrowUpDown, LayoutGrid, List, Search, Trophy, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -51,7 +51,7 @@ const FILTER_CHIPS: FilterChipDef[] = [
  * Dock flotante de control en Liquid Glass para Biblioteca:
  * búsqueda con atajo `/`, filtros rápidos, ordenación y zoom/modo de vista.
  */
-export function LibraryToolbar({
+export const LibraryToolbar = memo(function LibraryToolbar({
   searchRef,
   query,
   onQueryChange,
@@ -280,4 +280,4 @@ export function LibraryToolbar({
       </div>
     </div>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { ArrowUpRight, Flame, Sparkles, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
@@ -57,15 +58,15 @@ function EmberProgressRing({ progress, completed }: { progress: number; complete
  * Cápsula dinámica flotante inferior (Apple Music × Steam Deck):
  * muestra el juego principal y secundario activos, y se repliega suavemente cuando ya estás en Descubrir.
  */
-export function NowPlayingCapsule({
+export const NowPlayingCapsule = memo(function NowPlayingCapsule({
   games,
   picks,
   completedHours,
   hidden = false,
   onOpenDiscover,
 }: NowPlayingCapsuleProps) {
-  const main = resolveSlot(games, picks, "main");
-  const secondary = resolveSlot(games, picks, "secondary");
+  const main = useMemo(() => resolveSlot(games, picks, "main"), [games, picks]);
+  const secondary = useMemo(() => resolveSlot(games, picks, "secondary"), [games, picks]);
 
   const wrapperClass = cn(
     "pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 transition-[transform,opacity] duration-260 ease-[var(--ease-out-expo)]",
@@ -171,4 +172,4 @@ export function NowPlayingCapsule({
       </button>
     </div>
   );
-}
+});
