@@ -75,6 +75,7 @@ Todavía no hay linter configurado.
 - **Dependencias compartidas** (`serde`, `serde_json`, `thiserror`, `log`) se declaran en `[workspace.dependencies]` de `src-tauri/Cargo.toml` y se usan con `{ workspace = true }`.
 - **Permisos**: un plugin o comando nuevo que el frontend invoque necesita su permiso en `src-tauri/capabilities/default.json`.
 - **Frontend**: `src/`, alias `@` → `src/`. Tailwind v4 (config en `src/index.css`, no hay `tailwind.config`). shadcn/ui estilo `base-nova` sobre Base UI (no Radix); componentes en `src/components/ui`, se agregan con `pnpm dlx shadcn@latest add <componente>`. Iconos: lucide-react.
+- **Design System (`DESIGN.md`)**: fuente de verdad visual y de UX (*Liquid Cobalt & Ember v2.0*: ventana frameless + escenario espacial edge-to-edge con atmósfera nocturna Steam + chrome flotante *Liquid Glass* estilo Apple —isla superior con lente deslizante, cápsula dinámica inferior *Jugando ahora* y modal de Ajustes de cristal— + acento distintivo *Ember Gold* e *Ice Teal*; Dark-first con paridad Light). **Antes de crear o modificar vistas, componentes o estilos en `src/`**, leer `DESIGN.md` y respetar sus tokens semánticos OKLCH, materiales Liquid Glass, utilidades `type-*`, reglas de Base UI (`render` en lugar de `asChild`), ausencia de colores crudos de Tailwind / overrides `dark:` manuales y rechazo a patrones genéricos de panel admin.
 - **TypeScript**: `tsconfig.json` sólo referencia `tsconfig.app.json` (src) y `tsconfig.node.json` (vite.config.ts); por eso se compila con `tsc -b`.
 
 ## Herramientas de Claude Code
