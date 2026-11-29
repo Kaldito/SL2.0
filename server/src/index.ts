@@ -6,6 +6,8 @@ export interface Env {
   STEAM_API_KEY: string;
   /** Con lo que se firman los tokens; si cambia, todos tienen que volver a unirse. */
   TOKEN_SECRET: string;
+  /** Cuántas escrituras puede hacer cada usuario (`[[ratelimits]]` en wrangler.toml), para que nadie llene la D1. */
+  WRITES: RateLimit;
 }
 
 const STEAM_OPENID = "https://steamcommunity.com/openid/login";
@@ -49,6 +51,15 @@ async function authorize(req: Request, env: Env) {
 
 const unauthorized = () => new Response("token inválido", { status: 401 });
 
+/** `null` si el usuario puede escribir; si no, la respuesta 429. */
+async function throttle(env: Env, steamid: string) {
+  const { success } = await env.WRITES.limit({ key: steamid });
+  return success ? null : new Response("demasiados cambios seguidos, espera unos segundos", { status: 429 });
+}
+
+/** Los appid de Steam son enteros positivos de 32 bits (`u32` en la app). */
+const isAppid = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 0xffffffff;
+
 async function users(req: Request, env: Env) {
   if (!(await authorize(req, env))) return unauthorized();
   const { results } = await env.DB.prepare("SELECT steam_id, persona_name, avatar_url FROM users ORDER BY created_at").all();
@@ -62,8 +73,13 @@ const STATUSES = ["main", "secondary", "banned", "completed"];
  * `DELETE /picks/<appid>` lo quita. Todos responden con la lista completa.
  */
 async function picks(req: Request, env: Env, appid?: string) {
+  if (appid && !isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
   const steamid = await authorize(req, env);
   if (!steamid) return unauthorized();
+  if (appid && (req.method === "PUT" || req.method === "DELETE")) {
+    const limited = await throttle(env, steamid);
+    if (limited) return limited;
+  }
   if (appid && req.method === "PUT") {
     const status = await req.text();
     if (!STATUSES.includes(status)) return new Response("estado inválido", { status: 400 });
@@ -104,10 +120,12 @@ const ACTIONS = [
 async function action(req: Request, env: Env) {
   const steamid = await authorize(req, env);
   if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
   const body = await req.json<{ action?: unknown; appid?: unknown }>().catch(() => null);
   const action = body?.action;
   const appid = body?.appid ?? null;
-  if (!ACTIONS.includes(action as string) || !(appid === null || (Number.isSafeInteger(appid) && (appid as number) > 0))) {
+  if (!ACTIONS.includes(action as string) || !(appid === null || isAppid(appid))) {
     return new Response("acción inválida", { status: 400 });
   }
   await env.DB.prepare("INSERT INTO actions (steam_id, action, appid, created_at) VALUES (?1, ?2, ?3, ?4)")

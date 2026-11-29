@@ -8,6 +8,13 @@ database_name = "sl2"
 # Creada con `pnpm wrangler d1 create sl2 --location=enam`. `wrangler dev` usa una copia local, no ésta.
 database_id = "477895e2-ea1a-4085-9cdd-bba67eb6ceb6"
 
+# Escrituras por usuario (PUT/DELETE /picks y POST /actions): de sobra para alguien usando la app (3 por segundo),
+# pero pone un tope a cuánto puede crecer la D1 si alguien llama a la API con un script.
+[[ratelimits]]
+name = "WRITES"
+namespace_id = "1001"
+simple = { limit = 30, period = 10 }
+
 # La app en debug usa esta dirección (`SERVER` en src-tauri/src/lib.rs).
 [dev]
 ip = "127.0.0.1"

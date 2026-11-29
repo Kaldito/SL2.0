@@ -37,7 +37,7 @@
       "Bash(pnpm -C server check)",
       "Bash(pnpm -C server test)",
       "Bash(pnpm -C server run deploy)",
-      "Bash(pnpm -C server wrangler d1 execute sl2 --remote --file schema.sql)",
+      "Bash(pnpm -C server exec wrangler d1 execute sl2 --remote --file schema.sql)",
       "Edit(src-tauri/tauri.conf.json)"
     ]
   }
