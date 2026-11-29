@@ -133,13 +133,14 @@ function App() {
         )}
 
         {view === "discover" && (
-          <div className="flex min-h-[calc(100vh-15rem)] flex-col items-center justify-center gap-6 text-center">
+          <div className="flex min-h-[calc(100vh-15rem)] flex-col items-center justify-center gap-6">
             <Discover
               games={games}
               completedHours={completedHours}
               picks={picks}
               picksError={picksError}
               onPicksChange={setPicks}
+              onAmbientAppChange={setAmbientAppId}
             />
           </div>
         )}

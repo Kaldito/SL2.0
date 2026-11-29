@@ -40,7 +40,8 @@ test("sin unirse sólo se puede tirar otra vez, sin repetir el juego, y recuerda
 
   const { unmount } = render(<Discover games={games} completedHours={10} />);
   fireEvent.click(await screen.findByRole("button", { name: "Elige por mí" }));
-  expect(screen.getByText("Sin jugar todavía · Familia")).toBeTruthy();
+  expect(screen.getByText("Lanzando el destino…")).toBeTruthy();
+  expect(await screen.findByText("Sin jugar todavía · Familia")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /hasta el final/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /No me lo vuelvas/ })).toBeNull();
   expect(screen.getByText(/Únete a SL2.0/)).toBeTruthy();
@@ -62,7 +63,7 @@ test("vetar guarda el juego y tira otra vez; aceptar lo deja como principal y ya
 
   render(<Discover games={games} completedHours={10} />);
   fireEvent.click(await screen.findByRole("button", { name: "Elige por mí" }));
-  fireEvent.click(screen.getByRole("button", { name: "No me lo vuelvas a sugerir" }));
+  fireEvent.click(await screen.findByRole("button", { name: "No me lo vuelvas a sugerir" }));
   expect(await screen.findByText("Portal")).toBeTruthy();
   expect(screen.getByText(/entre tus 2 juegos/)).toBeTruthy();
 
@@ -96,7 +97,7 @@ test("con principal y secundario no se puede tirar; terminar sólo se habilita c
   // Hitman está vetado y Portal es el principal: sólo queda Portal 2.
   expect(screen.getByText(/entre tus 1 juegos/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Elige por mí" }));
-  fireEvent.click(screen.getByRole("button", { name: "¡Me lo juego hasta el final!" }));
+  fireEvent.click(await screen.findByRole("button", { name: "¡Me lo juego hasta el final!" }));
 
   const secondary = await screen.findByRole("region", { name: "Tu juego secundario" });
   expect(secondary.textContent).toContain("Portal 2");
@@ -125,4 +126,26 @@ test("cambiar de juego lo quita y tira al instante sin repetirlo", async () => {
   expect(await screen.findByRole("button", { name: "¡Me lo juego hasta el final!" })).toBeTruthy();
   expect(screen.getByText("Portal")).toBeTruthy();
   expect(calls).toEqual([{ appid: 6850, status: null }]);
+});
+
+test("el dado 3D, Espacio y el rastro de descartados permiten tirar, rescatar y actualizar el fondo ambiental", async () => {
+  server();
+  random.mockReturnValue(0);
+  const ambient: (number | null)[] = [];
+
+  render(<Discover games={games} completedHours={10} onAmbientAppChange={(id) => ambient.push(id)} />);
+  // Tirada directa haciendo clic en el dado escultórico 3D
+  fireEvent.click(await screen.findByRole("button", { name: "Agitar y lanzar el dado" }));
+  expect(await screen.findByText("Hitman 2: Silent Assassin")).toBeTruthy();
+  expect(ambient.at(-1)).toBe(6850);
+
+  // Re-tirada con Espacio: Hitman pasa al rastro «Descartados hoy» y sale Portal
+  fireEvent.keyDown(window, { code: "Space", key: " " });
+  expect(screen.getByText("Portal")).toBeTruthy();
+  expect(ambient.at(-1)).toBe(400);
+
+  // Rescatar Hitman desde el rastro efímero lo devuelve a la mesa sin volver a pegarle al servidor
+  fireEvent.click(screen.getByRole("button", { name: "Hitman 2: Silent Assassin" }));
+  expect(screen.getByRole("heading", { level: 3, name: "Hitman 2: Silent Assassin" })).toBeTruthy();
+  expect(ambient.at(-1)).toBe(6850);
 });

@@ -11,6 +11,8 @@ const buttonVariants = cva(
           "bg-primary text-primary-foreground shadow-[inset_0_1px_0_var(--specular)] hover:bg-primary-hover",
         ember:
           "bg-ember text-ember-foreground font-semibold shadow-[inset_0_1px_0_oklch(1_0_0/0.35),0_6px_20px_oklch(0.785_0.162_72/0.22)] hover:bg-ember-hover",
+        teal:
+          "bg-teal text-teal-foreground font-semibold shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_6px_20px_oklch(0.755_0.125_178/0.22)] hover:brightness-105",
         outline:
           "border-border bg-card/60 text-foreground hover:bg-accent hover:border-border-strong aria-expanded:bg-accent aria-expanded:text-foreground",
         secondary:

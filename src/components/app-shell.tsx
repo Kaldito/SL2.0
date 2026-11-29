@@ -131,8 +131,8 @@ export function AppShell({
             "radial-gradient(50% 340px at 50% 22%, var(--ambient-ember), transparent 74%)",
         }}
       />
-      {/* Atmósfera dinámica reactiva de Biblioteca (library_hero.jpg desenfocado) */}
-      <AmbientBackdrop appid={ambientAppId} visible={view === "library"} />
+      {/* Atmósfera dinámica reactiva (library_hero.jpg desenfocado en Biblioteca y Descubrir) */}
+      <AmbientBackdrop appid={ambientAppId} visible={view === "library" || view === "discover"} />
       {/* Micro-grano óptico en Dark para evitar banding sobre superficies oscuras */}
       <div aria-hidden="true" className="stage-grain pointer-events-none absolute inset-0" />
 
@@ -183,12 +183,19 @@ export function AppShell({
                 onClick={() => onViewChange(item.id)}
                 className={cn(
                   "relative z-1 inline-flex h-8 items-center gap-2 rounded-4xl px-3.5 type-label transition-colors duration-140 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/65",
+                  item.id === "discover" && "group/nav-discover",
                   active
                     ? cn("font-medium text-foreground", lens.width === 0 && "bg-glass-lens")
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className={cn("size-4 shrink-0", active ? "text-primary-text" : "text-muted-foreground")} />
+                <Icon
+                  className={cn(
+                    "size-4 shrink-0",
+                    item.id === "discover" && "nav-dice-icon",
+                    active ? "text-primary-text" : "text-muted-foreground",
+                  )}
+                />
                 <span>{item.label}</span>
                 {item.count !== undefined && (
                   <span
@@ -267,7 +274,7 @@ export function AppShell({
           key={view}
           className={cn(
             "animate-view-enter relative mx-auto w-full px-6 pt-24 pb-28 lg:px-10",
-            view === "discover" ? "max-w-2xl" : view === "library" ? "max-w-6xl" : "max-w-5xl",
+            view === "discover" ? "max-w-4xl" : view === "library" ? "max-w-6xl" : "max-w-5xl",
           )}
         >
           {children}
