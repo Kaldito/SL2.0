@@ -3,6 +3,13 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import App from "./App";
 
+/** La app abre en Perfil: estos tests trabajan sobre Biblioteca. */
+async function openLibrary() {
+  const nav = await screen.findByRole("navigation", { name: "Navegación principal" });
+  fireEvent.click(within(nav).getByRole("button", { name: /Biblioteca/ }));
+  return screen.findByRole("heading", { name: "Biblioteca" });
+}
+
 test("mientras dura el login de Steam lo avisa y luego muestra la biblioteca con las horas jugadas y los juegos de la familia marcados", async () => {
   let approve!: () => void;
   mockIPC((cmd) => {
@@ -21,7 +28,7 @@ test("mientras dura el login de Steam lo avisa y luego muestra la biblioteca con
   expect(await screen.findByText("Inicia sesión en la ventana de Steam…")).toBeTruthy();
 
   approve();
-  expect(await screen.findByRole("heading", { name: "Biblioteca" })).toBeTruthy();
+  expect(await openLibrary()).toBeTruthy();
   expect(screen.getByText("1/2")).toBeTruthy();
   expect(screen.getByText("jugados (50 %)")).toBeTruthy();
   expect(screen.getByText("en total").previousElementSibling?.textContent).toBe("9.6 h");
@@ -54,7 +61,7 @@ test("con una sesión guardada muestra la biblioteca sin pedir login", async () 
   });
 
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Biblioteca" })).toBeTruthy();
+  expect(await openLibrary()).toBeTruthy();
   expect(screen.getByText("Portal").closest("li")?.textContent).toContain("1,234.5 h");
 });
 
@@ -91,7 +98,7 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
   });
 
   const { unmount } = render(<App />);
-  await screen.findByRole("heading", { name: "Biblioteca" });
+  await openLibrary();
   expect(names()).toEqual(["Hitman 2: Silent Assassin", "Portal", "Team Fortress 2"]);
 
   const select = screen.getByRole("combobox", { name: "Ordenar" });
@@ -104,7 +111,7 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
 
   unmount();
   render(<App />);
-  await screen.findByRole("heading", { name: "Biblioteca" });
+  await openLibrary();
   expect(names()).toEqual(["Portal", "Hitman 2: Silent Assassin", "Team Fortress 2"]);
 });
 
@@ -121,7 +128,7 @@ test("Ajustes se abre como modal flotante, actualiza las horas de completado en 
   });
 
   const { unmount } = render(<App />);
-  await screen.findByRole("heading", { name: "Biblioteca" });
+  await openLibrary();
   expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("1");
 
   fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
@@ -133,7 +140,7 @@ test("Ajustes se abre como modal flotante, actualiza las horas de completado en 
 
   unmount();
   render(<App />);
-  await screen.findByRole("heading", { name: "Biblioteca" });
+  await openLibrary();
   expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("3");
 });
 
@@ -157,6 +164,7 @@ test("la cápsula flotante refleja el juego activo en vivo, navega a Descubrir y
   });
 
   render(<App />);
+  await openLibrary();
   expect(await screen.findByText("Sin juego activo")).toBeTruthy();
 
   fireEvent.click(await screen.findByRole("button", { name: "Elegir Portal como juego principal" }));
@@ -179,10 +187,10 @@ test("los atajos de teclado cambian de vista y abren Ajustes", async () => {
   });
 
   render(<App />);
-  await screen.findByRole("heading", { name: "Biblioteca" });
+  await openLibrary();
   const nav = screen.getByRole("navigation", { name: "Navegación principal" });
 
-  fireEvent.keyDown(window, { key: "3", ctrlKey: true });
+  fireEvent.keyDown(window, { key: "4", ctrlKey: true });
   expect(within(nav).getByRole("button", { name: "Usuarios" }).getAttribute("aria-current")).toBe("page");
 
   fireEvent.keyDown(window, { key: ",", ctrlKey: true });
@@ -197,7 +205,7 @@ test("el botón de tema alterna el modo oscuro y lo guarda", async () => {
   });
 
   render(<App />);
-  await screen.findByRole("heading", { name: "Biblioteca" });
+  await openLibrary();
   fireEvent.click(screen.getByRole("button", { name: "Modo oscuro" }));
   expect(document.documentElement.classList.contains("dark")).toBe(true);
   expect(localStorage.getItem("theme")).toBe("dark");
@@ -221,6 +229,7 @@ test("Biblioteca permanece montada al cambiar a Descubrir y volver, conservando 
   });
 
   render(<App />);
+  await openLibrary();
   const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Buscar" });
   fireEvent.change(search, { target: { value: "Portal" } });
   expect(names()).toEqual(["Portal", "Portal 2"]);
@@ -232,4 +241,18 @@ test("Biblioteca permanece montada al cambiar a Descubrir y volver, conservando 
   fireEvent.click(within(nav).getByRole("button", { name: /Biblioteca/ }));
   expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Buscar" }).value).toBe("Portal");
   expect(names()).toEqual(["Portal", "Portal 2"]);
+});
+
+test("al abrir con sesión entra en Perfil con el avatar de la cuenta", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [];
+    if (cmd === "get_picks") return null;
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };
+  });
+
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Gordon" })).toBeTruthy();
+  const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+  expect(within(nav).getByRole("button", { name: "Perfil" }).getAttribute("aria-current")).toBe("page");
 });

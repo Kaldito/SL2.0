@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Flame, History as HistoryIcon } from "lucide-react";
+import { cn } from "cn";
+import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
+import { LibraryTrail } from "@/components/profile/library-trail";
+import { ProfileHero, type SteamProfile } from "@/components/profile/profile-hero";
+import { type LoggedAction, VisualChronicle } from "@/components/profile/visual-chronicle";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Game } from "@/lib/games";
+import { type Pick, resolveSlot } from "@/lib/picks";
+
+// La coreografía de ignición de entrada se reproduce una sola vez por sesión al abrir la app.
+let hasPlayedIgnition = false;
+
+type ProfileProps = {
+  games: Game[];
+  picks: Pick[] | null | undefined;
+  completedHours: number;
+  onAmbientAppChange?: (appid: number | null) => void;
+  onOpenDiscover?: () => void;
+  onOpenLibrary?: () => void;
+  onOpenUsers?: () => void;
+};
+
+/**
+ * Pestaña Perfil — «El Pórtico»:
+ * puerta de entrada a SL2.0 con coreografía de ignición en 4 tiempos (una vez por sesión),
+ * medallón orbital de identidad, Editorial Metric Strip, escenario dual de campaña con
+ * Spotlight Shift, micro-brasas Ember, Vitrina de Estela y Crónica Visual del Oráculo.
+ */
+export function Profile({
+  games,
+  picks,
+  completedHours,
+  onAmbientAppChange,
+  onOpenDiscover,
+  onOpenLibrary,
+  onOpenUsers,
+}: ProfileProps) {
+  const [ignite] = useState(() => !hasPlayedIgnition);
+  const [profile, setProfile] = useState<SteamProfile>();
+  const [error, setError] = useState<string>();
+  const [actions, setActions] = useState<LoggedAction[] | null>();
+  const [spotlight, setSpotlight] = useState<{ appid: number; tone: SpotlightTone } | null>(null);
+
+  const main = resolveSlot(games, picks, "main");
+  const secondary = resolveSlot(games, picks, "secondary");
+
+  const topPlayed = useMemo(() => {
+    let best: Game | undefined;
+    for (const g of games) {
+      if (!best || g.playtime > best.playtime) best = g;
+    }
+    return best;
+  }, [games]);
+
+  const excludeFromTrail = useMemo(
+    () => [main?.appid, secondary?.appid].filter((id): id is number => id !== undefined),
+    [main?.appid, secondary?.appid],
+  );
+
+  useEffect(() => {
+    hasPlayedIgnition = true;
+  }, []);
+
+  useEffect(() => {
+    invoke<SteamProfile>("get_profile").then(setProfile, (e) => setError(String(e)));
+    invoke<LoggedAction[] | null>("get_actions").then(setActions, (e) => {
+      setActions([]);
+      setError(String(e));
+    });
+  }, []);
+
+  const defaultAmbientAppId = main?.appid ?? secondary?.appid ?? topPlayed?.appid ?? null;
+  const defaultTone: SpotlightTone = main ? "ember" : secondary ? "teal" : "cobalt";
+  const activeTone: SpotlightTone = spotlight?.tone ?? defaultTone;
+  const activeAmbientAppId = spotlight?.appid ?? defaultAmbientAppId;
+
+  useEffect(() => {
+    onAmbientAppChange?.(activeAmbientAppId);
+  }, [activeAmbientAppId, onAmbientAppChange]);
+
+  const handleSpotlightChange = useCallback((appid: number, tone: SpotlightTone) => {
+    setSpotlight({ appid, tone });
+  }, []);
+
+  const handleSpotlightReset = useCallback(() => {
+    setSpotlight(null);
+  }, []);
+
+  return (
+    <div className={cn("relative mx-auto flex max-w-4xl flex-col gap-8", ignite && "profile-ignite")}>
+      {/* Aura contextual reactiva al Spotlight Shift (Ember <-> Ice Teal <-> Cobalt) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-x-10 -top-12 -z-10 h-72 rounded-4xl blur-3xl transition-opacity duration-500"
+        style={{
+          background:
+            activeTone === "teal"
+              ? "radial-gradient(62% 78% at 68% 24%, var(--ambient-teal), transparent 72%)"
+              : activeTone === "ember"
+                ? "radial-gradient(62% 78% at 30% 24%, var(--ambient-ember), transparent 72%)"
+                : "radial-gradient(62% 78% at 42% 24%, var(--ambient-cobalt), transparent 72%)",
+        }}
+      />
+
+      {/* Plano A: Monolito de Identidad + Editorial Metric Strip */}
+      <ProfileHero
+        profile={profile}
+        error={error}
+        games={games}
+        picks={picks}
+        main={main}
+        completedHours={completedHours}
+        ignite={ignite}
+        spotlightTone={activeTone}
+      />
+
+      {/* Navegación interna en cápsula Liquid Glass */}
+      <Tabs defaultValue="playing" className="gap-6">
+        <div
+          className="profile-stage-enter flex items-center justify-between gap-4"
+          style={{ "--stage-delay": "180ms" } as CSSProperties}
+        >
+          <TabsList variant="glass">
+            <TabsTrigger value="playing">
+              <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
+              En curso
+            </TabsTrigger>
+            <TabsTrigger value="history">
+              <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
+              Historial
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="playing" className="flex flex-col gap-7">
+          <CampaignStage
+            main={main}
+            secondary={secondary}
+            games={games}
+            completedHours={completedHours}
+            onOpenDiscover={onOpenDiscover}
+            onSpotlightChange={handleSpotlightChange}
+            onSpotlightReset={handleSpotlightReset}
+          />
+
+          <LibraryTrail
+            games={games}
+            picks={picks}
+            completedHours={completedHours}
+            excludeAppIds={excludeFromTrail}
+            onOpenLibrary={onOpenLibrary}
+            onSpotlightChange={handleSpotlightChange}
+            onSpotlightReset={handleSpotlightReset}
+          />
+        </TabsContent>
+
+        <TabsContent value="history">
+          <VisualChronicle
+            games={games}
+            actions={actions}
+            onOpenDiscover={onOpenDiscover}
+            onOpenUsers={onOpenUsers}
+            onSpotlightChange={handleSpotlightChange}
+            onSpotlightReset={handleSpotlightReset}
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

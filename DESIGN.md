@@ -323,7 +323,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │  [SL2.0]             ╭───────────────────────────────────╮  [☀ ⚙ ⎋] [─ □ ✕] │
-│  (drag region)       │ ◉ Biblioteca   Descubrir  Usuarios│  (util)  (window) │
+│  (drag region)       │ ◉ Perfil Biblioteca Descubrir Usu…│  (util)  (window) │
 │                      ╰───────────────────────────────────╯                   │
 │  ░░░░░░░░░░░░░░░░░░░ Progressive Blur Scrim (top 88px) ░░░░░░░░░░░░░░░░░░░░  │
 │                                                                              │
@@ -341,9 +341,10 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 
 ### 5.4 Atajos de teclado del Shell
 
-- `Ctrl+1` → **Biblioteca**
-- `Ctrl+2` → **Descubrir**
-- `Ctrl+3` → **Usuarios**
+- `Ctrl+1` → **Perfil**
+- `Ctrl+2` → **Biblioteca**
+- `Ctrl+3` → **Descubrir**
+- `Ctrl+4` → **Usuarios**
 - `Ctrl+,` → Abrir/cerrar **Ajustes** (`SettingsDialog`)
 
 ---
@@ -399,6 +400,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 
 ## 8. Blueprints de las Vistas (Evolución sobre el Spatial Shell)
 
+- **Perfil («El Pórtico»)**: primera pestaña y experiencia de entrada con coreografía de ignición en 4 tiempos (una vez por sesión), medallón orbital Liquid Glass con anillo SVG de progreso, saludo temporal + **Editorial Metric Strip**, y pestañas `Tabs` (`variant="glass"`): **En curso** (escenario dual asimétrico con Principal en `Cinema Stage` 3D con paralaje y micro-brasas Ember, Secundario satélite en Ice Teal con *Spotlight Shift* ambiental y **Vitrina de Estela** de trofeos/más jugados con memoria cromática) e **Historial** (**Crónica Visual** con capítulos temporales, línea luminosa codificada por semántica y miniaturas reales).
 - **Biblioteca**: encabezado editorial (`type-hero`) directamente sobre el lienzo + **Editorial Metric Strip** (cifras grandes `tabular-nums` con separadores finos, sin 4 cajas KPI de SaaS) + barra flotante de búsqueda/ordenación + filas limpias `GameRow` (y listo para grid de portadas 2:3 edge-to-edge).
 - **Descubrir**: escenario teatral a pantalla completa centrado verticalmente con spotlight Ember (`Card spotlight`), barra de progreso y `Switch` en cápsula de cristal.
 - **Usuarios**: encabezado editorial + galería limpia de miembros en tarjetas translúcidas, u onboarding centrado en `Card glass`.

@@ -70,7 +70,7 @@ test("el token sólo vale con nuestra firma, sin cambios y antes de caducar", as
 async function worker(allowed: number) {
   const token = await sign(ME, Math.floor(Date.now() / 1000) + 60, "secreto");
   const writes: string[] = [];
-  const db = { prepare: () => ({ bind: () => ({ first: async () => 1, run: async () => ({}) }) }) };
+  const db = { prepare: () => ({ bind: () => ({ first: async () => 1, run: async () => ({}), all: async () => ({ results: [{ action: "skip", appid: 570, created_at: 1 }] }) }) }) };
   const env = {
     DB: db,
     TOKEN_SECRET: "secreto",
@@ -96,4 +96,12 @@ test("con el límite agotado las escrituras responden 429 sin guardar nada", asy
   expect((await call("POST", "/actions", JSON.stringify({ action: "skip" }))).status).toBe(429);
   expect((await call("DELETE", "/picks/570")).status).toBe(429);
   expect(writes).toEqual([ME, ME, ME]);
+});
+
+test("el historial se lee sin gastar escrituras", async () => {
+  const { call, writes } = await worker(0);
+  const res = await call("GET", "/actions");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual([{ action: "skip", appid: 570, created_at: 1 }]);
+  expect(writes).toHaveLength(0);
 });

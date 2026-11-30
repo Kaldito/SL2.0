@@ -11,7 +11,7 @@ import type { Pick, Slot } from "@/lib/picks";
 export type { Pick, Slot };
 
 /** Lo que se guarda en el historial del servidor; los mismos nombres que `ACTIONS` en `server/src/index.ts`. */
-type Action =
+export type Action =
   | "suggest"
   | "skip"
   | "play_main"

@@ -111,6 +111,19 @@ pub async fn log_action(server: &str, token: &str, action: &str, appid: Option<u
     Ok(authed(req, token).await?.map(|_| ()))
 }
 
+/// Una acción del historial. `created_at` en segundos Unix.
+#[derive(Serialize, Deserialize)]
+pub struct LoggedAction {
+    pub action: String,
+    pub appid: Option<u32>,
+    pub created_at: i64,
+}
+
+/// Las últimas acciones de este usuario, de la más reciente a la más vieja.
+pub async fn actions(server: &str, token: &str) -> Result<Option<Vec<LoggedAction>>> {
+    send(reqwest::Client::new().get(format!("{server}/actions")), token).await
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;

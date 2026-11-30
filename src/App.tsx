@@ -10,6 +10,7 @@ import { setAmbientApp } from "@/lib/ambient-store";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
 import { Library } from "@/Library";
+import { Profile } from "@/Profile";
 import type { Game } from "@/lib/games";
 
 // Horas mínimas para contar un juego como completado; se cambia en Ajustes.
@@ -19,7 +20,7 @@ function savedCompletedHours() {
 }
 
 function App() {
-  const [view, setView] = useState<AppView>("library");
+  const [view, setView] = useState<AppView>("profile");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [games, setGames] = useState<Game[]>();
@@ -54,6 +55,14 @@ function App() {
     setView("discover");
   }, []);
 
+  const openLibrary = useCallback(() => {
+    setView("library");
+  }, []);
+
+  const openUsers = useCallback(() => {
+    setView("users");
+  }, []);
+
   async function load(signIn: () => Promise<boolean>) {
     setError(undefined);
     setBusy(true);
@@ -86,7 +95,7 @@ function App() {
     setGames(undefined);
     setAmbientApp(null);
     setSettingsOpen(false);
-    setView("library");
+    setView("profile");
   }, []);
 
   // Al abrir la app retoma la sesión guardada; si no hay, se queda el botón de login.
@@ -124,11 +133,25 @@ function App() {
             games={games}
             picks={picks}
             completedHours={completedHours}
-            hidden={view === "discover"}
+            hidden={view === "discover" || view === "profile"}
             onOpenDiscover={openDiscover}
           />
         }
       >
+        {view === "profile" && (
+          <div className="animate-view-enter">
+            <Profile
+              games={games}
+              picks={picks}
+              completedHours={completedHours}
+              onAmbientAppChange={setAmbientApp}
+              onOpenDiscover={openDiscover}
+              onOpenLibrary={openLibrary}
+              onOpenUsers={openUsers}
+            />
+          </div>
+        )}
+
         {/* Biblioteca permanece montada en segundo plano para que volver a ella sea instantáneo */}
         <div
           hidden={view !== "library"}
