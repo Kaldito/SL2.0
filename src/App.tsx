@@ -55,6 +55,14 @@ function App() {
     setView("discover");
   }, []);
 
+  const openLibrary = useCallback(() => {
+    setView("library");
+  }, []);
+
+  const openUsers = useCallback(() => {
+    setView("users");
+  }, []);
+
   async function load(signIn: () => Promise<boolean>) {
     setError(undefined);
     setBusy(true);
@@ -132,7 +140,15 @@ function App() {
       >
         {view === "profile" && (
           <div className="animate-view-enter">
-            <Profile games={games} picks={picks} completedHours={completedHours} />
+            <Profile
+              games={games}
+              picks={picks}
+              completedHours={completedHours}
+              onAmbientAppChange={setAmbientApp}
+              onOpenDiscover={openDiscover}
+              onOpenLibrary={openLibrary}
+              onOpenUsers={openUsers}
+            />
           </div>
         )}
 

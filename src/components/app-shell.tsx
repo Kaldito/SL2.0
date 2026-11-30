@@ -168,8 +168,8 @@ export function AppShell({
             "radial-gradient(50% 340px at 50% 22%, var(--ambient-ember), transparent 74%)",
         }}
       />
-      {/* Atmósfera dinámica reactiva (library_hero.jpg desenfocado en Biblioteca y Descubrir) */}
-      <AmbientBackdrop appid={ambientAppId} visible={view === "library" || view === "discover"} />
+      {/* Atmósfera dinámica reactiva (library_hero.jpg desenfocado en Perfil, Biblioteca y Descubrir) */}
+      <AmbientBackdrop appid={ambientAppId} visible={view === "profile" || view === "library" || view === "discover"} />
       {/* Micro-grano óptico en Dark para evitar banding sobre superficies oscuras */}
       <div aria-hidden="true" className="stage-grain pointer-events-none absolute inset-0" />
 

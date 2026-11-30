@@ -884,3 +884,261 @@
     animation: none;
   }
 }
+
+/* ===== El Pórtico (Perfil): Ignición de Entrada, Luz Líquida y Micro-brasas ===== */
+
+/* Tiempo 0: Encendido atmosférico y reflejo especular diagonal en Liquid Glass */
+@keyframes profile-sheen-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.profile-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(1 0 0 / 16%) 46%,
+    oklch(0.95 0.08 75 / 24%) 52%,
+    transparent 100%
+  );
+  animation: profile-sheen-sweep 1150ms var(--ease-out-expo) 260ms both;
+}
+
+.profile-sheen-trophy {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(0.95 0.1 75 / 14%) 46%,
+    oklch(0.88 0.16 74 / 26%) 52%,
+    transparent 100%
+  );
+  animation: profile-sheen-sweep 4.6s var(--ease-out-expo) 900ms infinite;
+}
+
+/* Tiempo 1: Medallón orbital del avatar + máscara tipográfica vertical */
+@keyframes profile-medallion-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.profile-ignite .profile-medallion-enter {
+  animation: profile-medallion-in 540ms var(--ease-spring) 80ms both;
+}
+
+@keyframes profile-ring-draw {
+  from {
+    stroke-dashoffset: var(--ring-circumference, 314);
+  }
+  to {
+    stroke-dashoffset: var(--ring-offset, 0);
+  }
+}
+
+.profile-ring-arc {
+  stroke-dasharray: var(--ring-circumference, 314);
+  stroke-dashoffset: var(--ring-offset, 0);
+  transition: stroke-dashoffset 680ms var(--ease-out-expo);
+}
+
+.profile-ignite .profile-ring-arc {
+  animation: profile-ring-draw 880ms var(--ease-out-expo) 180ms both;
+}
+
+@keyframes profile-halo-breathe {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.07);
+  }
+}
+
+.profile-halo-breathe {
+  animation: profile-halo-breathe 5.2s ease-in-out infinite;
+}
+
+@keyframes profile-mask-reveal {
+  0% {
+    opacity: 0;
+    clip-path: inset(100% 0 0 0);
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translateY(0);
+  }
+}
+
+.profile-ignite .profile-mask-reveal {
+  animation: profile-mask-reveal 520ms var(--ease-out-expo) var(--reveal-delay, 120ms) both;
+}
+
+/* Tiempo 2: Despliegue 3D del Escenario de Campaña y barrido de progreso */
+@keyframes profile-stage-in {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.profile-ignite .profile-stage-enter {
+  animation: profile-stage-in 560ms var(--ease-out-expo) var(--stage-delay, 220ms) both;
+}
+
+@keyframes profile-poster-land {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translateY(18px) rotateY(-12deg) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translateY(0) rotateY(0deg) scale(1);
+  }
+}
+
+.profile-ignite .profile-poster-land {
+  animation: profile-poster-land 620ms var(--ease-spring) 280ms both;
+}
+
+@keyframes profile-bar-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.profile-bar-fill {
+  transform-origin: left center;
+  transition: width 520ms var(--ease-out-expo);
+}
+
+.profile-ignite .profile-bar-fill {
+  animation: profile-bar-sweep 760ms var(--ease-out-expo) 380ms both;
+}
+
+/* Tiempo 3: Entrada en cascada para la Estela de portadas y la Crónica Visual */
+@keyframes profile-stagger-up {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.profile-ignite .profile-trail-item {
+  animation: profile-stagger-up 460ms var(--ease-out-expo) var(--stagger-delay, 420ms) both;
+}
+
+.profile-chronicle-item {
+  animation: profile-stagger-up 340ms var(--ease-out-expo) var(--stagger-delay, 0ms) both;
+}
+
+/* Paralaje del banner panorámico en Cinema Stage */
+.profile-cinema-parallax {
+  --bg-x: 0px;
+  --bg-y: 0px;
+  transform: translate3d(var(--bg-x), var(--bg-y), 0) scale(1.09);
+  transition: transform 520ms var(--ease-out-expo);
+}
+
+.profile-cinema-stage[data-tracking="true"] .profile-cinema-parallax {
+  transition: transform 110ms linear;
+}
+
+/* Micro-brasas ambientales (Ember Motes) — puro CSS compositor, cero coste JS */
+@keyframes ember-mote-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.5);
+  }
+  20% {
+    opacity: var(--mote-peak, 0.72);
+  }
+  75% {
+    opacity: calc(var(--mote-peak, 0.72) * 0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--mote-drift, 14px), -92px, 0) scale(1.05);
+  }
+}
+
+.profile-ember-mote {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    oklch(0.98 0.05 80) 0%,
+    var(--ember) 55%,
+    transparent 100%
+  );
+  box-shadow: 0 0 10px oklch(0.785 0.162 72 / 55%);
+  animation: ember-mote-rise var(--mote-dur, 6.4s) ease-in-out var(--mote-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+/* Abanico respirando en el Portal Vacío cuando aún no hay Juego Principal */
+@keyframes profile-portal-float {
+  0%, 100% {
+    transform: translate3d(var(--fan-x, 0px), var(--fan-y, 0px), 0) rotate(var(--fan-rot, 0deg));
+  }
+  50% {
+    transform: translate3d(var(--fan-x, 0px), calc(var(--fan-y, 0px) - 5px), 0) rotate(var(--fan-rot, 0deg));
+  }
+}
+
+.profile-portal-card {
+  animation: profile-portal-float 4.8s ease-in-out var(--fan-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-sheen,
+  .profile-sheen-trophy,
+  .profile-ignite .profile-medallion-enter,
+  .profile-ignite .profile-ring-arc,
+  .profile-halo-breathe,
+  .profile-ignite .profile-mask-reveal,
+  .profile-ignite .profile-stage-enter,
+  .profile-ignite .profile-poster-land,
+  .profile-ignite .profile-bar-fill,
+  .profile-ignite .profile-trail-item,
+  .profile-chronicle-item,
+  .profile-ember-mote,
+  .profile-portal-card {
+    animation: none;
+  }
+  .profile-ember-mote {
+    opacity: 0;
+  }
+  .profile-cinema-parallax {
+    transform: scale(1.05);
+    transition: none;
+  }
+}

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { Profile } from "./Profile";
@@ -81,4 +81,65 @@ test("sin unirse al servidor, el historial invita a unirse", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: "Historial" }));
 
   expect(await screen.findByText(/Únete en Usuarios/)).toBeTruthy();
+});
+
+test("Spotlight Shift actualiza el fondo ambiental al enfocar el secundario, la vitrina y la crónica", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };
+    if (cmd === "get_actions") return [{ action: "play_secondary", appid: 620, created_at: 1_700_000_100 }];
+  });
+
+  const onAmbientAppChange = vi.fn();
+  const onOpenLibrary = vi.fn();
+  const extendedGames = [
+    ...games,
+    { appid: 220, name: "Half-Life 2", owned: true, playtime: 1200 },
+  ];
+
+  render(
+    <Profile
+      games={extendedGames}
+      picks={[
+        { appid: 400, status: "main" },
+        { appid: 620, status: "secondary" },
+        { appid: 220, status: "completed" },
+      ]}
+      completedHours={10}
+      onAmbientAppChange={onAmbientAppChange}
+      onOpenLibrary={onOpenLibrary}
+    />,
+  );
+
+  await screen.findByRole("heading", { name: "Gordon" });
+  expect(onAmbientAppChange).toHaveBeenLastCalledWith(400);
+
+  // Hover en el juego secundario dispara Spotlight Shift hacia appid 620 y vuelve al 400 al salir.
+  const secondary = screen.getByRole("group", { name: "Secundario" });
+  fireEvent.pointerEnter(secondary);
+  expect(onAmbientAppChange).toHaveBeenLastCalledWith(620);
+  fireEvent.pointerLeave(secondary);
+  expect(onAmbientAppChange).toHaveBeenLastCalledWith(400);
+
+  // Vitrina de trofeos muestra Half-Life 2, actualiza el fondo en hover y navega a Biblioteca al clic.
+  const trophyBtn = screen.getByRole("button", { name: /Half-Life 2/ });
+  fireEvent.pointerEnter(trophyBtn);
+  expect(onAmbientAppChange).toHaveBeenLastCalledWith(220);
+  fireEvent.click(trophyBtn);
+  expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+});
+
+test("sin juego principal muestra el Portal vacío y permite invocar al Oráculo", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };
+    if (cmd === "get_actions") return [];
+  });
+
+  const onOpenDiscover = vi.fn();
+  render(<Profile games={games} picks={[]} completedHours={10} onOpenDiscover={onOpenDiscover} />);
+
+  await screen.findByRole("heading", { name: "Gordon" });
+  expect(screen.getByText(/Todavía no tienes un juego principal/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /Invocar al Oráculo/ }));
+  expect(onOpenDiscover).toHaveBeenCalledTimes(1);
 });
