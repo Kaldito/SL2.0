@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS picks (
 -- Un solo juego principal y un solo secundario por usuario.
 CREATE UNIQUE INDEX IF NOT EXISTS picks_one_per_slot ON picks (steam_id, status) WHERE status IN ('main', 'secondary');
 
--- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Todavía no se muestra en la app.
+-- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Se muestra en Perfil.
 CREATE TABLE IF NOT EXISTS actions (
   -- Da el orden: varias acciones caen en el mismo segundo.
   id         INTEGER PRIMARY KEY,

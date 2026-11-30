@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { ArrowUpRight, Flame, Sparkles, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
-import type { Pick, Slot } from "@/lib/picks";
+import { type Pick, resolveSlot } from "@/lib/picks";
 
 type NowPlayingCapsuleProps = {
   games: Game[];
@@ -11,17 +11,6 @@ type NowPlayingCapsuleProps = {
   hidden?: boolean;
   onOpenDiscover: () => void;
 };
-
-function resolveSlot(games: Game[], picks: Pick[] | null | undefined, slot: Slot): Game | undefined {
-  const pick = picks?.find((p) => p.status === slot);
-  if (!pick) return undefined;
-  return games.find((g) => g.appid === pick.appid) ?? {
-    appid: pick.appid,
-    name: `App ${pick.appid}`,
-    owned: false,
-    playtime: 0,
-  };
-}
 
 /** Anillo circular de progreso en Ember Gold hacia el umbral de completado. */
 function EmberProgressRing({ progress, completed }: { progress: number; completed: boolean }) {

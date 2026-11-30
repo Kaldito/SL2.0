@@ -21,6 +21,7 @@ export default {
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
+    if (req.method === "GET" && url.pathname === "/actions") return history(req, env);
     return new Response("no encontrado", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
@@ -132,6 +133,16 @@ async function action(req: Request, env: Env) {
     .bind(steamid, action, appid, Math.floor(Date.now() / 1000))
     .run();
   return new Response(null, { status: 204 });
+}
+
+/** `GET /actions`: las últimas acciones del usuario, de la más reciente a la más vieja. */
+async function history(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const { results } = await env.DB.prepare("SELECT action, appid, created_at FROM actions WHERE steam_id = ?1 ORDER BY id DESC LIMIT 200")
+    .bind(steamid)
+    .all();
+  return Response.json(results);
 }
 
 /** El SteamID64 si Steam confirma que firmó esta respuesta para nuestro `return_to`; si no, `null`. */

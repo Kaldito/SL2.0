@@ -4,7 +4,8 @@ use steamlibrary_core::{
     Error,
     auth::{self, Session},
     library::{self, Game},
-    users::{self, Pick, User},
+    profile::{self, Profile},
+    users::{self, LoggedAction, Pick, User},
 };
 use std::time::Duration;
 
@@ -147,19 +148,28 @@ async fn logout(app: AppHandle, session: State<'_, SteamSession>) -> Result<(), 
     Ok(())
 }
 
+/// La sesión actual, renovada si al token le queda poco.
+async fn live_session(app: &AppHandle, session: &SteamSession) -> Result<Session, String> {
+    let mut current = session.0.lock().await;
+    let s = current.as_mut().ok_or("no has iniciado sesión en Steam")?;
+    if s.expired() {
+        *s = web_session(app).await?.ok_or("la sesión de Steam caducó; vuelve a iniciar sesión")?;
+    }
+    Ok(s.clone())
+}
+
 #[tauri::command]
 async fn get_library(app: AppHandle, session: State<'_, SteamSession>) -> Result<Vec<Game>, String> {
-    let s = {
-        let mut current = session.0.lock().await;
-        let s = current.as_mut().ok_or("no has iniciado sesión en Steam")?;
-        if s.expired() {
-            *s = web_session(&app).await?.ok_or("la sesión de Steam caducó; vuelve a iniciar sesión")?;
-        }
-        s.clone()
-    };
+    let s = live_session(&app, &session).await?;
     let games = library::fetch(&s).await.map_err(|e| e.to_string())?;
     log::info!("biblioteca cargada: {} juegos ({} de la familia)", games.len(), games.iter().filter(|g| !g.owned).count());
     Ok(games)
+}
+
+#[tauri::command]
+async fn get_profile(app: AppHandle, session: State<'_, SteamSession>) -> Result<Profile, String> {
+    let s = live_session(&app, &session).await?;
+    profile::fetch(&s).await.map_err(|e| e.to_string())
 }
 
 /// Abre la página de OpenID de Steam y, cuando el usuario confirma, lo registra en el servidor.
@@ -252,6 +262,13 @@ async fn log_action(
 ) -> Result<(), String> {
     let Some(token) = server_token(&app, &session).await? else { return Ok(()) };
     forget_rejected(&app, users::log_action(SERVER, &token, &action, appid).await).map(|_| ())
+}
+
+/// El historial de Descubrir. `None` si este usuario de Steam todavía no se unió.
+#[tauri::command]
+async fn get_actions(app: AppHandle, session: State<'_, SteamSession>) -> Result<Option<Vec<LoggedAction>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::actions(SERVER, &token).await)
 }
 
 /// El aviso de privacidad en su propia ventana (contenido remoto: no va en `capabilities/`).
@@ -348,7 +365,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, register, list_users, get_picks, set_pick, log_action, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, log_action, get_actions, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

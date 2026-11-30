@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Dices, LibraryBig, LogOut, Moon, Settings, Sun, Users as UsersIcon } from "lucide-react";
+import { CircleUserRound, Dices, LibraryBig, LogOut, Moon, Settings, Sun, Users as UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BrandMark } from "@/components/brand-mark";
@@ -7,7 +7,7 @@ import { AmbientBackdrop } from "@/components/library/ambient-backdrop";
 import { WindowControls } from "@/components/window-controls";
 import { num } from "@/lib/games";
 
-export type AppView = "library" | "discover" | "users";
+export type AppView = "profile" | "library" | "discover" | "users";
 
 type NavItemDef = {
   id: AppView;
@@ -70,13 +70,15 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const navItems: NavItemDef[] = [
-    { id: "library", label: "Biblioteca", icon: LibraryBig, shortcut: "Ctrl+1", count: gamesCount },
-    { id: "discover", label: "Descubrir", icon: Dices, shortcut: "Ctrl+2" },
-    { id: "users", label: "Usuarios", icon: UsersIcon, shortcut: "Ctrl+3" },
+    { id: "profile", label: "Perfil", icon: CircleUserRound, shortcut: "Ctrl+1" },
+    { id: "library", label: "Biblioteca", icon: LibraryBig, shortcut: "Ctrl+2", count: gamesCount },
+    { id: "discover", label: "Descubrir", icon: Dices, shortcut: "Ctrl+3" },
+    { id: "users", label: "Usuarios", icon: UsersIcon, shortcut: "Ctrl+4" },
   ];
 
   // Medición de la lente deslizante elástica sobre el ítem activo de la isla flotante.
   const buttonRefs = useRef<Record<AppView, HTMLButtonElement | null>>({
+    profile: null,
     library: null,
     discover: null,
     users: null,
@@ -123,19 +125,14 @@ export function AppShell({
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Atajos de teclado de consola/escritorio: Ctrl+1/2/3 y Ctrl+,.
+  // Atajos de teclado de consola/escritorio: Ctrl+1…4 en el orden de la isla y Ctrl+,.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      if (e.key === "1") {
+      const target = (["profile", "library", "discover", "users"] as const)[Number(e.key) - 1];
+      if (target) {
         e.preventDefault();
-        onViewChange("library");
-      } else if (e.key === "2") {
-        e.preventDefault();
-        onViewChange("discover");
-      } else if (e.key === "3") {
-        e.preventDefault();
-        onViewChange("users");
+        onViewChange(target);
       } else if (e.key === ",") {
         e.preventDefault();
         onOpenSettings();
