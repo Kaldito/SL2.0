@@ -1,18 +1,18 @@
 //! Sesión de Steam a partir del login web normal (la página oficial en un navegador embebido).
-//! El navegador guarda las cookies y las renueva; aquí sólo se lee la cookie y se pide el token de la Web API.
+//! El navegador guarda las cookies y las renueva; aquí sólo se lee la cookie, cuyo JWT es el token de la Web API.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 
-use crate::{Error, Result};
+use crate::{API, Error, Result};
 
 /// Sesión de Steam. Sin `Debug` a propósito, para que el token no acabe en un log.
 #[derive(Clone)]
 pub struct Session {
     pub steamid: String,
-    /// El `webapi_token` de la tienda; dura alrededor de un día.
+    /// El JWT de la cookie `steamLoginSecure`; dura alrededor de un día.
     pub access_token: String,
     /// Cuándo caduca `access_token`, en segundos Unix.
     expires_at: u64,
@@ -55,27 +55,21 @@ pub fn fresh_cookie(steam_login_secure: &str) -> bool {
         .is_some_and(|c| !expired(c.exp))
 }
 
-/// Pide el `webapi_token` con la cookie `steamLoginSecure` del navegador.
+/// La sesión a partir de la cookie `steamLoginSecure` del navegador: su JWT sirve como `access_token` de la Web API.
 pub async fn session(steam_login_secure: &str) -> Result<Session> {
-    #[derive(Deserialize)]
-    struct AsyncConfig {
-        success: i32,
-        /// Sin sesión llega `[]` en vez de un objeto.
-        data: serde_json::Value,
-    }
-    let config: AsyncConfig = reqwest::Client::new()
-        .get("https://store.steampowered.com/pointssummary/ajaxgetasyncconfig")
-        .header(reqwest::header::COOKIE, format!("steamLoginSecure={steam_login_secure}"))
+    let (_, jwt) = steam_login_secure.split_once("%7C%7C").ok_or(Error::BadToken)?;
+    let session = Session::new(jwt.to_owned())?;
+    // Una sesión revocada en Steam trae un JWT vigente: sólo la Web API la rechaza, con 401.
+    let res = reqwest::Client::new()
+        .get(format!("{API}/IPlayerService/GetPlayerLinkDetails/v1/"))
+        .query(&[("access_token", session.access_token.as_str()), ("steamids[0]", &session.steamid)])
         .send()
-        .await?
-        .error_for_status()?
-        .json()
         .await?;
-    if config.success != 1 {
-        return Err(Error::Steam(config.success));
+    if res.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(Error::NotLoggedIn);
     }
-    let token = config.data["webapi_token"].as_str().ok_or(Error::NotLoggedIn)?;
-    Session::new(token.to_owned())
+    res.error_for_status()?;
+    Ok(session)
 }
 
 #[cfg(test)]
@@ -101,5 +95,11 @@ mod tests {
         assert!(fresh_cookie(&format!("76561198000000001%7C%7C{}", jwt(u64::MAX))));
         assert!(!fresh_cookie(&format!("76561198000000001%7C%7C{}", jwt(1))));
         assert!(!fresh_cookie("deleted"));
+    }
+
+    #[tokio::test]
+    async fn una_cookie_sin_jwt_no_llega_a_steam() {
+        assert!(matches!(session("deleted").await, Err(Error::BadToken)));
+        assert!(matches!(session("76561198000000001%7C%7Cno-es-un-jwt").await, Err(Error::BadToken)));
     }
 }

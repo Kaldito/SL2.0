@@ -41,7 +41,7 @@ fn avatar_url(sha_digest_avatar: Option<&str>) -> String {
     format!("https://avatars.fastly.steamstatic.com/{hex}_full.jpg")
 }
 
-/// `GetPlayerSummaries` pide una API key; `GetPlayerLinkDetails` acepta el `webapi_token`.
+/// `GetPlayerSummaries` pide una API key; `GetPlayerLinkDetails` acepta el token de la sesión.
 pub async fn fetch(session: &Session) -> Result<Profile> {
     let res: LinkDetails = call(
         reqwest::Client::new()
