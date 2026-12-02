@@ -49,12 +49,14 @@ function MainCinemaCard({
   game,
   completedHours,
   compact,
+  other,
   onOpenDiscover,
   onSpotlightChange,
 }: {
   game: Game;
   completedHours: number;
   compact: boolean;
+  other?: boolean;
   onOpenDiscover?: () => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
 }) {
@@ -264,10 +266,10 @@ function MainCinemaCard({
 
               <p className="type-body text-muted-foreground tabular-nums">
                 {trophyReady
-                  ? "Meta alcanzada · listo para reclamar tu trofeo"
+                  ? `Meta alcanzada · listo para reclamar ${other ? "su" : "tu"} trofeo`
                   : game.playtime === 0
                     ? `Campaña intacta · ${num(completedHours)} h hasta la meta`
-                    : `Te faltan ${hours(remainingMinutes)} para tu meta`}
+                    : `${other ? "Le" : "Te"} faltan ${hours(remainingMinutes)} para ${other ? "su" : "tu"} meta`}
               </p>
             </div>
 
@@ -441,11 +443,13 @@ function SecondarySatelliteCard({
  */
 function EmptyCampaignPortal({
   games,
+  other,
   onOpenDiscover,
   onSpotlightChange,
   onSpotlightReset,
 }: {
   games: Game[];
+  other?: boolean;
   onOpenDiscover?: () => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
@@ -512,9 +516,11 @@ function EmptyCampaignPortal({
             Sin campaña activa
           </Badge>
           <div className="space-y-1">
-            <h2 className="type-display text-foreground">Tu escenario espera protagonista</h2>
+            <h2 className="type-display text-foreground">{other ? "Su" : "Tu"} escenario espera protagonista</h2>
             <p className="type-body text-muted-foreground">
-              Todavía no tienes un juego principal. Elige uno en Descubrir.
+              {other
+                ? "Todavía no tiene un juego principal."
+                : "Todavía no tienes un juego principal. Elige uno en Descubrir."}
             </p>
           </div>
           {onOpenDiscover && (
@@ -534,6 +540,8 @@ type CampaignStageProps = {
   secondary: Game | undefined;
   games: Game[];
   completedHours: number;
+  /** Es el perfil de otro usuario: los textos van en tercera persona. */
+  other?: boolean;
   onOpenDiscover?: () => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
@@ -549,6 +557,7 @@ export function CampaignStage({
   secondary,
   games,
   completedHours,
+  other,
   onOpenDiscover,
   onSpotlightChange,
   onSpotlightReset,
@@ -558,6 +567,7 @@ export function CampaignStage({
       <div className="flex flex-col gap-5">
         <EmptyCampaignPortal
           games={games}
+          other={other}
           onOpenDiscover={onOpenDiscover}
           onSpotlightChange={onSpotlightChange}
           onSpotlightReset={onSpotlightReset}
@@ -581,6 +591,7 @@ export function CampaignStage({
           game={main}
           completedHours={completedHours}
           compact={Boolean(secondary)}
+          other={other}
           onOpenDiscover={onOpenDiscover}
           onSpotlightChange={onSpotlightChange}
         />

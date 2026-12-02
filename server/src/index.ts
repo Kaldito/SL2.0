@@ -1,4 +1,5 @@
-// API de SL2.0: registra a los usuarios con Steam OpenID, lista a los registrados y guarda los juegos que eligen.
+// API de SL2.0: registra a los usuarios con Steam OpenID, lista a los registrados, guarda los juegos que eligen
+// y el perfil que deciden compartir con los demás.
 
 export interface Env {
   DB: D1Database;
@@ -22,6 +23,9 @@ export default {
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
     if (req.method === "GET" && url.pathname === "/actions") return history(req, env);
+    if ((req.method === "PUT" || req.method === "DELETE") && url.pathname === "/profile") return share(req, env);
+    const other = url.pathname.match(/^\/users\/(\d{17})$/);
+    if (req.method === "GET" && other) return sharedProfile(req, env, other[1]);
     return new Response("no encontrado", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
@@ -61,9 +65,13 @@ async function throttle(env: Env, steamid: string) {
 /** Los appid de Steam son enteros positivos de 32 bits (`u32` en la app). */
 const isAppid = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 0xffffffff;
 
+/** Los demás usuarios registrados (sin el que pregunta). */
 async function users(req: Request, env: Env) {
-  if (!(await authorize(req, env))) return unauthorized();
-  const { results } = await env.DB.prepare("SELECT steam_id, persona_name, avatar_url FROM users ORDER BY created_at").all();
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const { results } = await env.DB.prepare("SELECT steam_id, persona_name, avatar_url FROM users WHERE steam_id != ?1 ORDER BY created_at")
+    .bind(steamid)
+    .all();
   return Response.json(results);
 }
 
@@ -96,9 +104,11 @@ async function picks(req: Request, env: Env, appid?: string) {
   } else if (appid || req.method !== "GET") {
     return new Response("no encontrado", { status: 404 });
   }
-  const { results } = await env.DB.prepare("SELECT appid, status FROM picks WHERE steam_id = ?1").bind(steamid).all();
+  const { results } = await picksOf(env, steamid).all();
   return Response.json(results);
 }
+
+const picksOf = (env: Env, steamid: string) => env.DB.prepare("SELECT appid, status FROM picks WHERE steam_id = ?1").bind(steamid);
 
 /** Lo que se puede hacer en Descubrir y en Biblioteca; los mismos nombres que `Action` en `src/Discover.tsx` de la app. */
 const ACTIONS = [
@@ -139,10 +149,68 @@ async function action(req: Request, env: Env) {
 async function history(req: Request, env: Env) {
   const steamid = await authorize(req, env);
   if (!steamid) return unauthorized();
-  const { results } = await env.DB.prepare("SELECT action, appid, created_at FROM actions WHERE steam_id = ?1 ORDER BY id DESC LIMIT 200")
-    .bind(steamid)
-    .all();
+  const { results } = await historyOf(env, steamid).all();
   return Response.json(results);
+}
+
+const historyOf = (env: Env, steamid: string) =>
+  env.DB.prepare("SELECT action, appid, created_at FROM actions WHERE steam_id = ?1 ORDER BY id DESC LIMIT 200").bind(steamid);
+
+/** Un juego de la biblioteca como lo manda la app (`Game` en src/lib/games.ts); `playtime` en minutos. */
+type Game = { appid: number; name: string; owned: boolean; playtime: number };
+
+const isGame = (g: Partial<Game> | null): g is Game =>
+  g != null &&
+  isAppid(g.appid) &&
+  typeof g.name === "string" &&
+  g.name.length <= 500 &&
+  typeof g.owned === "boolean" &&
+  Number.isInteger(g.playtime) &&
+  g.playtime! >= 0;
+
+/** Lo más que cabe en una fila de D1 (2 MB), con margen. */
+const MAX_LIBRARY_BYTES = 1_900_000;
+
+/**
+ * `PUT /profile` con `{ completed_hours, games }`: el usuario comparte su perfil con los demás (su biblioteca, su meta de horas
+ * y, con eso, sus juegos elegidos y su historial). `DELETE /profile` deja de compartirlo y borra la biblioteca.
+ */
+async function share(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  if (req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM shared_profiles WHERE steam_id = ?1").bind(steamid).run();
+    return new Response(null, { status: 204 });
+  }
+  const body = await req.json<{ completed_hours?: unknown; games?: unknown }>().catch(() => null);
+  const hours = body?.completed_hours;
+  const games = body?.games;
+  if (typeof hours !== "number" || !(hours > 0 && hours <= 100_000) || !Array.isArray(games) || !games.every(isGame)) {
+    return new Response("perfil inválido", { status: 400 });
+  }
+  // Sólo estos campos: lo que no está en el aviso de privacidad no se guarda.
+  const library = JSON.stringify(games.map(({ appid, name, owned, playtime }) => ({ appid, name, owned, playtime })));
+  if (encoder.encode(library).length > MAX_LIBRARY_BYTES) return new Response("biblioteca demasiado grande", { status: 413 });
+  await env.DB.prepare(
+    `INSERT INTO shared_profiles (steam_id, completed_hours, games, updated_at) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (steam_id) DO UPDATE SET completed_hours = excluded.completed_hours, games = excluded.games, updated_at = excluded.updated_at`,
+  )
+    .bind(steamid, hours, library, Math.floor(Date.now() / 1000))
+    .run();
+  return new Response(null, { status: 204 });
+}
+
+/** `GET /users/<steamid>`: el perfil que compartió ese usuario, o `null` si no lo comparte. */
+async function sharedProfile(req: Request, env: Env, steamid: string) {
+  if (!(await authorize(req, env))) return unauthorized();
+  const row = await env.DB.prepare("SELECT completed_hours, games FROM shared_profiles WHERE steam_id = ?1")
+    .bind(steamid)
+    .first<{ completed_hours: number; games: string }>();
+  if (!row) return Response.json(null);
+  const [picks, actions] = await env.DB.batch([picksOf(env, steamid), historyOf(env, steamid)]);
+  return Response.json({ completed_hours: row.completed_hours, games: JSON.parse(row.games), picks: picks.results, actions: actions.results });
 }
 
 /** El SteamID64 si Steam confirma que firmó esta respuesta para nuestro `return_to`; si no, `null`. */

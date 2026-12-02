@@ -1,10 +1,11 @@
-//! La cuenta en el servidor de SL2.0 (`server/`): registro con Steam OpenID, lista de usuarios y juegos elegidos en Descubrir.
+//! La cuenta en el servidor de SL2.0 (`server/`): registro con Steam OpenID, lista de usuarios, juegos elegidos en Descubrir
+//! y el perfil que cada usuario comparte con los demás.
 //! El servidor es quien verifica con Steam la respuesta de OpenID; la app sólo se la reenvía.
 
 use reqwest::{RequestBuilder, Response, StatusCode, Url, header::CONTENT_TYPE};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{Error, Result};
+use crate::{Error, Result, library::Game};
 
 #[derive(Serialize, Deserialize)]
 pub struct User {
@@ -124,6 +125,38 @@ pub async fn actions(server: &str, token: &str) -> Result<Option<Vec<LoggedActio
     send(reqwest::Client::new().get(format!("{server}/actions")), token).await
 }
 
+/// Lo que el usuario comparte con los demás: su biblioteca (con la de la familia) y sus horas para contar un juego como completado.
+#[derive(Serialize, Deserialize)]
+pub struct Shared {
+    pub completed_hours: f64,
+    pub games: Vec<Game>,
+}
+
+/// Comparte el perfil con los demás usuarios, o deja de compartirlo con `None` (el servidor borra la biblioteca).
+pub async fn share(server: &str, token: &str, shared: Option<&Shared>) -> Result<Option<()>> {
+    let url = format!("{server}/profile");
+    let client = reqwest::Client::new();
+    let req = match shared {
+        Some(s) => client.put(url).json(s),
+        None => client.delete(url),
+    };
+    Ok(authed(req, token).await?.map(|_| ()))
+}
+
+/// El perfil que compartió otro usuario.
+#[derive(Serialize, Deserialize)]
+pub struct SharedProfile {
+    #[serde(flatten)]
+    pub shared: Shared,
+    pub picks: Vec<Pick>,
+    pub actions: Vec<LoggedAction>,
+}
+
+/// El perfil de otro usuario. `Some(None)` si no lo comparte.
+pub async fn profile_of(server: &str, token: &str, steamid: &str) -> Result<Option<Option<SharedProfile>>> {
+    send(reqwest::Client::new().get(format!("{server}/users/{steamid}")), token).await
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -143,5 +176,19 @@ mod tests {
         assert!(!is_return(server, &login));
         assert!(!is_return(server, &Url::parse("http://127.0.0.1:8787/openid/returned").unwrap()));
         assert!(!is_return(server, &Url::parse("https://otra.web/openid/return?openid.mode=id_res").unwrap()));
+    }
+
+    #[test]
+    fn lee_el_perfil_compartido_tal_como_lo_manda_el_servidor() {
+        let p: Option<SharedProfile> = serde_json::from_str(
+            r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": false, "playtime": 60}],
+                "picks": [{"appid": 570, "status": "main"}], "actions": [{"action": "suggest", "appid": null, "created_at": 1}]}"#,
+        )
+        .unwrap();
+        let p = p.unwrap();
+        assert_eq!(p.shared.completed_hours, 20.0);
+        assert_eq!(p.shared.games[0].name, "Dota 2");
+        assert_eq!(p.picks[0].status, "main");
+        assert!(serde_json::from_str::<Option<SharedProfile>>("null").unwrap().is_none());
     }
 }

@@ -5,7 +5,7 @@ use steamlibrary_core::{
     auth::{self, Session},
     library::{self, Game},
     profile::{self, Profile},
-    users::{self, LoggedAction, Pick, User},
+    users::{self, LoggedAction, Pick, Shared, SharedProfile, User},
 };
 use std::time::Duration;
 
@@ -271,6 +271,29 @@ async fn get_actions(app: AppHandle, session: State<'_, SteamSession>) -> Result
     forget_rejected(&app, users::actions(SERVER, &token).await)
 }
 
+/// Comparte el perfil con los demás usuarios, o deja de compartirlo con `None`. Sin unirse no hace nada.
+#[tauri::command]
+async fn share_profile(app: AppHandle, session: State<'_, SteamSession>, shared: Option<Shared>) -> Result<(), String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(()) };
+    forget_rejected(&app, users::share(SERVER, &token, shared.as_ref()).await).map(|_| ())
+}
+
+/// El perfil que compartió otro usuario. `None` si no lo comparte o si este usuario de Steam todavía no se unió.
+#[tauri::command]
+async fn get_user_profile(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    steamid: String,
+) -> Result<Option<SharedProfile>, String> {
+    // Va en la ruta: que no pueda apuntar a otro endpoint del servidor.
+    if steamid.is_empty() || !steamid.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("SteamID inválido".into());
+    }
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    // `flatten` después de `forget_rejected`: un perfil sin compartir no es un token rechazado.
+    forget_rejected(&app, users::profile_of(SERVER, &token, &steamid).await).map(Option::flatten)
+}
+
 /// El aviso de privacidad en su propia ventana (contenido remoto: no va en `capabilities/`).
 /// Async porque en Windows crear una ventana desde un comando síncrono se traba.
 #[tauri::command]
@@ -365,7 +388,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, log_action, get_actions, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

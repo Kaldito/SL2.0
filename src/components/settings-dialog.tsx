@@ -11,6 +11,8 @@ type SettingsDialogProps = {
   onSetDark: (dark: boolean) => void;
   completedHours: number;
   onCompletedHoursChange: (hours: number) => void;
+  shareProfile: boolean;
+  onShareProfileChange: (share: boolean) => void;
   onLogout: () => void;
 };
 
@@ -22,6 +24,8 @@ export function SettingsDialog({
   onSetDark,
   completedHours,
   onCompletedHoursChange,
+  shareProfile,
+  onShareProfileChange,
   onLogout,
 }: SettingsDialogProps) {
   return (
@@ -110,6 +114,35 @@ export function SettingsDialog({
           <section className="flex flex-col gap-2">
             <p className="px-1 type-eyebrow text-subtle-foreground">Cuenta y privacidad</p>
             <div className="divide-y divide-border rounded-xl border border-border bg-card/70">
+              <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
+                <div>
+                  <p className="type-label text-foreground">Compartir mi perfil</p>
+                  <p className="type-caption text-muted-foreground">
+                    Los usuarios de SL2.0 verán tu biblioteca (con la de tu familia), tus horas, tu meta, tus juegos
+                    elegidos y tu historial. Al apagarlo se borra tu biblioteca del servidor.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={shareProfile}
+                  onChange={(e) => onShareProfileChange(e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
+                    shareProfile && "border-primary/40 bg-primary",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
+                      shareProfile ? "translate-x-4.5" : "translate-x-0.5",
+                    )}
+                  />
+                </span>
+              </label>
               <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <div>
                   <p className="type-label text-foreground">Aviso de privacidad</p>

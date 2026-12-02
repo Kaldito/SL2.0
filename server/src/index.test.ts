@@ -66,11 +66,27 @@ test("el token sólo vale con nuestra firma, sin cambios y antes de caducar", as
   expect(await verify("basura", "secreto", 1000)).toBeNull();
 });
 
-/** El Worker con una D1 en la que el usuario existe y un límite que deja escribir `allowed` veces. */
-async function worker(allowed: number) {
+/**
+ * El Worker con una D1 en la que el usuario existe y un límite que deja escribir `allowed` veces.
+ * `shared` es la fila de `shared_profiles` que devuelve la D1; `bound`, los parámetros de cada consulta.
+ */
+async function worker(allowed: number, shared: { completed_hours: number; games: string } | null = null) {
   const token = await sign(ME, Math.floor(Date.now() / 1000) + 60, "secreto");
   const writes: string[] = [];
-  const db = { prepare: () => ({ bind: () => ({ first: async () => 1, run: async () => ({}), all: async () => ({ results: [{ action: "skip", appid: 570, created_at: 1 }] }) }) }) };
+  const bound: unknown[][] = [];
+  const db = {
+    prepare: (sql: string) => ({
+      bind: (...args: unknown[]) => {
+        bound.push(args);
+        return {
+          first: async () => (sql.includes("shared_profiles") ? shared : 1),
+          run: async () => ({}),
+          all: async () => ({ results: [{ action: "skip", appid: 570, created_at: 1 }] }),
+        };
+      },
+    }),
+    batch: (stmts: { all: () => Promise<unknown> }[]) => Promise.all(stmts.map((s) => s.all())),
+  };
   const env = {
     DB: db,
     TOKEN_SECRET: "secreto",
@@ -78,7 +94,7 @@ async function worker(allowed: number) {
   } as unknown as Env;
   const call = (method: string, path: string, body?: string) =>
     Worker.fetch(new Request(`https://api.example${path}`, { method, body, headers: { Authorization: `Bearer ${token}` } }) as never, env);
-  return { call, writes };
+  return { call, writes, bound };
 }
 
 test("rechaza appids que no caben en un u32 antes de tocar la D1", async () => {
@@ -104,4 +120,41 @@ test("el historial se lee sin gastar escrituras", async () => {
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual([{ action: "skip", appid: 570, created_at: 1 }]);
   expect(writes).toHaveLength(0);
+});
+
+test("compartir el perfil guarda sólo los campos conocidos de cada juego y rechaza lo inválido", async () => {
+  const { call, bound } = await worker(99);
+  const game = { appid: 400, name: "Portal", owned: false, playtime: 577 };
+  for (const body of [
+    { completed_hours: 0, games: [game] },
+    { completed_hours: "10", games: [game] },
+    { completed_hours: 10 },
+    { completed_hours: 10, games: [{ ...game, appid: 0 }] },
+    { completed_hours: 10, games: [{ ...game, playtime: -1 }] },
+    { completed_hours: 10, games: [null] },
+    null,
+  ]) {
+    expect((await call("PUT", "/profile", JSON.stringify(body))).status).toBe(400);
+  }
+  // Los dueños del préstamo familiar son de otros usuarios: no se guardan aunque la app los mande.
+  const extra = { ...game, owner_steamids: ["76561198000000002"] };
+  expect((await call("PUT", "/profile", JSON.stringify({ completed_hours: 12.5, games: [extra] }))).status).toBe(204);
+  expect(bound.at(-1)).toEqual([ME, 12.5, JSON.stringify([game]), expect.any(Number)]);
+});
+
+test("el perfil de otro usuario sólo se ve si lo comparte", async () => {
+  const other = "76561198000000002";
+  expect(await (await (await worker(0)).call("GET", `/users/${other}`)).json()).toBeNull();
+
+  const games = [{ appid: 570, name: "Dota 2", owned: true, playtime: 60 }];
+  const { call, writes } = await worker(0, { completed_hours: 20, games: JSON.stringify(games) });
+  const res = await call("GET", `/users/${other}`);
+  expect(await res.json()).toEqual({
+    completed_hours: 20,
+    games,
+    picks: [{ action: "skip", appid: 570, created_at: 1 }],
+    actions: [{ action: "skip", appid: 570, created_at: 1 }],
+  });
+  expect(writes).toHaveLength(0);
+  expect((await call("GET", "/users/123")).status).toBe(404);
 });

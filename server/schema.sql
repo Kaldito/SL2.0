@@ -33,3 +33,15 @@ CREATE TABLE IF NOT EXISTS actions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS actions_by_user ON actions (steam_id, id);
+
+-- El perfil que el usuario comparte con los demás (lo activa en Ajustes). Sin fila, no lo comparte y nadie ve
+-- su biblioteca, sus juegos elegidos ni su historial.
+CREATE TABLE IF NOT EXISTS shared_profiles (
+  steam_id        TEXT PRIMARY KEY REFERENCES users (steam_id) ON DELETE CASCADE,
+  -- Horas a partir de las que cuenta un juego como completado.
+  completed_hours REAL NOT NULL,
+  -- JSON: [{ appid, name, owned, playtime }], su biblioteca con los juegos de la familia; playtime en minutos.
+  games           TEXT NOT NULL,
+  -- Segundos Unix.
+  updated_at      INTEGER NOT NULL
+);

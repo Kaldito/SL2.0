@@ -38,6 +38,23 @@ export const ACTION_TEXT: Record<Action, string | null> = {
   library_secondary: null,
 };
 
+/** `ACTION_TEXT` en tercera persona, para el historial de otro usuario. */
+const OTHER_ACTION_TEXT: Record<Action, string | null> = {
+  suggest: "El Oráculo le sugirió",
+  skip: "Tiró otra vez y dejó pasar",
+  play_main: "Eligió como principal",
+  play_secondary: "Eligió como secundario",
+  ban: "Descartó para siempre",
+  complete: "Marcó como completado",
+  change: "Cambió de juego y soltó",
+  drop: "Dejó de jugar",
+  want_secondary: "Pidió un juego secundario",
+  only_uncompleted_on: "Activó «sólo sin completar»",
+  only_uncompleted_off: "Desactivó «sólo sin completar»",
+  library_main: null,
+  library_secondary: null,
+};
+
 type ActionMeta = {
   tone: "ember" | "teal" | "cobalt" | "destructive";
   icon: typeof Dices;
@@ -82,6 +99,8 @@ function chapterLabel(epochSeconds: number, now = new Date()): string {
 type VisualChronicleProps = {
   games: Game[];
   actions: LoggedAction[] | null | undefined;
+  /** Es el historial de otro usuario: los textos van en tercera persona. */
+  other?: boolean;
   onOpenDiscover?: () => void;
   onOpenUsers?: () => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
@@ -96,6 +115,7 @@ type VisualChronicleProps = {
 export function VisualChronicle({
   games,
   actions,
+  other,
   onOpenDiscover,
   onOpenUsers,
   onSpotlightChange,
@@ -133,7 +153,8 @@ export function VisualChronicle({
     );
   }
 
-  const shown = actions.filter((a) => ACTION_TEXT[a.action]);
+  const text = other ? OTHER_ACTION_TEXT : ACTION_TEXT;
+  const shown = actions.filter((a) => text[a.action]);
   if (!shown.length) {
     return (
       <Card variant="glass" className="items-center justify-between gap-4 px-6 py-7 sm:flex-row">
@@ -144,7 +165,9 @@ export function VisualChronicle({
           >
             <Dices className="size-4.5" />
           </div>
-          <p className="type-body text-muted-foreground">Todavía no has tirado el dado en Descubrir.</p>
+          <p className="type-body text-muted-foreground">
+            Todavía no {other ? "ha" : "has"} tirado el dado en Descubrir.
+          </p>
         </div>
         {onOpenDiscover && (
           <Button variant="outline" size="sm" onClick={onOpenDiscover} className="shrink-0">
@@ -226,7 +249,7 @@ export function VisualChronicle({
                   {/* Primer <span> del <li>: descripción completa de la acción + nombre del juego */}
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                     <span className="min-w-0 type-body text-foreground">
-                      {ACTION_TEXT[a.action]}
+                      {text[a.action]}
                       {a.appid !== null && <strong className="font-medium"> {gameName}</strong>}
                     </span>
 

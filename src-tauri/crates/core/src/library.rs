@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{API, Result, auth::Session, call};
 
-#[derive(Serialize)]
+/// También lo manda la app al servidor para compartir el perfil, y vuelve de ahí con el de otro usuario.
+#[derive(Serialize, Deserialize)]
 pub struct Game {
     pub appid: u32,
     pub name: String,

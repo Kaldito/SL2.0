@@ -27,10 +27,25 @@ function App() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [completedHours, setCompletedHours] = useState(savedCompletedHours);
+  // Si los demás usuarios pueden ver tu perfil; se cambia en Ajustes. Apagado hasta que lo actives.
+  const [shareProfile, setShareProfile] = useState(() => localStorage.getItem("shareProfile") === "true");
   // main.tsx ya puso la clase `dark` guardada antes del primer render.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   const { picks, error: picksError, setPicks, refresh: refreshPicks } = usePicks(Boolean(games));
+  // `picks` es `null` mientras no se una al servidor.
+  const joined = Boolean(picks);
+
+  // Sube al servidor el perfil que ven los demás (biblioteca con la familia y meta de horas), o lo borra si dejó de
+  // compartirlo. Espera un segundo para no subirlo con cada tecla de la meta.
+  useEffect(() => {
+    if (!games || !joined) return;
+    const timer = setTimeout(() => {
+      const shared = shareProfile ? { completed_hours: completedHours, games } : null;
+      invoke("share_profile", { shared }).catch((e) => console.warn("perfil compartido:", e));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [games, joined, shareProfile, completedHours]);
 
   const applyDark = useCallback((next: boolean) => {
     document.documentElement.classList.toggle("dark", next);
@@ -45,6 +60,11 @@ function App() {
   const updateCompletedHours = useCallback((h: number) => {
     setCompletedHours(h);
     localStorage.setItem("completedHours", String(h));
+  }, []);
+
+  const updateShareProfile = useCallback((share: boolean) => {
+    setShareProfile(share);
+    localStorage.setItem("shareProfile", String(share));
   }, []);
 
   const toggleSettings = useCallback(() => {
@@ -93,10 +113,12 @@ function App() {
       setError(String(e));
     }
     setGames(undefined);
+    // Se guarda por equipo, no por cuenta: quien entre después no debe compartir su perfil sin activarlo.
+    updateShareProfile(false);
     setAmbientApp(null);
     setSettingsOpen(false);
     setView("profile");
-  }, []);
+  }, [updateShareProfile]);
 
   // Al abrir la app retoma la sesión guardada; si no hay, se queda el botón de login.
   useEffect(() => {
@@ -183,7 +205,7 @@ function App() {
 
         {view === "users" && (
           <div className="animate-view-enter">
-            <Users onJoined={refreshPicks} />
+            <Users onJoined={refreshPicks} sharing={shareProfile} />
           </div>
         )}
       </AppShell>
@@ -195,6 +217,8 @@ function App() {
         onSetDark={applyDark}
         completedHours={completedHours}
         onCompletedHoursChange={updateCompletedHours}
+        shareProfile={shareProfile}
+        onShareProfileChange={updateShareProfile}
         onLogout={logout}
       />
     </TooltipProvider>

@@ -17,6 +17,8 @@ type ProfileProps = {
   games: Game[];
   picks: Pick[] | null | undefined;
   completedHours: number;
+  /** El perfil de otro usuario, con lo que compartió. Sin esto es el tuyo y se lo pide a Steam y al servidor. */
+  other?: { profile: SteamProfile; actions: LoggedAction[] };
   onAmbientAppChange?: (appid: number | null) => void;
   onOpenDiscover?: () => void;
   onOpenLibrary?: () => void;
@@ -33,12 +35,13 @@ export function Profile({
   games,
   picks,
   completedHours,
+  other,
   onAmbientAppChange,
   onOpenDiscover,
   onOpenLibrary,
   onOpenUsers,
 }: ProfileProps) {
-  const [ignite] = useState(() => !hasPlayedIgnition);
+  const [ignite] = useState(() => !other && !hasPlayedIgnition);
   const [profile, setProfile] = useState<SteamProfile>();
   const [error, setError] = useState<string>();
   const [actions, setActions] = useState<LoggedAction[] | null>();
@@ -65,12 +68,13 @@ export function Profile({
   }, []);
 
   useEffect(() => {
+    if (other) return;
     invoke<SteamProfile>("get_profile").then(setProfile, (e) => setError(String(e)));
     invoke<LoggedAction[] | null>("get_actions").then(setActions, (e) => {
       setActions([]);
       setError(String(e));
     });
-  }, []);
+  }, [other]);
 
   const defaultAmbientAppId = main?.appid ?? secondary?.appid ?? topPlayed?.appid ?? null;
   const defaultTone: SpotlightTone = main ? "ember" : secondary ? "teal" : "cobalt";
@@ -107,12 +111,13 @@ export function Profile({
 
       {/* Plano A: Monolito de Identidad + Editorial Metric Strip */}
       <ProfileHero
-        profile={profile}
+        profile={other?.profile ?? profile}
         error={error}
         games={games}
         picks={picks}
         main={main}
         completedHours={completedHours}
+        other={Boolean(other)}
         ignite={ignite}
         spotlightTone={activeTone}
       />
@@ -141,6 +146,7 @@ export function Profile({
             secondary={secondary}
             games={games}
             completedHours={completedHours}
+            other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
@@ -151,6 +157,7 @@ export function Profile({
             picks={picks}
             completedHours={completedHours}
             excludeAppIds={excludeFromTrail}
+            other={Boolean(other)}
             onOpenLibrary={onOpenLibrary}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
@@ -160,7 +167,8 @@ export function Profile({
         <TabsContent value="history">
           <VisualChronicle
             games={games}
-            actions={actions}
+            actions={other?.actions ?? actions}
+            other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}
             onOpenUsers={onOpenUsers}
             onSpotlightChange={handleSpotlightChange}

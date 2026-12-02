@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import App from "./App";
 
@@ -65,19 +65,21 @@ test("con una sesión guardada muestra la biblioteca sin pedir login", async () 
   expect(screen.getByText("Portal").closest("li")?.textContent).toContain("1,234.5 h");
 });
 
-test("cerrar sesión borra la sesión en Rust y vuelve al botón de login", async () => {
+test("cerrar sesión borra la sesión en Rust, deja de compartir el perfil y vuelve al botón de login", async () => {
   const calls: string[] = [];
   mockIPC((cmd) => {
     calls.push(cmd);
     if (cmd === "restore_session") return true;
     if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 0 }];
   });
+  localStorage.setItem("shareProfile", "true");
 
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
   expect(await screen.findByRole("button", { name: "Iniciar sesión con Steam" })).toBeTruthy();
   expect(calls).toContain("logout");
   expect(screen.queryByText("Portal")).toBeNull();
+  expect(localStorage.getItem("shareProfile")).toBe("false");
 });
 
 const names = () =>
@@ -255,4 +257,23 @@ test("al abrir con sesión entra en Perfil con el avatar de la cuenta", async ()
   expect(await screen.findByRole("heading", { name: "Gordon" })).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Navegación principal" });
   expect(within(nav).getByRole("button", { name: "Perfil" }).getAttribute("aria-current")).toBe("page");
+});
+
+test("sólo comparte el perfil si se activa en Ajustes, y al apagarlo lo borra del servidor", async () => {
+  const library = [{ appid: 400, name: "Portal", owned: false, playtime: 60 }];
+  const shared: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return library;
+    if (cmd === "get_picks") return [];
+    if (cmd === "share_profile") shared.push((args as { shared: unknown }).shared);
+  });
+
+  render(<App />);
+  await waitFor(() => expect(shared).toEqual([null]), { timeout: 3000 });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ajustes" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("checkbox", { name: /Compartir mi perfil/ }));
+  await waitFor(() => expect(shared).toEqual([null, { completed_hours: 10, games: library }]), { timeout: 3000 });
+  expect(localStorage.getItem("shareProfile")).toBe("true");
 });
