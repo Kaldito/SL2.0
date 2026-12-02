@@ -383,7 +383,7 @@ export const Library = memo(function Library({
   const handleDrop = useCallback((g: Game) => updateStatus(g, null, "drop"), [updateStatus]);
   const handleComplete = useCallback((g: Game) => updateStatus(g, "completed", "complete"), [updateStatus]);
   const handleBan = useCallback((g: Game) => updateStatus(g, "banned", "ban"), [updateStatus]);
-  const handleUnban = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
+  const handleClear = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
   const canPick = Boolean(picks);
 
@@ -564,7 +564,7 @@ export const Library = memo(function Library({
         onDrop={handleDrop}
         onComplete={handleComplete}
         onBan={handleBan}
-        onUnban={handleUnban}
+        onClear={handleClear}
       />
     </div>
   );

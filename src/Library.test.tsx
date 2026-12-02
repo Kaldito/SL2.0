@@ -122,6 +122,23 @@ test("Quick Look abre los detalles del juego y permite marcarlo terminado o veta
   await waitFor(() => expect(logged).toEqual([{ action: "complete", appid: 400 }]));
 });
 
+test("con clic derecho se puede marcar terminado un juego por debajo de la meta y desmarcarlo", async () => {
+  const { saved } = server([]);
+
+  render(<Library games={games} completedHours={10} />);
+  await screen.findByText("Portal");
+
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
+  fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Desmarcar terminado" }));
+  await waitFor(() =>
+    expect(saved).toEqual([
+      { appid: 6850, status: "completed" },
+      { appid: 6850, status: null },
+    ]),
+  );
+});
+
 test("virtualiza bibliotecas grandes y sólo monta las filas cercanas al viewport", async () => {
   server([]);
   const manyGames = Array.from({ length: 400 }, (_, i) => ({

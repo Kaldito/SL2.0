@@ -66,6 +66,10 @@ export const GameRow = memo(function GameRow({
       <button
         type="button"
         onClick={handleInspectClick}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          handleInspectClick();
+        }}
         aria-label={`Ver detalles de ${game.name}`}
         className="absolute inset-0 z-[1] outline-none focus-visible:ring-2 focus-visible:ring-ring/75 focus-visible:ring-inset"
       />
