@@ -180,6 +180,10 @@ export const GamePosterCard = memo(function GamePosterCard({
         <button
           type="button"
           onClick={handleInspectClick}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            handleInspectClick();
+          }}
           aria-label={`Ver detalles de ${game.name}`}
           className="absolute inset-0 z-[2] cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/85"
         />

@@ -27,7 +27,8 @@ type GameQuickLookDialogProps = {
   onDrop: (game: Game) => void;
   onComplete: (game: Game) => void;
   onBan: (game: Game) => void;
-  onUnban: (game: Game) => void;
+  /** Quita el estado del juego (veto o terminado). */
+  onClear: (game: Game) => void;
 };
 
 /**
@@ -47,7 +48,7 @@ export function GameQuickLookDialog({
   onDrop,
   onComplete,
   onBan,
-  onUnban,
+  onClear,
 }: GameQuickLookDialogProps) {
   if (!game) {
     return <Dialog open={false} onOpenChange={onOpenChange} />;
@@ -119,7 +120,9 @@ export function GameQuickLookDialog({
                 </Badge>
               </div>
 
-              <DialogTitle className="truncate">{game.name}</DialogTitle>
+              <DialogTitle className="line-clamp-2 break-words" title={game.name}>
+                {game.name}
+              </DialogTitle>
               <DialogDescription className="type-caption text-subtle-foreground tabular-nums">
                 AppID {game.appid}
               </DialogDescription>
@@ -152,7 +155,7 @@ export function GameQuickLookDialog({
               {completed ? (
                 <>
                   <Trophy className="size-3.5 shrink-0 text-ember-text" aria-hidden="true" />
-                  <span>Meta de {num(completedHours)} h alcanzada.</span>
+                  <span>{reachedGoal ? `Meta de ${num(completedHours)} h alcanzada.` : "Marcado como terminado."}</span>
                 </>
               ) : game.playtime === 0 ? (
                 <span>Todavía sin estrenar.</span>
@@ -200,7 +203,13 @@ export function GameQuickLookDialog({
                       Dejar de jugarlo
                     </Button>
                   )}
-                  {!isMarkedCompleted && reachedGoal && (
+                  {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. */}
+                  {isMarkedCompleted ? (
+                    <Button variant="outline" size="sm" disabled={busy} onClick={() => onClear(game)}>
+                      <RotateCcw data-icon="inline-start" />
+                      Desmarcar terminado
+                    </Button>
+                  ) : (
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => onComplete(game)}>
                       <Trophy className="text-ember-text" data-icon="inline-start" />
                       ¡Lo terminé!
@@ -209,7 +218,7 @@ export function GameQuickLookDialog({
                 </div>
 
                 {isBanned ? (
-                  <Button variant="outline" size="sm" disabled={busy} onClick={() => onUnban(game)}>
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => onClear(game)}>
                     <RotateCcw data-icon="inline-start" />
                     Quitar veto
                   </Button>
