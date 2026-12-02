@@ -391,7 +391,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
    - Modal centrado de Nivel 3 Floating Modal (`rounded-2xl bg-glass-surface-strong backdrop-blur-2xl`) estilo Preferencias de macOS:
      - **Apariencia**: selector segmentado cristalino `Oscuro / Claro`.
      - **Progreso y Descubrir**: umbral de horas para considerar completado un juego (`tabular-nums`).
-     - **Cuenta y Privacidad**: enlace a `Aviso de privacidad` y acción `Cerrar sesión`.
+     - **Cuenta y Privacidad**: interruptor `Compartir mi perfil` (apagado por defecto), enlace a `Aviso de privacidad` y acción `Cerrar sesión`.
      - **Acerca de SL2.0**: aviso legal de no afiliación con Valve ni con Steam.
 4. **`AuthScreen`** (`src/components/auth-screen.tsx`)
    - Escenario cinematográfico frameless (con zona arrastrable + `WindowControls` + toggle de tema arriba), resplandor dual Cobalt/Ember, `BrandMark` escultórico, tarjeta `Card glass` con doble brillo especular y estados claros (`Iniciar sesión con Steam`, `loggingIn` con callout `"Recordarme"`, `busy`, errores `destructive-soft`).

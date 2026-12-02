@@ -12,6 +12,8 @@ type LibraryTrailProps = {
   picks: Pick[] | null | undefined;
   completedHours: number;
   excludeAppIds: number[];
+  /** Es el perfil de otro usuario: los textos van en tercera persona. */
+  other?: boolean;
   onOpenLibrary?: () => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
@@ -28,6 +30,7 @@ export function LibraryTrail({
   picks,
   completedHours,
   excludeAppIds,
+  other,
   onOpenLibrary,
   onSpotlightChange,
   onSpotlightReset,
@@ -68,12 +71,12 @@ export function LibraryTrail({
 
     return {
       mode: "trail" as const,
-      eyebrow: played.length > 0 ? "Tu estela · Más jugados" : "En tu biblioteca",
+      eyebrow: played.length > 0 ? `${other ? "Su" : "Tu"} estela · Más jugados` : `En ${other ? "su" : "tu"} biblioteca`,
       total: games.length,
       items,
       tone: "cobalt" as SpotlightTone,
     };
-  }, [completedHours, excludeAppIds, games, picks]);
+  }, [completedHours, excludeAppIds, games, other, picks]);
 
   if (!showcase || showcase.items.length === 0) return null;
 

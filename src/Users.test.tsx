@@ -45,3 +45,37 @@ test("si el registro falla muestra el error y deja reintentar", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("no se confirmó");
   expect(screen.getByRole("button", { name: "Unirme con Steam" }).hasAttribute("disabled")).toBe(false);
 });
+
+test("al elegir a otro usuario muestra su perfil con sus completados según su propia meta", async () => {
+  mockIPC((cmd, args) => {
+    if (cmd === "list_users") return registered;
+    if (cmd === "get_user_profile") {
+      if ((args as { steamid: string }).steamid !== registered[0].steam_id) return null;
+      return {
+        completed_hours: 2,
+        games: [
+          { appid: 400, name: "Portal", owned: false, playtime: 150 },
+          { appid: 620, name: "Portal 2", owned: true, playtime: 60 },
+        ],
+        picks: [{ appid: 620, status: "main" }],
+        actions: [{ action: "play_main", appid: 620, created_at: 1_700_000_000 }],
+      };
+    }
+  });
+
+  render(<Users />);
+  expect(await screen.findByText(/Los demás no pueden ver tu perfil/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Gordon" }));
+
+  expect(await screen.findByRole("heading", { name: "Gordon" })).toBeTruthy();
+  expect(screen.getByText("Meta de completado · 2 h")).toBeTruthy();
+  // Portal (2.5 h) cuenta con su meta de 2 h; con la de 10 h por defecto no contaría.
+  expect(screen.getByText("completado").previousElementSibling?.textContent).toBe("1");
+  expect(screen.getByRole("group", { name: "Principal" }).textContent).toContain("Le faltan 1 h para su meta");
+  fireEvent.click(screen.getByRole("tab", { name: "Historial" }));
+  expect((await screen.findByText(/Eligió como principal/)).textContent).toContain("Portal 2");
+
+  fireEvent.click(screen.getByRole("button", { name: "Usuarios" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Alyx" }));
+  expect(await screen.findByText("Alyx todavía no comparte su perfil.")).toBeTruthy();
+});

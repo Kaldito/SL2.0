@@ -61,6 +61,8 @@ type ProfileHeroProps = {
   picks: Pick[] | null | undefined;
   main: Game | undefined;
   completedHours: number;
+  /** Es el perfil de otro usuario: en lugar del saludo muestra con cuántas horas cuenta sus juegos como completados. */
+  other?: boolean;
   ignite: boolean;
   spotlightTone: "ember" | "teal" | "cobalt";
 };
@@ -77,6 +79,7 @@ export function ProfileHero({
   picks,
   main,
   completedHours,
+  other,
   ignite,
   spotlightTone,
 }: ProfileHeroProps) {
@@ -180,7 +183,7 @@ export function ProfileHero({
 
         {/* Encapsulado de cristal para el avatar de Steam */}
         <div className="relative flex size-22 items-center justify-center overflow-hidden rounded-4xl border border-glass-rim bg-glass-surface p-1 [box-shadow:inset_0_1px_0_var(--glass-highlight),var(--poster-shadow)]">
-          {profile ? (
+          {profile?.avatar ? (
             <img
               src={profile.avatar}
               alt=""
@@ -212,7 +215,7 @@ export function ProfileHero({
               )}
               aria-hidden="true"
             />
-            <span>{greeting} · Tu santuario</span>
+            <span>{other ? `Meta de completado · ${num(completedHours)} h` : `${greeting} · Tu santuario`}</span>
           </p>
 
           <h1
