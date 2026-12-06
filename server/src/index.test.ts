@@ -145,11 +145,18 @@ test("calificar exige de 1 a 5 en medias estrellas y una reseña opcional de has
   expect(bound.at(-2)).toEqual([ME, 570, 2, "Meh", 1, expect.any(Number)]);
 });
 
-test("cambiar el estado de un juego borra su calificación", async () => {
+test("volver a jugar uno terminado conserva su calificación; vetarlo la borra", async () => {
   const { call, bound } = await worker(99);
+  const now = expect.any(Number);
+  // El upsert (se arma primero), el que estaba de principal se quita o, si lo volvía a jugar, regresa a terminado; y la lista.
   await call("PUT", "/picks/570", "main");
-  // replaced, upsert, la calificación y la lista.
-  expect(bound.slice(-2)).toEqual([[ME, 570], [ME]]);
+  expect(bound.slice(-4)).toEqual([[ME, 570, "main", now], [ME, "main", 570], [ME, "main", 570, now], [ME]]);
+  // Dejarlo: se borra o regresa a terminado.
+  await call("DELETE", "/picks/570");
+  expect(bound.slice(-3)).toEqual([[ME, 570], [ME, 570, now], [ME]]);
+  // Sólo el veto toca `reviews`.
+  await call("PUT", "/picks/570", "banned");
+  expect(bound.slice(-3)).toEqual([[ME, 570, "banned", now], [ME, 570], [ME]]);
 });
 
 test("el historial se lee sin gastar escrituras", async () => {

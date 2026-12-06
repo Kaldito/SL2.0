@@ -97,6 +97,7 @@ export function Discover({
   useEffect(() => () => window.clearTimeout(vetoTimerRef.current), []);
 
   const isCompleted = useCallback((g: Game) => g.playtime >= completedHours * 60, [completedHours]);
+  const isReplay = (g: Game) => Boolean(picks?.find((p) => p.appid === g.appid)?.replay);
 
   const inSlot = useCallback(
     (targetSlot: Slot) => {
@@ -220,6 +221,7 @@ export function Discover({
               game={main}
               completedHours={completedHours}
               completed={isCompleted(main)}
+              replay={isReplay(main)}
               onComplete={() => setRating(main)}
               onChange={async () => {
                 // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
@@ -243,6 +245,7 @@ export function Discover({
               game={secondary}
               completedHours={completedHours}
               completed={isCompleted(secondary)}
+              replay={isReplay(secondary)}
               onComplete={() => setRating(secondary)}
               onChange={async () => {
                 if (await save("set_pick", { appid: secondary.appid, status: null })) {

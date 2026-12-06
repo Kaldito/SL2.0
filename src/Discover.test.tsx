@@ -151,3 +151,15 @@ test("el dado 3D, Espacio y el rastro de descartados permiten tirar, rescatar y 
   expect(screen.getByRole("heading", { level: 3, name: "Hitman 2: Silent Assassin" })).toBeTruthy();
   expect(ambient.at(-1)).toBe(6850);
 });
+
+test("un juego terminado que vuelve a jugar no se puede volver a terminar, sólo dejar", async () => {
+  const calls = server([{ appid: 620, status: "main", replay: true } as Pick]);
+
+  render(<Discover games={games} completedHours={10} />);
+  const main = await screen.findByRole("region", { name: "Estás jugando" });
+  expect(main.textContent).toContain("Rejugando");
+  expect(screen.queryByRole("button", { name: "¡Lo terminé!" })).toBeNull();
+  expect(screen.queryByText(/Podrás marcarlo como terminado/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
+  await waitFor(() => expect(calls).toEqual([{ appid: 620, status: null }]));
+});

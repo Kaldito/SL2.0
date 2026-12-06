@@ -10,7 +10,7 @@ import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
 
 type GameRowProps = {
   game: Game;
-  status?: Pick["status"];
+  pick?: Pick;
   completedHours: number;
   canPick: boolean;
   onInspect: (game: Game) => void;
@@ -22,7 +22,7 @@ type GameRowProps = {
 /** Fila editorial compacta de altura uniforme (56px) para la lista virtualizada de Biblioteca. */
 export const GameRow = memo(function GameRow({
   game,
-  status,
+  pick,
   completedHours,
   canPick,
   onInspect,
@@ -30,7 +30,8 @@ export const GameRow = memo(function GameRow({
   onAmbientFocus,
   onAmbientBlur,
 }: GameRowProps) {
-  const completed = isGameCompleted(game, completedHours, status);
+  const status = pick?.status;
+  const completed = isGameCompleted(game, completedHours, pick);
   const progress = progressPercent(game.playtime, completedHours);
   const isMain = status === "main";
   const isSecondary = status === "secondary";

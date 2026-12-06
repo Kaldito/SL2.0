@@ -91,20 +91,41 @@ async function picks(req: Request, env: Env, appid?: string) {
     const limited = await throttle(env, steamid);
     if (limited) return limited;
   }
+  const now = Math.floor(Date.now() / 1000);
   if (appid && req.method === "PUT") {
     const status = await req.text();
     if (!STATUSES.includes(status)) return new Response("estado inválido", { status: 400 });
+    // Elegir como principal o secundario uno que ya terminó no le quita el terminado: lo vuelve a jugar (`replay`).
     const upsert = env.DB.prepare(
       `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
-    ).bind(steamid, Number(appid), status, Math.floor(Date.now() / 1000));
-    // Sólo hay un principal y un secundario (`picks_one_per_slot`): el nuevo reemplaza al que había, en la misma transacción.
-    const replaced = env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND status = ?2 AND appid != ?3").bind(steamid, status, Number(appid));
-    // La calificación es de cuando lo terminó: con otro estado ya no vale.
-    const unrated = env.DB.prepare("DELETE FROM reviews WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid));
-    await env.DB.batch(status === "main" || status === "secondary" ? [replaced, upsert, unrated] : [upsert, unrated]);
+       ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at,
+         replay = excluded.status IN ('main', 'secondary') AND (picks.status = 'completed' OR picks.replay = 1)`,
+    ).bind(steamid, Number(appid), status, now);
+    if (status === "main" || status === "secondary") {
+      // Sólo hay un principal y un secundario (`picks_one_per_slot`): el nuevo reemplaza al que había, en la misma
+      // transacción. Si el de antes lo estaba volviendo a jugar, regresa a terminado (ver `DELETE`).
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND status = ?2 AND appid != ?3 AND replay = 0").bind(steamid, status, Number(appid)),
+        env.DB.prepare(
+          `UPDATE picks SET status = 'completed', replay = 0, updated_at = ?4
+           WHERE steam_id = ?1 AND status = ?2 AND appid != ?3 AND replay = 1`,
+        ).bind(steamid, status, Number(appid), now),
+        upsert,
+      ]);
+    } else if (status === "banned") {
+      // Vetado ya no cuenta como terminado: su calificación no vale.
+      const unrated = env.DB.prepare("DELETE FROM reviews WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid));
+      await env.DB.batch([upsert, unrated]);
+    } else {
+      await upsert.run();
+    }
   } else if (appid && req.method === "DELETE") {
-    await env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)).run();
+    // Si lo estaba volviendo a jugar, regresa a terminado con su calificación. Primero el DELETE: el UPDATE deja `replay` en 0.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND appid = ?2 AND replay = 0").bind(steamid, Number(appid)),
+      env.DB.prepare("UPDATE picks SET status = 'completed', replay = 0, updated_at = ?3 WHERE steam_id = ?1 AND appid = ?2 AND replay = 1")
+        .bind(steamid, Number(appid), now),
+    ]);
   } else if (appid || req.method !== "GET") {
     return new Response("no encontrado", { status: 404 });
   }
@@ -112,10 +133,10 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-// Las versiones viejas de la app ignoran `rating`, `review` y `steam`.
+// Las versiones viejas de la app ignoran `rating`, `review`, `steam` y `replay`.
 const picksOf = (env: Env, steamid: string) =>
   env.DB.prepare(
-    `SELECT p.appid, p.status, r.rating, r.review, r.steam FROM picks p
+    `SELECT p.appid, p.status, p.replay, r.rating, r.review, r.steam FROM picks p
      LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid WHERE p.steam_id = ?1`,
   ).bind(steamid);
 
@@ -150,7 +171,7 @@ async function rate(req: Request, env: Env, appid: string) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, 'completed', ?3)
-       ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+       ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, replay = 0, updated_at = excluded.updated_at`,
     ).bind(steamid, Number(appid), now),
     env.DB.prepare(
       `INSERT INTO reviews (steam_id, appid, rating, review, steam, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)

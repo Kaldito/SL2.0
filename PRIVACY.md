@@ -21,8 +21,8 @@ Sólo si pulsas **Unirme con Steam** en la pestaña Usuarios:
 - Tu **SteamID**, el número público de tu cuenta de Steam. Steam nos lo confirma con su inicio de sesión (OpenID).
 - Tu **nombre de perfil** y la **dirección de tu avatar**, que le pedimos a la Web API de Steam en ese momento.
 - La **fecha en que te uniste** y la de tu **último inicio de sesión** en el servidor.
-- Los **juegos que elijas en las pestañas Descubrir y Biblioteca**: el número de cada juego en Steam (su appid), si es tu juego principal, el secundario, uno que terminaste o uno que vetaste, y la fecha del último cambio. Tus horas jugadas no se guardan aquí.
-- La **calificación** (de 1 a 5 estrellas) y la **reseña** que escribas, si escribes una, de cada juego que termines, con su fecha y si también la publicaste en Steam. Se borran si desmarcas el juego como terminado o le cambias el estado; si la publicaste en Steam, al desmarcarlo la app también la borra de Steam.
+- Los **juegos que elijas en las pestañas Descubrir y Biblioteca**: el número de cada juego en Steam (su appid), si es tu juego principal, el secundario, uno que terminaste o uno que vetaste, si estás volviendo a jugar uno que ya terminaste, y la fecha del último cambio. Tus horas jugadas no se guardan aquí.
+- La **calificación** (de 1 a 5 estrellas) y la **reseña** que escribas, si escribes una, de cada juego que termines, con su fecha y si también la publicaste en Steam. Se borran si desmarcas el juego como terminado o lo vetas (si lo vuelves a jugar, se conservan); si la publicaste en Steam, al desmarcarlo la app también la borra de Steam.
 - Un **historial de lo que haces en Descubrir**: qué juegos te sugirió la app, cuáles aceptaste, cambiaste, dejaste, terminaste o vetaste, cuándo pediste otro y cuándo cambiaste el filtro de juegos sin completar, y qué juegos elegiste como principal o secundario desde Biblioteca, cada uno con su fecha.
 
 Sólo si además activas **Compartir mi perfil** en Ajustes (viene apagado):

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Flame, Sparkles, Trophy, UserRound } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
-import type { Pick } from "@/lib/picks";
+import { isFinished, type Pick } from "@/lib/picks";
 
 export type SteamProfile = { name: string; avatar: string };
 
@@ -90,7 +90,7 @@ export function ProfileHero({
     const completedSet = new Set<number>();
     if (picks) {
       for (const p of picks) {
-        if (p.status === "completed") completedSet.add(p.appid);
+        if (isFinished(p)) completedSet.add(p.appid);
       }
     }
 

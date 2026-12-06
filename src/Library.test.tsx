@@ -271,3 +271,18 @@ test("virtualiza bibliotecas grandes y sólo monta las filas cercanas al viewpor
     window.getComputedStyle = originalGetComputedStyle;
   }
 });
+
+test("uno terminado que vuelve a jugar como principal conserva su calificación y no se vuelve a terminar", async () => {
+  const { saved } = server([{ appid: 6850, status: "main", replay: true, rating: 4 } as Pick]);
+
+  render(<Library games={games} completedHours={100} />);
+  fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("Rejugando");
+  expect(dialog.textContent).toContain("lo estás volviendo a jugar");
+  expect(screen.getByRole("img", { name: "4 estrellas de 5" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "¡Lo terminé!" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Desmarcar terminado" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
+  await waitFor(() => expect(saved).toEqual([{ appid: 6850, status: null }]));
+});

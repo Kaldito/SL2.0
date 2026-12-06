@@ -20,7 +20,6 @@ import { UnmarkCompletedDialog } from "./unmark-completed-dialog";
 
 type GameQuickLookDialogProps = {
   game: Game | null;
-  status?: Pick["status"];
   /** Su fila en el servidor: con la calificación y la reseña que le dio al terminarlo, si las tiene. */
   pick?: Pick;
   completedHours: number;
@@ -44,7 +43,6 @@ type GameQuickLookDialogProps = {
  */
 export function GameQuickLookDialog({
   game,
-  status,
   pick,
   completedHours,
   picksLoaded,
@@ -63,7 +61,8 @@ export function GameQuickLookDialog({
     return <Dialog open={false} onOpenChange={onOpenChange} />;
   }
 
-  const completed = isGameCompleted(game, completedHours, status);
+  const status = pick?.status;
+  const completed = isGameCompleted(game, completedHours, pick);
   const reachedGoal = game.playtime >= completedHours * 60;
   const progress = progressPercent(game.playtime, completedHours);
   const remainingMinutes = Math.max(0, completedHours * 60 - game.playtime);
@@ -114,10 +113,10 @@ export function GameQuickLookDialog({
                   </Badge>
                 )}
                 {isSecondary && <Badge variant="teal">Juego secundario</Badge>}
-                {isMarkedCompleted && (
+                {(isMarkedCompleted || pick?.replay) && (
                   <Badge variant="completed">
                     <Trophy data-icon="inline-start" />
-                    Terminado
+                    {pick?.replay ? "Rejugando" : "Terminado"}
                   </Badge>
                 )}
                 {isBanned && (
@@ -167,7 +166,13 @@ export function GameQuickLookDialog({
               {completed ? (
                 <>
                   <Trophy className="size-3.5 shrink-0 text-ember-text" aria-hidden="true" />
-                  <span>{reachedGoal ? `Meta de ${num(completedHours)} h alcanzada.` : "Marcado como terminado."}</span>
+                  <span>
+                    {pick?.replay
+                      ? "Ya lo terminaste: lo estás volviendo a jugar."
+                      : reachedGoal
+                        ? `Meta de ${num(completedHours)} h alcanzada.`
+                        : "Marcado como terminado."}
+                  </span>
                   {rating != null && <StarRating value={rating} />}
                 </>
               ) : game.playtime === 0 ? (
@@ -223,7 +228,9 @@ export function GameQuickLookDialog({
                       Desmarcar terminado
                     </Button>
                   ) : (
-                    !reachedGoal && (
+                    // Uno que vuelve a jugar ya está terminado: sólo se deja (y regresa a terminado).
+                    !reachedGoal &&
+                    !pick?.replay && (
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => setRateOpen(true)}>
                         <Trophy className="text-ember-text" data-icon="inline-start" />
                         ¡Lo terminé!

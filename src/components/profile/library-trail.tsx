@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { PosterArtwork } from "@/components/library/game-artwork";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
-import type { Pick } from "@/lib/picks";
+import { isFinished, type Pick } from "@/lib/picks";
 import type { SpotlightTone } from "./campaign-stage";
 
 type LibraryTrailProps = {
@@ -40,7 +40,7 @@ export function LibraryTrail({
 
     const targetMinutes = completedHours * 60;
     const pickedCompleted = new Set(
-      (picks ?? []).filter((p) => p.status === "completed").map((p) => p.appid),
+      (picks ?? []).filter(isFinished).map((p) => p.appid),
     );
     const excluded = new Set(excludeAppIds);
 

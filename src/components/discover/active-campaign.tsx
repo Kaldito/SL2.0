@@ -14,6 +14,8 @@ type ActiveCampaignCardProps = {
   game: Game;
   completedHours: number;
   completed: boolean;
+  /** Ya lo había terminado: no se vuelve a terminar, sólo se deja (y regresa a terminado). */
+  replay?: boolean;
   onComplete: () => void;
   onChange: () => void;
   onDrop: () => void;
@@ -31,6 +33,7 @@ export function ActiveCampaignCard({
   game,
   completedHours,
   completed,
+  replay,
   onComplete,
   onChange,
   onDrop,
@@ -98,10 +101,10 @@ export function ActiveCampaignCard({
                   )}
                   {label}
                 </Badge>
-                {completed && (
+                {(completed || replay) && (
                   <Badge variant="completed">
                     <Trophy data-icon="inline-start" />
-                    Listo para trofeo
+                    {replay ? "Rejugando" : "Listo para trofeo"}
                   </Badge>
                 )}
               </div>
@@ -137,15 +140,17 @@ export function ActiveCampaignCard({
 
             {/* Acciones */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <Button
-                variant={completed ? (isMain ? "ember" : "teal") : "secondary"}
-                size={isMain ? "default" : "sm"}
-                disabled={!completed}
-                onClick={onComplete}
-              >
-                <Trophy data-icon="inline-start" />
-                ¡Lo terminé!
-              </Button>
+              {!replay && (
+                <Button
+                  variant={completed ? (isMain ? "ember" : "teal") : "secondary"}
+                  size={isMain ? "default" : "sm"}
+                  disabled={!completed}
+                  onClick={onComplete}
+                >
+                  <Trophy data-icon="inline-start" />
+                  ¡Lo terminé!
+                </Button>
+              )}
               <Button variant="outline" size={isMain ? "default" : "sm"} onClick={onChange}>
                 <RefreshCw data-icon="inline-start" />
                 Cambiar de juego
@@ -156,7 +161,7 @@ export function ActiveCampaignCard({
               </Button>
             </div>
 
-            {!completed && (
+            {!completed && !replay && (
               <p className="type-caption text-subtle-foreground">
                 Podrás marcarlo como terminado a partir de las {num(completedHours)} h.
               </p>

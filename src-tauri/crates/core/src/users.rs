@@ -14,20 +14,21 @@ pub struct User {
     pub avatar_url: Option<String>,
 }
 
-/// Un juego elegido en Descubrir. `status`: `main`, `secondary`, `banned` o `completed` (lo valida el servidor).
-/// `rating` (de 1 a 5, en medias estrellas) y `review` sólo los tiene un juego terminado que se calificó; `steam`, si
-/// además publicó la reseña en Steam.
+/// Un juego elegido. `status`: `main`, `secondary`, `banned` o `completed`; `replay`: main o secondary ya terminado.
+/// `rating` (1 a 5, en medias estrellas), `review` y `steam` (si la publicó en Steam) son de uno terminado que se calificó.
 #[derive(Serialize, Deserialize)]
 pub struct Pick {
     pub appid: u32,
     pub status: String,
+    #[serde(default, deserialize_with = "flag")]
+    pub replay: bool,
     pub rating: Option<f64>,
     pub review: Option<String>,
     #[serde(default, deserialize_with = "flag")]
     pub steam: bool,
 }
 
-/// D1 devuelve los booleanos como 0 y 1, y `null` sin calificación.
+/// D1 devuelve los booleanos como 0 y 1 (`null` en `steam` sin calificación).
 fn flag<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<bool, D::Error> {
     Ok(Option::<u8>::deserialize(d)? == Some(1))
 }
@@ -214,7 +215,7 @@ mod tests {
     fn lee_el_perfil_compartido_tal_como_lo_manda_el_servidor() {
         let p: Option<SharedProfile> = serde_json::from_str(
             r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": false, "playtime": 60}],
-                "picks": [{"appid": 570, "status": "main"}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
+                "picks": [{"appid": 570, "status": "main", "replay": 1}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
                           {"appid": 620, "status": "completed", "rating": 3, "review": null, "steam": 0}],
                 "actions": [{"action": "suggest", "appid": null, "created_at": 1}]}"#,
         )
@@ -226,6 +227,7 @@ mod tests {
         assert_eq!(p.picks[0].rating, None);
         assert_eq!(p.picks[1].rating, Some(4.5));
         assert!(!p.picks[0].steam && p.picks[1].steam && !p.picks[2].steam);
+        assert!(p.picks[0].replay && !p.picks[1].replay);
         assert!(serde_json::from_str::<Option<SharedProfile>>("null").unwrap().is_none());
     }
 }

@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS picks (
   appid      INTEGER NOT NULL,
   -- main: el que juega; secondary: el que alterna; banned: no vuelve a salir; completed: lo terminó.
   status     TEXT NOT NULL CHECK (status IN ('main', 'secondary', 'banned', 'completed')),
+  -- 1: lo terminó y lo está volviendo a jugar (main o secondary). Al dejarlo vuelve a `completed`, con su calificación.
+  -- En una D1 que ya tenía la tabla: ALTER TABLE picks ADD COLUMN replay INTEGER NOT NULL DEFAULT 0 CHECK (replay IN (0, 1));
+  replay     INTEGER NOT NULL DEFAULT 0 CHECK (replay IN (0, 1)),
   -- Segundos Unix.
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (steam_id, appid)
@@ -21,8 +24,8 @@ CREATE TABLE IF NOT EXISTS picks (
 -- Un solo juego principal y un solo secundario por usuario.
 CREATE UNIQUE INDEX IF NOT EXISTS picks_one_per_slot ON picks (steam_id, status) WHERE status IN ('main', 'secondary');
 
--- La calificación que el usuario le dio a un juego al terminarlo. Vive con su fila de `picks` en `completed`: se borra al
--- desmarcarlo (con la fila) o al cambiarle el estado (`PUT /picks/<appid>`).
+-- La calificación que el usuario le dio a un juego al terminarlo. Vive con su fila de `picks`: sigue si lo vuelve a jugar
+-- (`replay`) y se borra al desmarcarlo (con la fila) o al vetarlo.
 CREATE TABLE IF NOT EXISTS reviews (
   steam_id   TEXT NOT NULL,
   appid      INTEGER NOT NULL,
