@@ -5,6 +5,7 @@ use steamlibrary_core::{
     auth::{self, Session},
     library::{self, Game},
     profile::{self, Profile},
+    reviews,
     users::{self, LoggedAction, Pick, Shared, SharedProfile, User},
 };
 use std::time::Duration;
@@ -21,6 +22,8 @@ use tokio::sync::Mutex;
 struct SteamSession(Mutex<Option<Session>>);
 
 const STORE: &str = "https://store.steampowered.com/";
+/// Tiene su propia cookie de sesión: la de la tienda no vale ahí.
+const COMMUNITY: &str = "https://steamcommunity.com/";
 
 /// La API de `server/`. En debug, la de `wrangler dev`.
 const SERVER: &str = if cfg!(debug_assertions) {
@@ -43,11 +46,12 @@ fn cookie(app: &AppHandle, url: &str, name: &str) -> Option<String> {
     cookies.into_iter().find(|c| c.name() == name).map(|c| c.value().to_owned())
 }
 
-fn login_cookie(app: &AppHandle) -> Option<String> {
-    cookie(app, STORE, "steamLoginSecure").filter(|v| auth::fresh_cookie(v))
+/// La cookie de sesión vigente del sitio de Steam de `url` (la tienda o la comunidad).
+fn login_cookie(app: &AppHandle, url: &str) -> Option<String> {
+    cookie(app, url, "steamLoginSecure").filter(|v| auth::fresh_cookie(v))
 }
 
-/// Abre Steam en su propia ventana (contenido remoto: no va en `capabilities/`) y espera una sesión vigente.
+/// Abre Steam en su propia ventana (contenido remoto: no va en `capabilities/`) y espera una sesión vigente en ese sitio.
 /// Visible es el login, hasta que el usuario cierre la ventana. Oculta es una renovación de 20 s como máximo.
 async fn wait_for_login(app: &AppHandle, url: &str, visible: bool) -> Option<String> {
     let window = WebviewWindowBuilder::new(app, "steam", WebviewUrl::External(url.parse().ok()?))
@@ -55,8 +59,9 @@ async fn wait_for_login(app: &AppHandle, url: &str, visible: bool) -> Option<Str
         .visible(visible)
         .on_page_load(move |w, p| {
             // Renueva la cookie con el script de Steam (auth_refresh.js), como hace la tienda antes de que caduque.
+            // En la comunidad el script es más viejo y la función se llama `Refresh`.
             if !visible && p.event() == PageLoadEvent::Finished {
-                let _ = w.eval("window.g_wapitRefresh?.()");
+                let _ = w.eval("(window.g_wapitRefresh ?? window.Refresh)?.()");
             }
         })
         .build()
@@ -66,7 +71,7 @@ async fn wait_for_login(app: &AppHandle, url: &str, visible: bool) -> Option<Str
     let mut found = None;
     for _ in 0..attempts {
         tokio::time::sleep(Duration::from_secs(1)).await;
-        found = login_cookie(app);
+        found = login_cookie(app, url);
         if found.is_some() || app.get_webview_window("steam").is_none() {
             break;
         }
@@ -78,7 +83,7 @@ async fn wait_for_login(app: &AppHandle, url: &str, visible: bool) -> Option<Str
 /// La sesión con la cookie actual o, si caducó, con la que renueve Steam en una ventana oculta.
 /// `None` si no hay sesión de Steam en el navegador.
 async fn web_session(app: &AppHandle) -> Result<Option<Session>, String> {
-    let fresh = match login_cookie(app) {
+    let fresh = match login_cookie(app, STORE) {
         Some(c) => Some(c),
         // Sin la cookie de renovación de login.steampowered.com no hay nada que esperar.
         None if cookie(app, "https://login.steampowered.com/", "steamRefresh_steam").is_some() => {
@@ -252,6 +257,55 @@ async fn set_pick(
     forget_rejected(&app, users::set_pick(SERVER, &token, appid, status.as_deref()).await)
 }
 
+/// Marca un juego como terminado con su calificación y una reseña opcional. Devuelve todos los elegidos.
+#[tauri::command]
+async fn rate_game(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    rating: f64,
+    review: Option<String>,
+    steam: bool,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::rate(SERVER, &token, appid, rating, review.as_deref(), steam).await)
+}
+
+/// Publica la reseña en Steam, pública y a nombre del usuario. No la guarda en el servidor: eso es `rate_game`.
+#[tauri::command]
+async fn publish_steam_review(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    review: String,
+    rating: f64,
+    recommended: bool,
+) -> Result<(), String> {
+    let s = live_session(&app, &session).await?;
+    let login = format!("{}%7C%7C{}", s.steamid, s.access_token);
+    reviews::publish(&login, appid, &review, rating, recommended).await.map_err(|e| e.to_string())?;
+    log::info!("reseña de {appid} publicada en Steam");
+    Ok(())
+}
+
+/// Borra de Steam la reseña del usuario. Necesita la sesión de steamcommunity.com: si caducó, la renueva en una ventana oculta.
+#[tauri::command]
+async fn delete_steam_review(app: AppHandle, session: State<'_, SteamSession>, appid: u32) -> Result<(), String> {
+    let login = {
+        // El lock, como en `live_session`: que no haya dos ventanas "steam" a la vez.
+        let _current = session.0.lock().await;
+        match login_cookie(&app, COMMUNITY) {
+            Some(c) => c,
+            None => wait_for_login(&app, COMMUNITY, false)
+                .await
+                .ok_or("la sesión de Steam caducó; vuelve a iniciar sesión")?,
+        }
+    };
+    reviews::delete(&login, appid).await.map_err(|e| e.to_string())?;
+    log::info!("reseña de {appid} borrada de Steam");
+    Ok(())
+}
+
 /// Guarda una acción de Descubrir en el historial del servidor. Sin unirse no hace nada.
 #[tauri::command]
 async fn log_action(
@@ -388,7 +442,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, log_action, get_actions, share_profile, get_user_profile, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, rate_game, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

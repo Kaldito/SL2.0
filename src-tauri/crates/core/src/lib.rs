@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod library;
 pub mod profile;
+pub mod reviews;
 pub mod users;
 
 use serde::{Deserialize, de::DeserializeOwned};
@@ -22,6 +23,8 @@ pub enum Error {
     NotLoggedIn,
     #[error("el servidor de SL2.0 respondió con error {0}")]
     Server(u16),
+    #[error("{0}")]
+    Review(String),
 }
 
 /// reqwest pone la URL en el mensaje, y la URL lleva el `access_token`: el error llega al webview.

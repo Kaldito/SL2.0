@@ -119,7 +119,7 @@ export function SettingsDialog({
                   <p className="type-label text-foreground">Compartir mi perfil</p>
                   <p className="type-caption text-muted-foreground">
                     Los usuarios de SL2.0 verán tu biblioteca (con la de tu familia), tus horas, tu meta, tus juegos
-                    elegidos y tu historial. Al apagarlo se borra tu biblioteca del servidor.
+                    elegidos, tus calificaciones y reseñas y tu historial. Al apagarlo se borra tu biblioteca del servidor.
                   </p>
                 </div>
                 <input

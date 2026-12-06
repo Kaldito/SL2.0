@@ -365,7 +365,7 @@ export const Library = memo(function Library({
   );
 
   const updateStatus = useCallback(
-    async (g: Game, nextStatus: Pick["status"] | null, action?: "complete" | "ban" | "drop") => {
+    async (g: Game, nextStatus: Pick["status"] | null, action?: "ban" | "drop") => {
       setError(undefined);
       setBusy(true);
       try {
@@ -381,7 +381,6 @@ export const Library = memo(function Library({
   );
 
   const handleDrop = useCallback((g: Game) => updateStatus(g, null, "drop"), [updateStatus]);
-  const handleComplete = useCallback((g: Game) => updateStatus(g, "completed", "complete"), [updateStatus]);
   const handleBan = useCallback((g: Game) => updateStatus(g, "banned", "ban"), [updateStatus]);
   const handleClear = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
@@ -555,6 +554,7 @@ export const Library = memo(function Library({
       <GameQuickLookDialog
         game={inspectedGame}
         status={inspectedGame ? statusByApp.get(inspectedGame.appid) : undefined}
+        pick={inspectedGame ? picks?.find((p) => p.appid === inspectedGame.appid) : undefined}
         completedHours={completedHours}
         picksLoaded={picks !== undefined}
         joinedServer={picks !== null}
@@ -562,7 +562,7 @@ export const Library = memo(function Library({
         onOpenChange={handleQuickLookOpenChange}
         onChoose={choose}
         onDrop={handleDrop}
-        onComplete={handleComplete}
+        onRated={updatePicks}
         onBan={handleBan}
         onClear={handleClear}
       />

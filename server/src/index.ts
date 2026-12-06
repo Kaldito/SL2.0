@@ -19,6 +19,8 @@ export default {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/login") return login(req, env, `${url.origin}/openid/return`);
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
+    const review = url.pathname.match(/^\/picks\/(\d+)\/review$/);
+    if (req.method === "PUT" && review) return rate(req, env, review[1]);
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
@@ -98,7 +100,9 @@ async function picks(req: Request, env: Env, appid?: string) {
     ).bind(steamid, Number(appid), status, Math.floor(Date.now() / 1000));
     // Sólo hay un principal y un secundario (`picks_one_per_slot`): el nuevo reemplaza al que había, en la misma transacción.
     const replaced = env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND status = ?2 AND appid != ?3").bind(steamid, status, Number(appid));
-    await env.DB.batch(status === "main" || status === "secondary" ? [replaced, upsert] : [upsert]);
+    // La calificación es de cuando lo terminó: con otro estado ya no vale.
+    const unrated = env.DB.prepare("DELETE FROM reviews WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid));
+    await env.DB.batch(status === "main" || status === "secondary" ? [replaced, upsert, unrated] : [upsert, unrated]);
   } else if (appid && req.method === "DELETE") {
     await env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)).run();
   } else if (appid || req.method !== "GET") {
@@ -108,7 +112,55 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-const picksOf = (env: Env, steamid: string) => env.DB.prepare("SELECT appid, status FROM picks WHERE steam_id = ?1").bind(steamid);
+// Las versiones viejas de la app ignoran `rating`, `review` y `steam`.
+const picksOf = (env: Env, steamid: string) =>
+  env.DB.prepare(
+    `SELECT p.appid, p.status, r.rating, r.review, r.steam FROM picks p
+     LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid WHERE p.steam_id = ?1`,
+  ).bind(steamid);
+
+/** Lo más largo que puede ser una reseña, en caracteres. */
+const MAX_REVIEW = 2000;
+
+/**
+ * `PUT /picks/<appid>/review` con `{ rating, review?, steam? }`: lo marca como terminado con su calificación (de 1 a 5, en
+ * medias estrellas), una reseña opcional y si la publicó en Steam (ahí la reseña es obligatoria). Responde como `/picks`.
+ */
+async function rate(req: Request, env: Env, appid: string) {
+  if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const body = await req.json<{ rating?: unknown; review?: unknown; steam?: unknown }>().catch(() => null);
+  const rating = body?.rating;
+  const steam = body?.steam ?? false;
+  const review = typeof body?.review === "string" ? body.review.trim() || null : (body?.review ?? null);
+  if (
+    typeof rating !== "number" ||
+    !(rating >= 1 && rating <= 5 && Number.isInteger(rating * 2)) ||
+    !(review === null || (typeof review === "string" && review.length <= MAX_REVIEW)) ||
+    typeof steam !== "boolean" ||
+    (steam && review === null)
+  ) {
+    return new Response("calificación inválida", { status: 400 });
+  }
+  const now = Math.floor(Date.now() / 1000);
+  // Primero el pick: la reseña lo referencia.
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, 'completed', ?3)
+       ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+    ).bind(steamid, Number(appid), now),
+    env.DB.prepare(
+      `INSERT INTO reviews (steam_id, appid, rating, review, steam, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT (steam_id, appid) DO UPDATE
+       SET rating = excluded.rating, review = excluded.review, steam = excluded.steam, updated_at = excluded.updated_at`,
+    ).bind(steamid, Number(appid), rating, review, steam ? 1 : 0, now),
+  ]);
+  const { results } = await picksOf(env, steamid).all();
+  return Response.json(results);
+}
 
 /** Lo que se puede hacer en Descubrir y en Biblioteca; los mismos nombres que `Action` en `src/Discover.tsx` de la app. */
 const ACTIONS = [

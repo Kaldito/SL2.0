@@ -3,7 +3,7 @@
 //! El servidor es quien verifica con Steam la respuesta de OpenID; la app sólo se la reenvía.
 
 use reqwest::{RequestBuilder, Response, StatusCode, Url, header::CONTENT_TYPE};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use crate::{Error, Result, library::Game};
 
@@ -15,10 +15,21 @@ pub struct User {
 }
 
 /// Un juego elegido en Descubrir. `status`: `main`, `secondary`, `banned` o `completed` (lo valida el servidor).
+/// `rating` (de 1 a 5, en medias estrellas) y `review` sólo los tiene un juego terminado que se calificó; `steam`, si
+/// además publicó la reseña en Steam.
 #[derive(Serialize, Deserialize)]
 pub struct Pick {
     pub appid: u32,
     pub status: String,
+    pub rating: Option<f64>,
+    pub review: Option<String>,
+    #[serde(default, deserialize_with = "flag")]
+    pub steam: bool,
+}
+
+/// D1 devuelve los booleanos como 0 y 1, y `null` sin calificación.
+fn flag<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<bool, D::Error> {
+    Ok(Option::<u8>::deserialize(d)? == Some(1))
 }
 
 fn return_to(server: &str) -> String {
@@ -97,6 +108,27 @@ pub async fn set_pick(server: &str, token: &str, appid: u32, status: Option<&str
         Some(s) => client.put(url).body(s.to_owned()),
         None => client.delete(url),
     };
+    send(req, token).await
+}
+
+#[derive(Serialize)]
+struct Review<'a> {
+    rating: f64,
+    review: Option<&'a str>,
+    steam: bool,
+}
+
+/// Marca un juego como terminado con su calificación y una reseña opcional (el servidor las valida). `steam`: si también
+/// se publicó en Steam. Devuelve todos los juegos elegidos.
+pub async fn rate(
+    server: &str,
+    token: &str,
+    appid: u32,
+    rating: f64,
+    review: Option<&str>,
+    steam: bool,
+) -> Result<Option<Vec<Pick>>> {
+    let req = reqwest::Client::new().put(format!("{server}/picks/{appid}/review")).json(&Review { rating, review, steam });
     send(req, token).await
 }
 
@@ -182,13 +214,18 @@ mod tests {
     fn lee_el_perfil_compartido_tal_como_lo_manda_el_servidor() {
         let p: Option<SharedProfile> = serde_json::from_str(
             r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": false, "playtime": 60}],
-                "picks": [{"appid": 570, "status": "main"}], "actions": [{"action": "suggest", "appid": null, "created_at": 1}]}"#,
+                "picks": [{"appid": 570, "status": "main"}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
+                          {"appid": 620, "status": "completed", "rating": 3, "review": null, "steam": 0}],
+                "actions": [{"action": "suggest", "appid": null, "created_at": 1}]}"#,
         )
         .unwrap();
         let p = p.unwrap();
         assert_eq!(p.shared.completed_hours, 20.0);
         assert_eq!(p.shared.games[0].name, "Dota 2");
         assert_eq!(p.picks[0].status, "main");
+        assert_eq!(p.picks[0].rating, None);
+        assert_eq!(p.picks[1].rating, Some(4.5));
+        assert!(!p.picks[0].steam && p.picks[1].steam && !p.picks[2].steam);
         assert!(serde_json::from_str::<Option<SharedProfile>>("null").unwrap().is_none());
     }
 }

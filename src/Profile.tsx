@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Flame, History as HistoryIcon } from "lucide-react";
+import { Flame, History as HistoryIcon, Star } from "lucide-react";
 import { cn } from "cn";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
+import { GameReviews } from "@/components/profile/game-reviews";
 import { LibraryTrail } from "@/components/profile/library-trail";
 import { ProfileHero, type SteamProfile } from "@/components/profile/profile-hero";
 import { type LoggedAction, VisualChronicle } from "@/components/profile/visual-chronicle";
@@ -137,6 +138,10 @@ export function Profile({
               <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
               Historial
             </TabsTrigger>
+            <TabsTrigger value="reviews">
+              <Star className="size-3.5 text-ember-text" aria-hidden="true" />
+              Reseñas
+            </TabsTrigger>
           </TabsList>
         </div>
 
@@ -171,6 +176,16 @@ export function Profile({
             other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}
             onOpenUsers={onOpenUsers}
+            onSpotlightChange={handleSpotlightChange}
+            onSpotlightReset={handleSpotlightReset}
+          />
+        </TabsContent>
+
+        <TabsContent value="reviews">
+          <GameReviews
+            games={games}
+            picks={picks}
+            other={Boolean(other)}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />

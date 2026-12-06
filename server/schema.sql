@@ -21,6 +21,23 @@ CREATE TABLE IF NOT EXISTS picks (
 -- Un solo juego principal y un solo secundario por usuario.
 CREATE UNIQUE INDEX IF NOT EXISTS picks_one_per_slot ON picks (steam_id, status) WHERE status IN ('main', 'secondary');
 
+-- La calificación que el usuario le dio a un juego al terminarlo. Vive con su fila de `picks` en `completed`: se borra al
+-- desmarcarlo (con la fila) o al cambiarle el estado (`PUT /picks/<appid>`).
+CREATE TABLE IF NOT EXISTS reviews (
+  steam_id   TEXT NOT NULL,
+  appid      INTEGER NOT NULL,
+  -- De 1 a 5 estrellas, en medias estrellas.
+  rating     REAL NOT NULL CHECK (rating BETWEEN 1 AND 5 AND rating * 2 = CAST(rating * 2 AS INTEGER)),
+  -- Opcional.
+  review     TEXT,
+  -- 1 si también la publicó en Steam desde la app (al desmarcarlo, la app la borra de Steam).
+  steam      INTEGER NOT NULL DEFAULT 0 CHECK (steam IN (0, 1)),
+  -- Segundos Unix.
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, appid),
+  FOREIGN KEY (steam_id, appid) REFERENCES picks (steam_id, appid) ON DELETE CASCADE
+);
+
 -- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Se muestra en Perfil.
 CREATE TABLE IF NOT EXISTS actions (
   -- Da el orden: varias acciones caen en el mismo segundo.

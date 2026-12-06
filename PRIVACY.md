@@ -1,6 +1,6 @@
 # Aviso de privacidad de SL2.0
 
-Última actualización: 1 de diciembre de 2026.
+Última actualización: 6 de diciembre de 2026.
 
 SL2.0 es una app de escritorio gratuita para ver tu biblioteca de Steam. **SL2.0 no está afiliada, patrocinada ni respaldada por Valve Corporation ni por Steam.** Steam y el logotipo de Steam son marcas registradas de Valve Corporation en Estados Unidos y otros países.
 
@@ -22,6 +22,7 @@ Sólo si pulsas **Unirme con Steam** en la pestaña Usuarios:
 - Tu **nombre de perfil** y la **dirección de tu avatar**, que le pedimos a la Web API de Steam en ese momento.
 - La **fecha en que te uniste** y la de tu **último inicio de sesión** en el servidor.
 - Los **juegos que elijas en las pestañas Descubrir y Biblioteca**: el número de cada juego en Steam (su appid), si es tu juego principal, el secundario, uno que terminaste o uno que vetaste, y la fecha del último cambio. Tus horas jugadas no se guardan aquí.
+- La **calificación** (de 1 a 5 estrellas) y la **reseña** que escribas, si escribes una, de cada juego que termines, con su fecha y si también la publicaste en Steam. Se borran si desmarcas el juego como terminado o le cambias el estado; si la publicaste en Steam, al desmarcarlo la app también la borra de Steam.
 - Un **historial de lo que haces en Descubrir**: qué juegos te sugirió la app, cuáles aceptaste, cambiaste, dejaste, terminaste o vetaste, cuándo pediste otro y cuándo cambiaste el filtro de juegos sin completar, y qué juegos elegiste como principal o secundario desde Biblioteca, cada uno con su fecha.
 
 Sólo si además activas **Compartir mi perfil** en Ajustes (viene apagado):
@@ -36,9 +37,9 @@ En tu computadora queda además un token con el que la app se identifica ante el
 
 ## Para qué los usamos
 
-Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron, para recordar los juegos que elegiste en Descubrir y en Biblioteca y para llevar tu historial en Descubrir, que sólo ves tú mientras no compartas tu perfil.
+Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron, para recordar los juegos que elegiste en Descubrir y en Biblioteca y cómo calificaste los que terminaste, y para llevar tu historial en Descubrir, que sólo ves tú mientras no compartas tu perfil.
 
-Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados y vetados) y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
+Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados y vetados), tus calificaciones y reseñas y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
 
 ## Dónde se guardan
 

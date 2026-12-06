@@ -10,12 +10,17 @@ const games = [
 
 type Pick = { appid: number; status: string };
 
-/** El servidor (reemplaza al que ocupaba el lugar, como la D1) y el diálogo nativo, que contesta `answer`. */
+/**
+ * El servidor (reemplaza al que ocupaba el lugar, como la D1), el diálogo nativo, que contesta `answer`, y Steam, que
+ * anota en `steam` las reseñas que se publican y se borran.
+ */
 function server(picks: Pick[] | null, answer = "Cambiar") {
   const asked: string[] = [];
   const saved: unknown[] = [];
   const logged: unknown[] = [];
+  const steam: unknown[] = [];
   mockIPC((cmd, args) => {
+    if (cmd === "publish_steam_review" || cmd === "delete_steam_review") return void steam.push({ cmd, ...args });
     if (cmd === "get_picks") return picks;
     if (cmd === "log_action") return void logged.push(args);
     if (cmd === "plugin:dialog|message") {
@@ -25,11 +30,17 @@ function server(picks: Pick[] | null, answer = "Cambiar") {
     if (cmd === "set_pick") {
       const { appid, status } = args as Pick;
       saved.push(args);
-      picks = picks!.filter((p) => p.appid !== appid && p.status !== status).concat({ appid, status });
+      picks = picks!.filter((p) => p.appid !== appid && p.status !== status).concat(status ? { appid, status } : []);
+      return picks;
+    }
+    if (cmd === "rate_game") {
+      const { appid, rating, review, steam } = args as { appid: number; rating: number; review: string | null; steam: boolean };
+      saved.push(args);
+      picks = picks!.filter((p) => p.appid !== appid).concat({ appid, status: "completed", rating, review, steam } as Pick);
       return picks;
     }
   });
-  return { asked, saved, logged };
+  return { asked, saved, logged, steam };
 }
 
 test("con el lugar libre elige el juego sin preguntar y lo guarda en el historial", async () => {
@@ -106,8 +117,8 @@ test("filtra por categoría y alterna entre portadas y lista recordando la vista
   expect(screen.getByRole("button", { name: "Vista en lista" }).getAttribute("aria-pressed")).toBe("true");
 });
 
-test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno que ya alcanzó la meta", async () => {
-  server([]);
+test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno que ya alcanzó la meta, sólo calificarlo", async () => {
+  const { saved } = server([]);
 
   render(<Library games={games} completedHours={10} />);
   await screen.findByText("Portal");
@@ -118,26 +129,85 @@ test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno q
   expect(dialog.textContent).toContain("10 h");
   expect(screen.queryByRole("button", { name: "¡Lo terminé!" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Calificar" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "5 estrellas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull());
+  expect(saved).toEqual([{ appid: 400, rating: 5, review: null, steam: false }]);
+  expect(screen.getByRole("img", { name: "5 estrellas de 5" })).toBeTruthy();
 });
 
 test("con clic derecho se puede marcar terminado un juego por debajo de la meta y desmarcarlo", async () => {
-  const { saved, logged } = server([]);
+  const { saved, logged, steam } = server([]);
 
   render(<Library games={games} completedHours={10} />);
   await screen.findByText("Portal");
 
   fireEvent.contextMenu(screen.getByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
   fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
+
+  // Obliga a calificarlo: sin estrellas no se puede guardar, y cancelar no lo marca.
+  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Guardar y terminar" });
+  // Es de la familia: Steam no deja reseñarlo.
+  expect(screen.queryByRole("button", { name: "Publicar en Steam" })).toBeNull();
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar y terminar" })).toBeNull());
+  expect(saved).toEqual([]);
+
+  fireEvent.click(screen.getByRole("button", { name: "¡Lo terminé!" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "3.5 estrellas" }));
+  fireEvent.change(screen.getByLabelText(/Reseña/), { target: { value: "  Corto pero bueno " } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
   await screen.findByRole("button", { name: "Desmarcar terminado" });
   expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
+
+  // Antes avisa lo que se borra; cancelar no lo desmarca.
+  const lost = await screen.findByRole("list", { name: "Lo que se borrará" });
+  expect(lost.textContent).toContain("Corto pero bueno");
+  expect(lost.textContent).not.toContain("Steam");
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByRole("list", { name: "Lo que se borrará" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Desmarcar y borrar" }));
   await waitFor(() =>
     expect(saved).toEqual([
-      { appid: 6850, status: "completed" },
+      { appid: 6850, rating: 3.5, review: "Corto pero bueno", steam: false },
       { appid: 6850, status: null },
     ]),
   );
   expect(logged).toEqual([{ action: "complete", appid: 6850 }]);
+  expect(steam).toEqual([]);
+});
+
+test("publica la reseña en Steam de un juego propio y la borra de Steam al desmarcarlo", async () => {
+  const { saved, steam } = server([]);
+
+  render(<Library games={games} completedHours={100} />);
+  fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Portal" }));
+  fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
+
+  // Steam pide texto y el pulgar.
+  const publish = await screen.findByRole<HTMLButtonElement>("button", { name: "Publicar en Steam" });
+  fireEvent.click(screen.getByRole("radio", { name: "4 estrellas" }));
+  fireEvent.change(screen.getByLabelText(/Reseña/), { target: { value: "Clásico " } });
+  expect(publish.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: "Lo recomiendo" }));
+  fireEvent.click(publish);
+
+  await screen.findByRole("button", { name: "Desmarcar terminado" });
+  expect(steam).toEqual([{ cmd: "publish_steam_review", appid: 400, review: "Clásico", rating: 4, recommended: true }]);
+  expect(saved).toEqual([{ appid: 400, rating: 4, review: "Clásico", steam: true }]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
+  expect((await screen.findByRole("list", { name: "Lo que se borrará" })).textContent).toContain(
+    "Tu reseña pública en Steam",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Desmarcar y borrar" }));
+  await waitFor(() => expect(saved.at(-1)).toEqual({ appid: 400, status: null }));
+  expect(steam.at(-1)).toEqual({ cmd: "delete_steam_review", appid: 400 });
 });
 
 test("virtualiza bibliotecas grandes y sólo monta las filas cercanas al viewport", async () => {

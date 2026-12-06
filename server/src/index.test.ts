@@ -114,6 +114,44 @@ test("con el límite agotado las escrituras responden 429 sin guardar nada", asy
   expect(writes).toEqual([ME, ME, ME]);
 });
 
+test("calificar exige de 1 a 5 en medias estrellas y una reseña opcional de hasta 2000 caracteres", async () => {
+  const { call, bound } = await worker(99);
+  for (const body of [
+    { rating: 0.5 },
+    { rating: 5.5 },
+    { rating: 4.3 },
+    { rating: "4" },
+    {},
+    { rating: 4, review: 7 },
+    { rating: 4, review: "a".repeat(2001) },
+    { rating: 4, review: "Bueno", steam: 1 },
+    // En Steam no hay reseña sin texto.
+    { rating: 4, review: "  ", steam: true },
+    null,
+  ]) {
+    expect((await call("PUT", "/picks/570/review", JSON.stringify(body))).status).toBe(400);
+  }
+  expect((await call("PUT", "/picks/0/review", JSON.stringify({ rating: 4 }))).status).toBe(400);
+
+  expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4.5, review: "  Buenísimo  " }))).status).toBe(200);
+  expect(bound.slice(-3, -1)).toEqual([
+    [ME, 570, expect.any(Number)],
+    [ME, 570, 4.5, "Buenísimo", 0, expect.any(Number)],
+  ]);
+  // Una reseña en blanco no se guarda.
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 1, review: "   " }));
+  expect(bound.at(-2)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, review: "Meh", steam: true }));
+  expect(bound.at(-2)).toEqual([ME, 570, 2, "Meh", 1, expect.any(Number)]);
+});
+
+test("cambiar el estado de un juego borra su calificación", async () => {
+  const { call, bound } = await worker(99);
+  await call("PUT", "/picks/570", "main");
+  // replaced, upsert, la calificación y la lista.
+  expect(bound.slice(-2)).toEqual([[ME, 570], [ME]]);
+});
+
 test("el historial se lee sin gastar escrituras", async () => {
   const { call, writes } = await worker(0);
   const res = await call("GET", "/actions");

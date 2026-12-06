@@ -21,8 +21,8 @@ function server(picks: Pick[] | null = []) {
   mockIPC((cmd, args) => {
     if (cmd === "get_picks") return picks;
     if (cmd === "log_action") return void logged.push(args);
-    if (cmd === "set_pick") {
-      const { appid, status } = args as Pick;
+    if (cmd === "set_pick" || cmd === "rate_game") {
+      const { appid, status = "completed" } = args as Pick;
       calls.push(args);
       picks = picks!.filter((p) => p.appid !== appid).concat(status ? [{ appid, status }] : []);
       return picks;
@@ -107,8 +107,10 @@ test("con principal y secundario no se puede tirar; terminar sólo se habilita c
   const [mainDone, secondaryDone] = screen.getAllByRole<HTMLButtonElement>("button", { name: "¡Lo terminé!" });
   expect(secondaryDone.disabled).toBe(true);
   fireEvent.click(mainDone);
+  fireEvent.click(await screen.findByRole("radio", { name: "1 estrella" }));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
-  expect(calls.at(-1)).toEqual({ appid: 400, status: "completed" });
+  expect(calls.at(-1)).toEqual({ appid: 400, rating: 1, review: null, steam: false });
 
   fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
   // Portal 2 vuelve a poder salir; Portal ya está terminado. No se tira solo.
