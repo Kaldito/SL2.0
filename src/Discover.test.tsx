@@ -85,7 +85,7 @@ test("vetar guarda el juego y tira otra vez; aceptar lo deja como principal y ya
   );
 });
 
-test("con principal y secundario no se puede tirar; terminar sólo se habilita con las horas de completado", async () => {
+test("con principal y secundario no se puede tirar; se puede terminar aunque no llegue a las horas de completado", async () => {
   const calls = server([
     { appid: 400, status: "main" },
     { appid: 6850, status: "banned" },
@@ -105,7 +105,8 @@ test("con principal y secundario no se puede tirar; terminar sólo se habilita c
   expect(screen.queryByRole("button", { name: "Elegir un juego secundario" })).toBeNull();
 
   const [mainDone, secondaryDone] = screen.getAllByRole<HTMLButtonElement>("button", { name: "¡Lo terminé!" });
-  expect(secondaryDone.disabled).toBe(true);
+  // Portal 2 no llega a las 10 h y aun así se puede terminar (hay juegos que duran menos).
+  expect(secondaryDone.disabled).toBe(false);
   fireEvent.click(mainDone);
   fireEvent.click(await screen.findByRole("radio", { name: "1 estrella" }));
   fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));

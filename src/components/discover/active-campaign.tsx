@@ -140,11 +140,11 @@ export function ActiveCampaignCard({
 
             {/* Acciones */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. Al alcanzarla sólo se resalta. */}
               {!replay && (
                 <Button
                   variant={completed ? (isMain ? "ember" : "teal") : "secondary"}
                   size={isMain ? "default" : "sm"}
-                  disabled={!completed}
                   onClick={onComplete}
                 >
                   <Trophy data-icon="inline-start" />
@@ -160,12 +160,6 @@ export function ActiveCampaignCard({
                 Dejar de jugarlo
               </Button>
             </div>
-
-            {!completed && !replay && (
-              <p className="type-caption text-subtle-foreground">
-                Podrás marcarlo como terminado a partir de las {num(completedHours)} h.
-              </p>
-            )}
           </div>
         </div>
       </Card>
