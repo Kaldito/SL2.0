@@ -21,8 +21,8 @@ function server(picks: Pick[] | null = []) {
   mockIPC((cmd, args) => {
     if (cmd === "get_picks") return picks;
     if (cmd === "log_action") return void logged.push(args);
-    if (cmd === "set_pick") {
-      const { appid, status } = args as Pick;
+    if (cmd === "set_pick" || cmd === "rate_game") {
+      const { appid, status = "completed" } = args as Pick;
       calls.push(args);
       picks = picks!.filter((p) => p.appid !== appid).concat(status ? [{ appid, status }] : []);
       return picks;
@@ -107,8 +107,10 @@ test("con principal y secundario no se puede tirar; terminar sólo se habilita c
   const [mainDone, secondaryDone] = screen.getAllByRole<HTMLButtonElement>("button", { name: "¡Lo terminé!" });
   expect(secondaryDone.disabled).toBe(true);
   fireEvent.click(mainDone);
+  fireEvent.click(await screen.findByRole("radio", { name: "1 estrella" }));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
-  expect(calls.at(-1)).toEqual({ appid: 400, status: "completed" });
+  expect(calls.at(-1)).toEqual({ appid: 400, rating: 1, review: null, steam: false });
 
   fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
   // Portal 2 vuelve a poder salir; Portal ya está terminado. No se tira solo.
@@ -148,4 +150,16 @@ test("el dado 3D, Espacio y el rastro de descartados permiten tirar, rescatar y 
   fireEvent.click(screen.getByRole("button", { name: "Hitman 2: Silent Assassin" }));
   expect(screen.getByRole("heading", { level: 3, name: "Hitman 2: Silent Assassin" })).toBeTruthy();
   expect(ambient.at(-1)).toBe(6850);
+});
+
+test("un juego terminado que vuelve a jugar no se puede volver a terminar, sólo dejar", async () => {
+  const calls = server([{ appid: 620, status: "main", replay: true } as Pick]);
+
+  render(<Discover games={games} completedHours={10} />);
+  const main = await screen.findByRole("region", { name: "Estás jugando" });
+  expect(main.textContent).toContain("Rejugando");
+  expect(screen.queryByRole("button", { name: "¡Lo terminé!" })).toBeNull();
+  expect(screen.queryByText(/Podrás marcarlo como terminado/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
+  await waitFor(() => expect(calls).toEqual([{ appid: 620, status: null }]));
 });

@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { Profile } from "./Profile";
 
@@ -126,6 +126,30 @@ test("Spotlight Shift actualiza el fondo ambiental al enfocar el secundario, la 
   expect(onAmbientAppChange).toHaveBeenLastCalledWith(220);
   fireEvent.click(trophyBtn);
   expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+});
+
+test("la pestaña Reseñas muestra los juegos calificados, del mejor al peor, con su reseña", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_actions") return [];
+  });
+  render(
+    <Profile
+      games={games}
+      picks={[
+        { appid: 400, status: "completed", rating: 3, review: null },
+        { appid: 620, status: "completed", rating: 4.5, review: "Mejor que el primero" },
+        { appid: 6850, status: "main" },
+      ]}
+      completedHours={10}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
+  const items = within(await screen.findByRole("list", { name: "Reseñas" })).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0].textContent).toMatch(/Portal 2Mejor que el primero$/);
+  expect(items[1].textContent).toMatch(/Portal$/);
+  expect(within(items[0]).getByRole("img", { name: "4.5 estrellas de 5" })).toBeTruthy();
 });
 
 test("sin juego principal muestra el Portal vacío y permite invocar al Oráculo", async () => {

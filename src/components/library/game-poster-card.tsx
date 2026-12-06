@@ -11,7 +11,7 @@ import { isGameCompleted, SLOT_LABELS } from "./library-types";
 
 type GamePosterCardProps = {
   game: Game;
-  status?: Pick["status"];
+  pick?: Pick;
   completedHours: number;
   canPick: boolean;
   compact?: boolean;
@@ -29,7 +29,7 @@ type GamePosterCardProps = {
  */
 export const GamePosterCard = memo(function GamePosterCard({
   game,
-  status,
+  pick,
   completedHours,
   canPick,
   compact = false,
@@ -44,7 +44,8 @@ export const GamePosterCard = memo(function GamePosterCard({
   const pointerPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [hovered, setHovered] = useState(false);
 
-  const completed = isGameCompleted(game, completedHours, status);
+  const status = pick?.status;
+  const completed = isGameCompleted(game, completedHours, pick);
   const isMain = status === "main";
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";

@@ -2,8 +2,21 @@ import type { Game } from "@/lib/games";
 
 export type Slot = "main" | "secondary";
 
-/** Se guarda en el servidor. `banned` no vuelve a salir en las tiradas. */
-export type Pick = { appid: number; status: Slot | "banned" | "completed" };
+/**
+ * Se guarda en el servidor. `banned` no vuelve a salir en las tiradas; `replay`, un principal o secundario ya terminado.
+ * Uno terminado puede tener calificación (`rating`, de 1 a 5 en medias), reseña y `steam`, si la publicó en Steam.
+ */
+export type Pick = {
+  appid: number;
+  status: Slot | "banned" | "completed";
+  replay?: boolean;
+  rating?: number | null;
+  review?: string | null;
+  steam?: boolean;
+};
+
+/** Lo terminó, aunque lo esté volviendo a jugar. */
+export const isFinished = (p?: Pick) => p?.status === "completed" || Boolean(p?.replay);
 
 /** El juego en ese espacio; si ya no está en la biblioteca, uno con sólo el `appid`. */
 export function resolveSlot(games: Game[], picks: Pick[] | null | undefined, slot: Slot): Game | undefined {

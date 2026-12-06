@@ -132,13 +132,7 @@ export const Library = memo(function Library({
     return map;
   }, [games]);
 
-  const statusByApp = useMemo(() => {
-    const map = new Map<number, Pick["status"]>();
-    if (picks) {
-      for (const p of picks) map.set(p.appid, p.status);
-    }
-    return map;
-  }, [picks]);
+  const pickByApp = useMemo(() => new Map((picks ?? []).map((p) => [p.appid, p])), [picks]);
 
   // Estadísticas editoriales de toda la biblioteca en una sola pasada.
   const stats = useMemo(() => {
@@ -151,8 +145,8 @@ export const Library = memo(function Library({
     let topPlayed: Game | undefined;
 
     for (const g of games) {
-      const st = statusByApp.get(g.appid);
-      const isDone = isGameCompleted(g, completedHours, st);
+      const pick = pickByApp.get(g.appid);
+      const isDone = isGameCompleted(g, completedHours, pick);
       totalMinutes += g.playtime;
       if (g.playtime > 0) {
         played += 1;
@@ -161,7 +155,7 @@ export const Library = memo(function Library({
       }
       if (isDone) completed += 1;
       if (!g.owned) family += 1;
-      if (st === "banned") banned += 1;
+      if (pick?.status === "banned") banned += 1;
     }
 
     const total = games.length;
@@ -179,7 +173,7 @@ export const Library = memo(function Library({
     };
 
     return { total, played, playedPct, completed, completedPct, totalMinutes, counts, topPlayed };
-  }, [games, completedHours, statusByApp]);
+  }, [games, completedHours, pickByApp]);
 
   // Si un filtro opcional (p. ej. Vetados) queda vacío tras cambiar un pick, volvemos a "all".
   useEffect(() => {
@@ -301,24 +295,24 @@ export const Library = memo(function Library({
     const q = fold(deferredQuery.trim());
     const filtered = games.filter((g) => {
       if (q && !(foldedNameByApp.get(g.appid) ?? "").includes(q)) return false;
-      const st = statusByApp.get(g.appid);
+      const pick = pickByApp.get(g.appid);
       switch (filter) {
         case "unplayed":
           return g.playtime === 0;
         case "playing":
-          return g.playtime > 0 && !isGameCompleted(g, completedHours, st);
+          return g.playtime > 0 && !isGameCompleted(g, completedHours, pick);
         case "completed":
-          return isGameCompleted(g, completedHours, st);
+          return isGameCompleted(g, completedHours, pick);
         case "family":
           return !g.owned;
         case "banned":
-          return st === "banned";
+          return pick?.status === "banned";
         default:
           return true;
       }
     });
     return filtered.sort(LIBRARY_SORTS[sort][1]);
-  }, [games, foldedNameByApp, deferredQuery, filter, sort, completedHours, statusByApp]);
+  }, [games, foldedNameByApp, deferredQuery, filter, sort, completedHours, pickByApp]);
 
   const virtualWindow = useVirtualWindow({
     listRef,
@@ -365,7 +359,7 @@ export const Library = memo(function Library({
   );
 
   const updateStatus = useCallback(
-    async (g: Game, nextStatus: Pick["status"] | null, action?: "complete" | "ban" | "drop") => {
+    async (g: Game, nextStatus: Pick["status"] | null, action?: "ban" | "drop") => {
       setError(undefined);
       setBusy(true);
       try {
@@ -381,7 +375,6 @@ export const Library = memo(function Library({
   );
 
   const handleDrop = useCallback((g: Game) => updateStatus(g, null, "drop"), [updateStatus]);
-  const handleComplete = useCallback((g: Game) => updateStatus(g, "completed", "complete"), [updateStatus]);
   const handleBan = useCallback((g: Game) => updateStatus(g, "banned", "ban"), [updateStatus]);
   const handleClear = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
@@ -514,7 +507,7 @@ export const Library = memo(function Library({
             <GamePosterCard
               key={g.appid}
               game={g}
-              status={statusByApp.get(g.appid)}
+              pick={pickByApp.get(g.appid)}
               completedHours={completedHours}
               canPick={canPick}
               compact={density === "compact"}
@@ -539,7 +532,7 @@ export const Library = memo(function Library({
             <GameRow
               key={g.appid}
               game={g}
-              status={statusByApp.get(g.appid)}
+              pick={pickByApp.get(g.appid)}
               completedHours={completedHours}
               canPick={canPick}
               onInspect={handleInspect}
@@ -554,7 +547,7 @@ export const Library = memo(function Library({
       {/* Quick Look en Liquid Glass */}
       <GameQuickLookDialog
         game={inspectedGame}
-        status={inspectedGame ? statusByApp.get(inspectedGame.appid) : undefined}
+        pick={inspectedGame ? pickByApp.get(inspectedGame.appid) : undefined}
         completedHours={completedHours}
         picksLoaded={picks !== undefined}
         joinedServer={picks !== null}
@@ -562,7 +555,7 @@ export const Library = memo(function Library({
         onOpenChange={handleQuickLookOpenChange}
         onChoose={choose}
         onDrop={handleDrop}
-        onComplete={handleComplete}
+        onRated={updatePicks}
         onBan={handleBan}
         onClear={handleClear}
       />

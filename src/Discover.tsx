@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { ActiveCampaignCard, SecondarySlotPrompt } from "@/components/discover/active-campaign";
 import { CandidateStage } from "@/components/discover/candidate-card";
 import { OracleAltar } from "@/components/discover/oracle-die";
+import { RateGameDialog } from "@/components/rate-game-dialog";
 import { type Game, num } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
 
@@ -63,6 +64,8 @@ export function Discover({
   const [dieFace, setDieFace] = useState(6);
   const [vetoFlash, setVetoFlash] = useState(false);
   const [skippedTrail, setSkippedTrail] = useState<Game[]>([]);
+  // El juego que está calificando para terminarlo.
+  const [rating, setRating] = useState<Game | null>(null);
 
   const vetoTimerRef = useRef<number | undefined>(undefined);
 
@@ -94,6 +97,7 @@ export function Discover({
   useEffect(() => () => window.clearTimeout(vetoTimerRef.current), []);
 
   const isCompleted = useCallback((g: Game) => g.playtime >= completedHours * 60, [completedHours]);
+  const isReplay = (g: Game) => Boolean(picks?.find((p) => p.appid === g.appid)?.replay);
 
   const inSlot = useCallback(
     (targetSlot: Slot) => {
@@ -217,11 +221,8 @@ export function Discover({
               game={main}
               completedHours={completedHours}
               completed={isCompleted(main)}
-              onComplete={async () => {
-                if (await save("set_pick", { appid: main.appid, status: "completed" })) {
-                  track("complete", main.appid);
-                }
-              }}
+              replay={isReplay(main)}
+              onComplete={() => setRating(main)}
               onChange={async () => {
                 // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
                 if (await save("set_pick", { appid: main.appid, status: null })) {
@@ -244,11 +245,8 @@ export function Discover({
               game={secondary}
               completedHours={completedHours}
               completed={isCompleted(secondary)}
-              onComplete={async () => {
-                if (await save("set_pick", { appid: secondary.appid, status: "completed" })) {
-                  track("complete", secondary.appid);
-                }
-              }}
+              replay={isReplay(secondary)}
+              onComplete={() => setRating(secondary)}
               onChange={async () => {
                 if (await save("set_pick", { appid: secondary.appid, status: null })) {
                   track("change", secondary.appid);
@@ -385,6 +383,8 @@ export function Discover({
           {displayError}
         </p>
       )}
+
+      <RateGameDialog game={rating} onOpenChange={(open) => !open && setRating(null)} onRated={updatePicks} />
     </div>
   );
 }

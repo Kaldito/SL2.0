@@ -114,6 +114,51 @@ test("con el límite agotado las escrituras responden 429 sin guardar nada", asy
   expect(writes).toEqual([ME, ME, ME]);
 });
 
+test("calificar exige de 1 a 5 en medias estrellas y una reseña opcional de hasta 2000 caracteres", async () => {
+  const { call, bound } = await worker(99);
+  for (const body of [
+    { rating: 0.5 },
+    { rating: 5.5 },
+    { rating: 4.3 },
+    { rating: "4" },
+    {},
+    { rating: 4, review: 7 },
+    { rating: 4, review: "a".repeat(2001) },
+    { rating: 4, review: "Bueno", steam: 1 },
+    // En Steam no hay reseña sin texto.
+    { rating: 4, review: "  ", steam: true },
+    null,
+  ]) {
+    expect((await call("PUT", "/picks/570/review", JSON.stringify(body))).status).toBe(400);
+  }
+  expect((await call("PUT", "/picks/0/review", JSON.stringify({ rating: 4 }))).status).toBe(400);
+
+  expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4.5, review: "  Buenísimo  " }))).status).toBe(200);
+  expect(bound.slice(-3, -1)).toEqual([
+    [ME, 570, expect.any(Number)],
+    [ME, 570, 4.5, "Buenísimo", 0, expect.any(Number)],
+  ]);
+  // Una reseña en blanco no se guarda.
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 1, review: "   " }));
+  expect(bound.at(-2)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, review: "Meh", steam: true }));
+  expect(bound.at(-2)).toEqual([ME, 570, 2, "Meh", 1, expect.any(Number)]);
+});
+
+test("volver a jugar uno terminado conserva su calificación; vetarlo la borra", async () => {
+  const { call, bound } = await worker(99);
+  const now = expect.any(Number);
+  // El upsert (se arma primero), el que estaba de principal se quita o, si lo volvía a jugar, regresa a terminado; y la lista.
+  await call("PUT", "/picks/570", "main");
+  expect(bound.slice(-4)).toEqual([[ME, 570, "main", now], [ME, "main", 570], [ME, "main", 570, now], [ME]]);
+  // Dejarlo: se borra o regresa a terminado.
+  await call("DELETE", "/picks/570");
+  expect(bound.slice(-3)).toEqual([[ME, 570], [ME, 570, now], [ME]]);
+  // Sólo el veto toca `reviews`.
+  await call("PUT", "/picks/570", "banned");
+  expect(bound.slice(-3)).toEqual([[ME, 570, "banned", now], [ME, 570], [ME]]);
+});
+
 test("el historial se lee sin gastar escrituras", async () => {
   const { call, writes } = await worker(0);
   const res = await call("GET", "/actions");
