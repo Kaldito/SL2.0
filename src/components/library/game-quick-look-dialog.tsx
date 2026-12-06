@@ -203,17 +203,19 @@ export function GameQuickLookDialog({
                       Dejar de jugarlo
                     </Button>
                   )}
-                  {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. */}
+                  {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. Al alcanzarla ya cuenta como terminado. */}
                   {isMarkedCompleted ? (
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => onClear(game)}>
                       <RotateCcw data-icon="inline-start" />
                       Desmarcar terminado
                     </Button>
                   ) : (
-                    <Button variant="outline" size="sm" disabled={busy} onClick={() => onComplete(game)}>
-                      <Trophy className="text-ember-text" data-icon="inline-start" />
-                      ¡Lo terminé!
-                    </Button>
+                    !reachedGoal && (
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => onComplete(game)}>
+                        <Trophy className="text-ember-text" data-icon="inline-start" />
+                        ¡Lo terminé!
+                      </Button>
+                    )
                   )}
                 </div>
 
@@ -224,7 +226,8 @@ export function GameQuickLookDialog({
                   </Button>
                 ) : (
                   !isMain &&
-                  !isSecondary && (
+                  !isSecondary &&
+                  !completed && (
                     <Button variant="destructive" size="sm" disabled={busy} onClick={() => onBan(game)}>
                       <Ban data-icon="inline-start" />
                       Vetar de Descubrir

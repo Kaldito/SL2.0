@@ -106,8 +106,8 @@ test("filtra por categoría y alterna entre portadas y lista recordando la vista
   expect(screen.getByRole("button", { name: "Vista en lista" }).getAttribute("aria-pressed")).toBe("true");
 });
 
-test("Quick Look abre los detalles del juego y permite marcarlo terminado o vetarlo", async () => {
-  const { saved, logged } = server([]);
+test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno que ya alcanzó la meta", async () => {
+  server([]);
 
   render(<Library games={games} completedHours={10} />);
   await screen.findByText("Portal");
@@ -116,27 +116,28 @@ test("Quick Look abre los detalles del juego y permite marcarlo terminado o veta
   const dialog = await screen.findByRole("dialog");
   expect(dialog.textContent).toContain("Portal");
   expect(dialog.textContent).toContain("10 h");
-
-  fireEvent.click(screen.getByRole("button", { name: "¡Lo terminé!" }));
-  await waitFor(() => expect(saved).toEqual([{ appid: 400, status: "completed" }]));
-  await waitFor(() => expect(logged).toEqual([{ action: "complete", appid: 400 }]));
+  expect(screen.queryByRole("button", { name: "¡Lo terminé!" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
 });
 
 test("con clic derecho se puede marcar terminado un juego por debajo de la meta y desmarcarlo", async () => {
-  const { saved } = server([]);
+  const { saved, logged } = server([]);
 
   render(<Library games={games} completedHours={10} />);
   await screen.findByText("Portal");
 
   fireEvent.contextMenu(screen.getByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
   fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Desmarcar terminado" }));
+  await screen.findByRole("button", { name: "Desmarcar terminado" });
+  expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
   await waitFor(() =>
     expect(saved).toEqual([
       { appid: 6850, status: "completed" },
       { appid: 6850, status: null },
     ]),
   );
+  expect(logged).toEqual([{ action: "complete", appid: 6850 }]);
 });
 
 test("virtualiza bibliotecas grandes y sólo monta las filas cercanas al viewport", async () => {
