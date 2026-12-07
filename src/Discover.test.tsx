@@ -9,7 +9,7 @@ const games = [
   { appid: 620, name: "Portal 2", owned: true, playtime: 120 },
 ];
 
-type Pick = { appid: number; status: string };
+type Pick = { appid: number; status: string; unfinished?: boolean };
 
 /** El historial de acciones que se mandó al servidor. */
 let logged: unknown[] = [];
@@ -163,4 +163,17 @@ test("un juego terminado que vuelve a jugar no se puede volver a terminar, sólo
   expect(screen.queryByText(/Podrás marcarlo como terminado/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
   await waitFor(() => expect(calls).toEqual([{ appid: 620, status: null }]));
+});
+
+test("uno marcado «aún no lo termino» entra en los sin completar aunque pase de la meta", async () => {
+  localStorage.setItem("skipCompleted", "true");
+  // Portal pasa de la meta (10 h) pero no lo ha terminado; Portal 2 también tiene la marca, pero está vetado.
+  server([
+    { appid: 400, status: "unfinished", unfinished: true },
+    { appid: 620, status: "banned", unfinished: true },
+  ]);
+
+  render(<Discover games={games} completedHours={10} />);
+  expect(await screen.findByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
+  localStorage.removeItem("skipCompleted");
 });

@@ -378,6 +378,21 @@ export const Library = memo(function Library({
   const handleBan = useCallback((g: Game) => updateStatus(g, "banned", "ban"), [updateStatus]);
   const handleClear = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
+  const handleUnfinished = useCallback(
+    async (g: Game, unfinished: boolean) => {
+      setError(undefined);
+      setBusy(true);
+      try {
+        updatePicks(await invoke<Pick[] | null>("set_unfinished", { appid: g.appid, unfinished }));
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [updatePicks],
+  );
+
   const canPick = Boolean(picks);
 
   return (
@@ -558,6 +573,7 @@ export const Library = memo(function Library({
         onRated={updatePicks}
         onBan={handleBan}
         onClear={handleClear}
+        onUnfinished={handleUnfinished}
       />
     </div>
   );

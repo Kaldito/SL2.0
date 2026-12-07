@@ -37,7 +37,7 @@ export function savedGridDensity(): GridDensity {
 }
 
 export function isGameCompleted(game: Game, completedHours: number, pick?: Pick): boolean {
-  return isFinished(pick) || game.playtime >= completedHours * 60;
+  return isFinished(pick) || (game.playtime >= completedHours * 60 && !pick?.unfinished);
 }
 
 export function progressPercent(playtimeMinutes: number, completedHours: number): number {

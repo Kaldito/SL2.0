@@ -21,6 +21,8 @@ export default {
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
     const review = url.pathname.match(/^\/picks\/(\d+)\/review$/);
     if (req.method === "PUT" && review) return rate(req, env, review[1]);
+    const unfinished = url.pathname.match(/^\/picks\/(\d+)\/unfinished$/);
+    if ((req.method === "PUT" || req.method === "DELETE") && unfinished) return markUnfinished(req, env, unfinished[1]);
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
@@ -133,12 +135,40 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-// Las versiones viejas de la app ignoran `rating`, `review`, `steam` y `replay`.
+// Las versiones viejas de la app ignoran `rating`, `review`, `steam`, `replay` y `unfinished`. Un juego que sólo está en
+// `unfinished` sale con el estado `unfinished`.
 const picksOf = (env: Env, steamid: string) =>
   env.DB.prepare(
-    `SELECT p.appid, p.status, p.replay, r.rating, r.review, r.steam FROM picks p
-     LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid WHERE p.steam_id = ?1`,
+    `SELECT p.appid, p.status, p.replay, u.appid IS NOT NULL AS unfinished, r.rating, r.review, r.steam FROM picks p
+     LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid
+     LEFT JOIN unfinished u ON u.steam_id = p.steam_id AND u.appid = p.appid WHERE p.steam_id = ?1
+     UNION ALL
+     SELECT u.appid, 'unfinished', 0, 1, NULL, NULL, NULL FROM unfinished u
+     WHERE u.steam_id = ?1 AND NOT EXISTS (SELECT 1 FROM picks p WHERE p.steam_id = u.steam_id AND p.appid = u.appid)`,
   ).bind(steamid);
+
+/**
+ * `PUT /picks/<appid>/unfinished`: todavía no lo termina aunque pasó su meta de horas, así que no cuenta como completado.
+ * `DELETE` quita la marca. Responden como `/picks`.
+ */
+async function markUnfinished(req: Request, env: Env, appid: string) {
+  if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const stmt =
+    req.method === "PUT"
+      ? env.DB.prepare("INSERT OR IGNORE INTO unfinished (steam_id, appid, updated_at) VALUES (?1, ?2, ?3)").bind(
+          steamid,
+          Number(appid),
+          Math.floor(Date.now() / 1000),
+        )
+      : env.DB.prepare("DELETE FROM unfinished WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid));
+  await stmt.run();
+  const { results } = await picksOf(env, steamid).all();
+  return Response.json(results);
+}
 
 /** Lo más largo que puede ser una reseña, en caracteres. */
 const MAX_REVIEW = 2000;

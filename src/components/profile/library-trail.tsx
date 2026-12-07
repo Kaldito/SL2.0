@@ -42,10 +42,15 @@ export function LibraryTrail({
     const pickedCompleted = new Set(
       (picks ?? []).filter(isFinished).map((p) => p.appid),
     );
+    const unfinished = new Set((picks ?? []).filter((p) => p.unfinished).map((p) => p.appid));
     const excluded = new Set(excludeAppIds);
 
     const trophies = games
-      .filter((g) => pickedCompleted.has(g.appid) || (targetMinutes > 0 && g.playtime >= targetMinutes))
+      .filter(
+        (g) =>
+          pickedCompleted.has(g.appid) ||
+          (targetMinutes > 0 && g.playtime >= targetMinutes && !unfinished.has(g.appid)),
+      )
       .sort((a, b) => {
         const aPicked = pickedCompleted.has(a.appid) ? 1 : 0;
         const bPicked = pickedCompleted.has(b.appid) ? 1 : 0;

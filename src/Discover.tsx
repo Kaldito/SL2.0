@@ -121,7 +121,12 @@ export function Discover({
   const slot: Slot | undefined = !main ? "main" : !secondary && wantSecondary ? "secondary" : undefined;
 
   const pool = useMemo(
-    () => games.filter((g) => !picks?.some((p) => p.appid === g.appid) && !(skipCompleted && isCompleted(g))),
+    () =>
+      games.filter((g) => {
+        // Uno marcado «aún no lo termino» sale aunque haya pasado la meta.
+        const pick = picks?.find((p) => p.appid === g.appid);
+        return (!pick || pick.status === "unfinished") && !(skipCompleted && isCompleted(g) && !pick?.unfinished);
+      }),
     [games, isCompleted, picks, skipCompleted],
   );
 

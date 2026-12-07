@@ -8,8 +8,10 @@ export type Slot = "main" | "secondary";
  */
 export type Pick = {
   appid: number;
-  status: Slot | "banned" | "completed";
+  status: Slot | "banned" | "completed" | "unfinished";
   replay?: boolean;
+  /** Pasó la meta de horas sin terminarlo; si no tiene otro estado, `status` es `unfinished`. */
+  unfinished?: boolean;
   rating?: number | null;
   review?: string | null;
   steam?: boolean;
