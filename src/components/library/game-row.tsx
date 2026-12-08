@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, type MouseEvent } from "react";
 import { Ban, Flame, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { type Game, hours } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
 import { RowThumbnail } from "./game-artwork";
+import type { LaunchOrigin } from "./game-quick-look-dialog";
 import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
 
 type GameRowProps = {
@@ -13,7 +14,7 @@ type GameRowProps = {
   pick?: Pick;
   completedHours: number;
   canPick: boolean;
-  onInspect: (game: Game) => void;
+  onInspect: (game: Game, origin?: LaunchOrigin) => void;
   onChoose: (game: Game, slot: Slot) => void;
   onAmbientFocus: (appid: number) => void;
   onAmbientBlur: (appid: number) => void;
@@ -39,7 +40,20 @@ export const GameRow = memo(function GameRow({
 
   const handleEnter = useCallback(() => onAmbientFocus(game.appid), [game.appid, onAmbientFocus]);
   const handleLeave = useCallback(() => onAmbientBlur(game.appid), [game.appid, onAmbientBlur]);
-  const handleInspectClick = useCallback(() => onInspect(game), [game, onInspect]);
+  const handleInspectEvent = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      if (e.clientX || e.clientY) {
+        onInspect(game, { x: e.clientX, y: e.clientY });
+        return;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      onInspect(
+        game,
+        rect.width || rect.height ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined,
+      );
+    },
+    [game, onInspect],
+  );
 
   return (
     <li
@@ -66,10 +80,10 @@ export const GameRow = memo(function GameRow({
       {/* Botón estirado para abrir Quick Look */}
       <button
         type="button"
-        onClick={handleInspectClick}
+        onClick={handleInspectEvent}
         onContextMenu={(e) => {
           e.preventDefault();
-          handleInspectClick();
+          handleInspectEvent(e);
         }}
         aria-label={`Ver detalles de ${game.name}`}
         className="absolute inset-0 z-[1] outline-none focus-visible:ring-2 focus-visible:ring-ring/75 focus-visible:ring-inset"

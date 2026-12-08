@@ -1,6 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
-import { gameMonogram, heroCandidates, posterCandidates, thumbnailCandidates } from "@/lib/steam-art";
+import {
+  gameMonogram,
+  heroCandidates,
+  posterCandidates,
+  steamLogoUrl,
+  thumbnailCandidates,
+} from "@/lib/steam-art";
 
 // Caché ligera en memoria por sesión: evita re-intentar 404s y elimina el parpadeo de opacidad
 // al reciclar tarjetas virtualizadas o volver a la pestaña de Biblioteca.
@@ -230,5 +236,47 @@ export const HeroBannerArtwork = memo(function HeroBannerArtwork({
         />
       )}
     </div>
+  );
+});
+
+/**
+ * Logotipo transparente oficial del juego (`logo.png` del CDN de Steam).
+ * Notifica `onReadyChange(true)` únicamente cuando la imagen existe y terminó de decodificarse,
+ * permitiendo conservar el título editorial `type-display` sin saltos si el título carece de logo.
+ */
+export const GameLogoArtwork = memo(function GameLogoArtwork({
+  appid,
+  className,
+  onReadyChange,
+}: {
+  appid: number;
+  className?: string;
+  onReadyChange?: (ready: boolean) => void;
+}) {
+  const candidates = useMemo(() => [steamLogoUrl(appid)], [appid]);
+  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+  const ready = Boolean(src && loaded);
+
+  useEffect(() => {
+    onReadyChange?.(ready);
+  }, [ready, onReadyChange]);
+
+  if (!src) return null;
+
+  return (
+    <img
+      ref={imgRef}
+      src={src}
+      alt=""
+      decoding="async"
+      onLoad={onLoad}
+      onError={onError}
+      className={cn(
+        "max-h-14 w-auto max-w-[82%] object-contain object-left select-none sm:max-h-16",
+        "[filter:drop-shadow(0_4px_14px_rgb(2_6_12/0.55))]",
+        ready ? "block opacity-100 transition-opacity duration-200 ease-out" : "pointer-events-none absolute size-0 opacity-0",
+        className,
+      )}
+    />
   );
 });
