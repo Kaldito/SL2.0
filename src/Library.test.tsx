@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { Library } from "./Library";
 
@@ -285,4 +285,96 @@ test("uno terminado que vuelve a jugar como principal conserva su calificación 
   expect(screen.queryByRole("button", { name: "Desmarcar terminado" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
   await waitFor(() => expect(saved).toEqual([{ appid: 6850, status: null }]));
+});
+
+test("El Relicario activa el modo Overdrive al superar 1.5x la meta y luce la reseña guardada", async () => {
+  server([
+    {
+      appid: 367520,
+      status: "completed",
+      rating: 5,
+      review: "Una obra maestra subterránea.",
+    } as Pick,
+  ]);
+
+  render(
+    <Library
+      games={[{ appid: 367520, name: "Hollow Knight", owned: true, playtime: 16146 }]}
+      completedHours={10}
+    />,
+  );
+
+  fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Hollow Knight" }), {
+    clientX: 180,
+    clientY: 420,
+  });
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("Overdrive · 26.9× meta");
+  expect(dialog.textContent).toContain("+259.1 h");
+  expect(dialog.textContent).toContain("Una obra maestra subterránea.");
+});
+
+test("dentro del Relicario el Duelo de Relevo reemplaza al juego activo in-glass sin abrir confirm() nativo", async () => {
+  const { asked, saved, logged } = server([{ appid: 6850, status: "main" }]);
+
+  render(<Library games={games} />);
+  fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Portal" }));
+  const dialog = await screen.findByRole("dialog");
+
+  fireEvent.click(within(dialog).getByRole("button", { name: /Elegir como principal/i }));
+  expect(dialog.textContent).toContain("Duelo de relevo");
+  expect(dialog.textContent).toContain("Hitman 2: Silent Assassin");
+  expect(asked).toEqual([]);
+
+  // Cancelar regresa al altar sin guardar nada.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  expect(saved).toEqual([]);
+
+  // Confirmar relevo guarda el cambio sin diálogo nativo del SO.
+  fireEvent.click(within(dialog).getByRole("button", { name: /Elegir como principal/i }));
+  fireEvent.click(within(dialog).getByRole("button", { name: /Confirmar relevo/i }));
+  await waitFor(() => expect(saved).toEqual([{ appid: 400, status: "main" }]));
+  expect(asked).toEqual([]);
+  await waitFor(() => expect(logged).toEqual([{ action: "library_main", appid: 400 }]));
+});
+
+test("Hold-to-Veto ignora toques cortos accidentales y sella el veto al mantener pulsado 650ms", async () => {
+  const { saved, logged } = server([]);
+  let now = 1000;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const rafQueue: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  });
+
+  try {
+    render(<Library games={games} completedHours={10} />);
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
+    const dialog = await screen.findByRole("dialog");
+    const vetoBtn = within(dialog).getByRole("button", { name: "Vetar de Descubrir" });
+
+    // Toque corto (< 650ms): no veta y muestra aviso táctil.
+    fireEvent.pointerDown(vetoBtn, { button: 0 });
+    now = 1180;
+    fireEvent.pointerUp(vetoBtn);
+    expect(saved).toEqual([]);
+    expect(vetoBtn.textContent).toContain("Mantén pulsado 0.6s");
+
+    // Mantener pulsado >= 650ms: completa el barrido y veta el título.
+    rafQueue.length = 0;
+    now = 2000;
+    fireEvent.pointerDown(vetoBtn, { button: 0 });
+    now = 2700;
+    act(() => {
+      const next = rafQueue.shift();
+      next?.(now);
+    });
+
+    await waitFor(() => expect(saved).toEqual([{ appid: 6850, status: "banned" }]));
+    await waitFor(() => expect(logged).toEqual([{ action: "ban", appid: 6850 }]));
+  } finally {
+    nowSpy.mockRestore();
+    rafSpy.mockRestore();
+  }
 });

@@ -1142,3 +1142,228 @@
     transition: none;
   }
 }
+
+/* ===== El Relicario Espacial (Biblioteca): Monolito 3D, Prisma & Coreografía ===== */
+.relicario-stage {
+  --relicario-aura: var(--ambient-cobalt);
+  --relicario-rim: var(--glass-rim);
+  --relicario-glow: oklch(0.565 0.195 256 / 20%);
+  --relicario-accent: var(--primary);
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --glare-x: 50%;
+  --glare-y: 26%;
+  --hero-x: 0px;
+  --hero-y: 0px;
+  --logo-x: 0px;
+  --logo-y: 0px;
+  --veto-gray: 0%;
+  --veto-dim: 1;
+}
+
+.relicario-stage[data-intent="ember"] {
+  --relicario-aura: var(--ambient-ember);
+  --relicario-rim: oklch(0.785 0.162 72 / 38%);
+  --relicario-glow: oklch(0.785 0.162 72 / 26%);
+  --relicario-accent: var(--ember);
+}
+
+.relicario-stage[data-intent="teal"] {
+  --relicario-aura: var(--ambient-teal);
+  --relicario-rim: oklch(0.755 0.125 178 / 38%);
+  --relicario-glow: oklch(0.755 0.125 178 / 24%);
+  --relicario-accent: var(--teal);
+}
+
+.relicario-stage[data-intent="veto"] {
+  --relicario-aura: var(--destructive-soft);
+  --relicario-rim: oklch(0.635 0.205 23 / 42%);
+  --relicario-glow: oklch(0.635 0.205 23 / 26%);
+  --relicario-accent: var(--destructive);
+}
+
+@keyframes relicario-magnetic-launch {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--launch-dx, 0px), var(--launch-dy, 28px), 0) scale(0.78);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.relicario-launch {
+  animation: relicario-magnetic-launch 420ms var(--ease-spring) both;
+}
+
+.relicario-prism {
+  background-color: var(--glass-surface-strong);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--relicario-rim);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--elevation-lg),
+    0 16px 44px var(--relicario-glow);
+  transition:
+    border-color 240ms ease-out,
+    box-shadow 260ms ease-out;
+}
+
+.relicario-monolith {
+  transform: perspective(980px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateZ(0);
+  filter: grayscale(var(--veto-gray)) brightness(var(--veto-dim));
+  box-shadow:
+    0 0 0 1px var(--relicario-rim),
+    var(--elevation-lg),
+    0 18px 42px var(--relicario-glow);
+  transition:
+    transform 460ms var(--ease-out-expo),
+    box-shadow 260ms ease-out,
+    filter 140ms linear;
+  will-change: transform;
+}
+
+.relicario-stage[data-tracking="true"] .relicario-monolith {
+  transition:
+    transform 90ms linear,
+    box-shadow 240ms ease-out,
+    filter 90ms linear;
+}
+
+.relicario-monolith-glare {
+  background: radial-gradient(
+    circle 210px at var(--glare-x) var(--glare-y),
+    oklch(1 0 0 / 30%) 0%,
+    oklch(1 0 0 / 8%) 36%,
+    transparent 70%
+  );
+}
+
+.relicario-hero-parallax {
+  transform: translate3d(var(--hero-x), var(--hero-y), 0) scale(1.1);
+  transition: transform 480ms var(--ease-out-expo);
+}
+
+.relicario-stage[data-tracking="true"] .relicario-hero-parallax {
+  transition: transform 95ms linear;
+}
+
+.relicario-logo-parallax {
+  transform: translate3d(var(--logo-x), var(--logo-y), 0);
+  transition: transform 440ms var(--ease-out-expo);
+}
+
+.relicario-stage[data-tracking="true"] .relicario-logo-parallax {
+  transition: transform 90ms linear;
+}
+
+@keyframes relicario-foil-sweep {
+  0% {
+    transform: translateX(-145%) skewX(-24deg);
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(265%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.relicario-foil-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(1 0 0 / 18%) 44%,
+    oklch(0.95 0.08 75 / 32%) 52%,
+    transparent 100%
+  );
+  animation: relicario-foil-sweep 1100ms var(--ease-out-expo) 120ms both;
+}
+
+@keyframes relicario-cartridge-lock {
+  0% {
+    transform: perspective(980px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(1, 1, 1);
+  }
+  34% {
+    transform: perspective(980px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(0.945, 0.945, 1);
+  }
+  70% {
+    transform: perspective(980px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(1.03, 1.03, 1);
+  }
+  100% {
+    transform: perspective(980px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(1, 1, 1);
+  }
+}
+
+.relicario-monolith-lock {
+  animation: relicario-cartridge-lock 380ms var(--ease-spring);
+}
+
+@keyframes relicario-deck-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.relicario-deck-morph {
+  animation: relicario-deck-in 240ms var(--ease-out-expo) both;
+}
+
+@keyframes relicario-bar-ignite {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.relicario-bar-sweep {
+  transform-origin: left center;
+  animation: relicario-bar-ignite 560ms var(--ease-out-expo) 120ms both;
+}
+
+@keyframes relicario-veto-tremor {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-1.5px, 0.5px, 0) rotate(-0.4deg);
+  }
+  75% {
+    transform: translate3d(1.5px, -0.5px, 0) rotate(0.4deg);
+  }
+}
+
+.relicario-veto-holding {
+  animation: relicario-veto-tremor 105ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .relicario-launch,
+  .relicario-foil-sheen,
+  .relicario-monolith-lock,
+  .relicario-deck-morph,
+  .relicario-bar-sweep,
+  .relicario-veto-holding {
+    animation: none;
+  }
+  .relicario-monolith,
+  .relicario-stage[data-tracking="true"] .relicario-monolith,
+  .relicario-hero-parallax,
+  .relicario-stage[data-tracking="true"] .relicario-hero-parallax,
+  .relicario-logo-parallax,
+  .relicario-stage[data-tracking="true"] .relicario-logo-parallax {
+    transform: none;
+    transition: box-shadow 180ms ease-out, filter 140ms linear;
+  }
+}

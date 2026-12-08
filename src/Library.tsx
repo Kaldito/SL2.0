@@ -5,7 +5,7 @@ import { SearchX, Sparkles, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { GamePosterCard } from "@/components/library/game-poster-card";
-import { GameQuickLookDialog } from "@/components/library/game-quick-look-dialog";
+import { GameQuickLookDialog, type LaunchOrigin } from "@/components/library/game-quick-look-dialog";
 import { GameRow } from "@/components/library/game-row";
 import { LibraryToolbar, type FilterCounts } from "@/components/library/library-toolbar";
 import {
@@ -24,6 +24,7 @@ import {
 import { useVirtualWindow } from "@/components/library/use-virtual-window";
 import { type Pick, type Slot, track } from "@/Discover";
 import { type Game, hours, num } from "@/lib/games";
+import { resolveSlot } from "@/lib/picks";
 
 // Sin mayúsculas ni acentos, para que "pokemon" encuentre "Pokémon".
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -60,6 +61,7 @@ export const Library = memo(function Library({
   const [viewMode, setViewMode] = useState<LibraryViewMode>(savedViewMode);
   const [density, setDensity] = useState<GridDensity>(savedGridDensity);
   const [inspectedAppId, setInspectedAppId] = useState<number | null>(null);
+  const [launchOrigin, setLaunchOrigin] = useState<LaunchOrigin | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -283,12 +285,16 @@ export const Library = memo(function Library({
     localStorage.setItem("libraryDensity", next);
   }, []);
 
-  const handleInspect = useCallback((game: Game) => {
+  const handleInspect = useCallback((game: Game, origin?: LaunchOrigin) => {
+    setLaunchOrigin(origin ?? null);
     setInspectedAppId(game.appid);
   }, []);
 
   const handleQuickLookOpenChange = useCallback((open: boolean) => {
-    if (!open) setInspectedAppId(null);
+    if (!open) {
+      setInspectedAppId(null);
+      setLaunchOrigin(null);
+    }
   }, []);
 
   const visibleGames = useMemo(() => {
@@ -332,21 +338,20 @@ export const Library = memo(function Library({
     [games, inspectedAppId],
   );
 
-  const choose = useCallback(
+  const activeSlots = useMemo(
+    () => ({
+      main: resolveSlot(games, picks, "main"),
+      secondary: resolveSlot(games, picks, "secondary"),
+    }),
+    [games, picks],
+  );
+
+  /** Guarda directamente el juego en la ranura (usado tras el Duelo de Relevo in-glass o con ranura libre). */
+  const commitSlot = useCallback(
     async (g: Game, slot: Slot) => {
       setError(undefined);
-      const current = picksRef.current?.find((p) => p.status === slot);
-      const name = current && (gamesRef.current.find((x) => x.appid === current.appid)?.name ?? `App ${current.appid}`);
       setBusy(true);
       try {
-        const replace = `Tu juego ${SLOT_LABELS[slot]} es ${name}. ¿Lo cambias por ${g.name}?`;
-        if (
-          name &&
-          !(await confirm(replace, { title: "SL2.0", kind: "warning", okLabel: "Cambiar", cancelLabel: "Cancelar" }))
-        ) {
-          return;
-        }
-        // El servidor quita al que estaba en ese lugar.
         updatePicks(await invoke<Pick[] | null>("set_pick", { appid: g.appid, status: slot }));
         track(`library_${slot}`, g.appid);
       } catch (e) {
@@ -356,6 +361,22 @@ export const Library = memo(function Library({
       }
     },
     [updatePicks],
+  );
+
+  const choose = useCallback(
+    async (g: Game, slot: Slot) => {
+      setError(undefined);
+      const current = picksRef.current?.find((p) => p.status === slot);
+      const name = current && (gamesRef.current.find((x) => x.appid === current.appid)?.name ?? `App ${current.appid}`);
+      if (name) {
+        const replace = `Tu juego ${SLOT_LABELS[slot]} es ${name}. ¿Lo cambias por ${g.name}?`;
+        if (!(await confirm(replace, { title: "SL2.0", kind: "warning", okLabel: "Cambiar", cancelLabel: "Cancelar" }))) {
+          return;
+        }
+      }
+      await commitSlot(g, slot);
+    },
+    [commitSlot],
   );
 
   const updateStatus = useCallback(
@@ -559,16 +580,18 @@ export const Library = memo(function Library({
         </ul>
       )}
 
-      {/* Quick Look en Liquid Glass */}
+      {/* El Relicario Espacial en Liquid Glass */}
       <GameQuickLookDialog
         game={inspectedGame}
         pick={inspectedGame ? pickByApp.get(inspectedGame.appid) : undefined}
+        activeSlots={activeSlots}
+        launchOrigin={launchOrigin}
         completedHours={completedHours}
         picksLoaded={picks !== undefined}
         joinedServer={picks !== null}
         busy={busy}
         onOpenChange={handleQuickLookOpenChange}
-        onChoose={choose}
+        onChoose={commitSlot}
         onDrop={handleDrop}
         onRated={updatePicks}
         onBan={handleBan}

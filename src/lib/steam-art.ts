@@ -9,6 +9,7 @@ export const steamPosterUrl = (appid: number) => `${STEAM_CDN}/${appid}/library_
 export const steamHeaderUrl = (appid: number) => `${STEAM_CDN}/${appid}/header.jpg`;
 export const steamCapsuleUrl = (appid: number) => `${STEAM_CDN}/${appid}/capsule_231x87.jpg`;
 export const steamHeroUrl = (appid: number) => `${STEAM_CDN}/${appid}/library_hero.jpg`;
+export const steamLogoUrl = (appid: number) => `${STEAM_CDN}/${appid}/logo.png`;
 
 /** Cadena ordenada de candidatos para portadas 2:3 y miniaturas horizontales. */
 export const posterCandidates = (appid: number) => [steamPosterUrl(appid), steamHeaderUrl(appid)];
