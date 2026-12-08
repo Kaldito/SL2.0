@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ban, Flame, RotateCcw, Star, Trophy, Users, X, XIcon } from "lucide-react";
+import { Ban, Flame, Hourglass, RotateCcw, Star, Trophy, Users, X, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { RateGameDialog, StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { type Game, hours, num } from "@/lib/games";
-import type { Pick, Slot } from "@/lib/picks";
+import { isFinished, type Pick, type Slot } from "@/lib/picks";
 import { HeroBannerArtwork, PosterArtwork } from "./game-artwork";
 import { isGameCompleted, progressPercent } from "./library-types";
 import { UnmarkCompletedDialog } from "./unmark-completed-dialog";
@@ -34,6 +34,8 @@ type GameQuickLookDialogProps = {
   onBan: (game: Game) => void;
   /** Quita el estado del juego (veto o terminado). */
   onClear: (game: Game) => void;
+  /** Marca o desmarca «aún no lo termino» en uno que pasó la meta de horas. */
+  onUnfinished: (game: Game, unfinished: boolean) => void;
 };
 
 /**
@@ -54,6 +56,7 @@ export function GameQuickLookDialog({
   onRated,
   onBan,
   onClear,
+  onUnfinished,
 }: GameQuickLookDialogProps) {
   const [rateOpen, setRateOpen] = useState(false);
   const [unmarkOpen, setUnmarkOpen] = useState(false);
@@ -177,6 +180,8 @@ export function GameQuickLookDialog({
                 </>
               ) : game.playtime === 0 ? (
                 <span>Todavía sin estrenar.</span>
+              ) : reachedGoal ? (
+                <span>Pasaste la meta, pero aún no lo terminas.</span>
               ) : (
                 <span>Faltan {hours(remainingMinutes)} para alcanzar la meta.</span>
               )}
@@ -229,8 +234,7 @@ export function GameQuickLookDialog({
                     </Button>
                   ) : (
                     // Uno que vuelve a jugar ya está terminado: sólo se deja (y regresa a terminado).
-                    !reachedGoal &&
-                    !pick?.replay && (
+                    !completed && (
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => setRateOpen(true)}>
                         <Trophy className="text-ember-text" data-icon="inline-start" />
                         ¡Lo terminé!
@@ -241,6 +245,27 @@ export function GameQuickLookDialog({
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => setRateOpen(true)}>
                       <Star className="text-ember-text" data-icon="inline-start" />
                       Calificar
+                    </Button>
+                  )}
+                  {/* Al pasar la meta cuenta como terminado; esta marca lo deja pendiente y lo regresa a Descubrir. */}
+                  {reachedGoal && !isFinished(pick) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => onUnfinished(game, !pick?.unfinished)}
+                    >
+                      {pick?.unfinished ? (
+                        <>
+                          <RotateCcw data-icon="inline-start" />
+                          Contar como terminado
+                        </>
+                      ) : (
+                        <>
+                          <Hourglass data-icon="inline-start" />
+                          Aún no lo termino
+                        </>
+                      )}
                     </Button>
                   )}
                 </div>

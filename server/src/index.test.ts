@@ -159,6 +159,18 @@ test("volver a jugar uno terminado conserva su calificación; vetarlo la borra",
   expect(bound.slice(-3)).toEqual([[ME, 570, "banned", now], [ME, 570], [ME]]);
 });
 
+test("marcar «aún no lo termino» y quitarlo responden con la lista y gastan una escritura", async () => {
+  const { call, bound, writes } = await worker(99);
+  const res = await call("PUT", "/picks/570/unfinished");
+  expect(res.status).toBe(200);
+  expect(bound.slice(-2)).toEqual([[ME, 570, expect.any(Number)], [ME]]);
+  await call("DELETE", "/picks/570/unfinished");
+  expect(bound.slice(-2)).toEqual([[ME, 570], [ME]]);
+  expect((await call("PUT", "/picks/0/unfinished")).status).toBe(400);
+  expect((await call("GET", "/picks/570/unfinished")).status).toBe(404);
+  expect(writes).toEqual([ME, ME]);
+});
+
 test("el historial se lee sin gastar escrituras", async () => {
   const { call, writes } = await worker(0);
   const res = await call("GET", "/actions");

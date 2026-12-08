@@ -88,6 +88,7 @@ export function ProfileHero({
   const stats = useMemo(() => {
     const targetMinutes = completedHours * 60;
     const completedSet = new Set<number>();
+    const unfinished = new Set(picks?.filter((p) => p.unfinished).map((p) => p.appid));
     if (picks) {
       for (const p of picks) {
         if (isFinished(p)) completedSet.add(p.appid);
@@ -99,7 +100,7 @@ export function ProfileHero({
     for (const g of games) {
       totalPlaytime += g.playtime;
       if (g.playtime === 0) unplayedCount += 1;
-      if (targetMinutes > 0 && g.playtime >= targetMinutes) completedSet.add(g.appid);
+      if (targetMinutes > 0 && g.playtime >= targetMinutes && !unfinished.has(g.appid)) completedSet.add(g.appid);
     }
 
     const completedCount = completedSet.size;

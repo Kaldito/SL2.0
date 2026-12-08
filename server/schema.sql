@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS reviews (
   FOREIGN KEY (steam_id, appid) REFERENCES picks (steam_id, appid) ON DELETE CASCADE
 );
 
+-- Los juegos que el usuario todavía no termina aunque pasaron su meta de horas: no cuentan como completados. Aparte de
+-- `picks` para que la marca siga al elegirlo, dejarlo o vetarlo. `/picks` los devuelve con `unfinished`.
+CREATE TABLE IF NOT EXISTS unfinished (
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  appid      INTEGER NOT NULL,
+  -- Segundos Unix.
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, appid)
+);
+
 -- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Se muestra en Perfil.
 CREATE TABLE IF NOT EXISTS actions (
   -- Da el orden: varias acciones caen en el mismo segundo.
