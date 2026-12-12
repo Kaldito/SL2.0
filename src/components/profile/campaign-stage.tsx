@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { ArrowUpRight, Dices, Flame, Plus, Sparkles, Trophy, Users } from "lucide-react";
+import { ArrowDownUp, ArrowUpRight, Dices, Flame, Plus, Sparkles, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +51,8 @@ function MainCinemaCard({
   compact,
   other,
   onOpenDiscover,
+  onSwap,
+  swapping,
   onSpotlightChange,
 }: {
   game: Game;
@@ -58,6 +60,8 @@ function MainCinemaCard({
   compact: boolean;
   other?: boolean;
   onOpenDiscover?: () => void;
+  onSwap?: () => void;
+  swapping?: boolean;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -318,12 +322,20 @@ function MainCinemaCard({
             </div>
           </div>
 
-          {onOpenDiscover && (
+          {(onOpenDiscover || onSwap) && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <Button variant="outline" size="sm" onClick={onOpenDiscover}>
-                Gestionar en Descubrir
-                <ArrowUpRight data-icon="inline-end" />
-              </Button>
+              {onOpenDiscover && (
+                <Button variant="outline" size="sm" onClick={onOpenDiscover}>
+                  Gestionar en Descubrir
+                  <ArrowUpRight data-icon="inline-end" />
+                </Button>
+              )}
+              {onSwap && (
+                <Button variant="ghost" size="sm" onClick={onSwap} disabled={swapping}>
+                  <ArrowDownUp data-icon="inline-start" />
+                  {compact ? "Intercambiar con el secundario" : "Pasar a secundario"}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -543,6 +555,9 @@ type CampaignStageProps = {
   /** Es el perfil de otro usuario: los textos van en tercera persona. */
   other?: boolean;
   onOpenDiscover?: () => void;
+  /** Pasa el principal a secundario, o los intercambia si hay los dos. */
+  onSwap?: () => void;
+  swapping?: boolean;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
 };
@@ -559,6 +574,8 @@ export function CampaignStage({
   completedHours,
   other,
   onOpenDiscover,
+  onSwap,
+  swapping,
   onSpotlightChange,
   onSpotlightReset,
 }: CampaignStageProps) {
@@ -593,6 +610,8 @@ export function CampaignStage({
           compact={Boolean(secondary)}
           other={other}
           onOpenDiscover={onOpenDiscover}
+          onSwap={onSwap}
+          swapping={swapping}
           onSpotlightChange={onSpotlightChange}
         />
 

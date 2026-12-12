@@ -8,6 +8,7 @@ import { LibraryTrail } from "@/components/profile/library-trail";
 import { ProfileHero, type SteamProfile } from "@/components/profile/profile-hero";
 import { type LoggedAction, VisualChronicle } from "@/components/profile/visual-chronicle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { emitBrandPulse } from "@/lib/brand-pulse";
 import type { Game } from "@/lib/games";
 import { type Pick, resolveSlot } from "@/lib/picks";
 
@@ -24,6 +25,8 @@ type ProfileProps = {
   onOpenDiscover?: () => void;
   onOpenLibrary?: () => void;
   onOpenUsers?: () => void;
+  /** Sin esto (perfil ajeno) no se pueden mover los juegos entre principal y secundario. */
+  onPicksChange?: (next: Pick[] | null) => void;
 };
 
 /**
@@ -41,6 +44,7 @@ export function Profile({
   onOpenDiscover,
   onOpenLibrary,
   onOpenUsers,
+  onPicksChange,
 }: ProfileProps) {
   const [ignite] = useState(() => !other && !hasPlayedIgnition);
   const [profile, setProfile] = useState<SteamProfile>();
@@ -93,6 +97,25 @@ export function Profile({
   const handleSpotlightReset = useCallback(() => {
     setSpotlight(null);
   }, []);
+
+  const [swapping, setSwapping] = useState(false);
+  /** Pasa el principal a secundario y, si había secundario, lo sube a principal. */
+  const swapSlots = useCallback(async () => {
+    if (!main || !onPicksChange) return;
+    setSwapping(true);
+    setError(undefined);
+    try {
+      // El servidor mueve de a uno: al pasar el principal a secundario quita el secundario de antes (o lo regresa a
+      // terminado si lo volvía a jugar), y la segunda llamada lo trae de vuelta como principal con su `replay`.
+      onPicksChange(await invoke<Pick[] | null>("set_pick", { appid: main.appid, status: "secondary" }));
+      if (secondary) onPicksChange(await invoke<Pick[] | null>("set_pick", { appid: secondary.appid, status: "main" }));
+      emitBrandPulse(secondary ? "lock-ember" : "lock-teal");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSwapping(false);
+    }
+  }, [main, secondary, onPicksChange]);
 
   return (
     <div className={cn("relative mx-auto flex max-w-4xl flex-col gap-8", ignite && "profile-ignite")}>
@@ -153,6 +176,8 @@ export function Profile({
             completedHours={completedHours}
             other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}
+            onSwap={onPicksChange && !other ? swapSlots : undefined}
+            swapping={swapping}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />

@@ -35,6 +35,8 @@ function App() {
   const { picks, error: picksError, setPicks, refresh: refreshPicks } = usePicks(Boolean(games));
   // `picks` es `null` mientras no se una al servidor.
   const joined = Boolean(picks);
+  const hasMainPick = Boolean(picks?.some((p) => p.status === "main"));
+  const hasSecondaryPick = Boolean(picks?.some((p) => p.status === "secondary"));
 
   // Sube al servidor el perfil que ven los demás (biblioteca con la familia y meta de horas), o lo borra si dejó de
   // compartirlo. Espera un segundo para no subirlo con cada tecla de la meta.
@@ -146,6 +148,8 @@ function App() {
         view={view}
         onViewChange={setView}
         gamesCount={games.length}
+        hasMainPick={hasMainPick}
+        hasSecondaryPick={hasSecondaryPick}
         dark={dark}
         onToggleTheme={toggleTheme}
         onOpenSettings={toggleSettings}
@@ -170,6 +174,7 @@ function App() {
               onOpenDiscover={openDiscover}
               onOpenLibrary={openLibrary}
               onOpenUsers={openUsers}
+              onPicksChange={setPicks}
             />
           </div>
         )}
