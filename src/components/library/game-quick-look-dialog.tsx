@@ -25,6 +25,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trophy,
+  Unplug,
   Users,
   X,
   XIcon,
@@ -102,6 +103,8 @@ export type GameQuickLookDialogProps = {
   onClear: (game: Game) => void;
   /** Marca o desmarca «aún no lo termino» en uno que pasó la meta de horas. */
   onUnfinished: (game: Game, unfinished: boolean) => void;
+  /** Marca o desmarca «fuera de juego»: no se puede terminar y no cuenta en sin jugar, en curso ni completados. */
+  onSidelined: (game: Game, sidelined: boolean) => void;
 };
 
 function clampOffset(value: number, limit: number) {
@@ -501,6 +504,7 @@ export function GameQuickLookDialog({
   onBan,
   onClear,
   onUnfinished,
+  onSidelined,
 }: GameQuickLookDialogProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef(0);
@@ -647,6 +651,7 @@ export function GameQuickLookDialog({
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";
   const isMarkedCompleted = status === "completed";
+  const isSidelined = Boolean(pick?.sidelined);
   const rating = pick?.rating;
   const reviewText = pick?.review?.trim();
   const canRate = rating == null && (isMarkedCompleted || (reachedGoal && !status));
@@ -884,6 +889,12 @@ export function GameQuickLookDialog({
                     <Badge variant="destructive">
                       <Ban data-icon="inline-start" />
                       Vetado
+                    </Badge>
+                  )}
+                  {isSidelined && (
+                    <Badge variant="secondary">
+                      <Unplug data-icon="inline-start" />
+                      Fuera de juego
                     </Badge>
                   )}
                   <Badge variant="family">
@@ -1171,60 +1182,76 @@ export function GameQuickLookDialog({
                     {/* Fila de rituales secundarios y Hold-to-Veto */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        {isMarkedCompleted ? (
-                          <Button variant="outline" size="sm" disabled={busy} onClick={() => setDeck("unmark")}>
+                        {isSidelined ? (
+                          <Button variant="outline" size="sm" disabled={busy} onClick={() => onSidelined(game, false)}>
                             <RotateCcw data-icon="inline-start" />
-                            Desmarcar terminado
+                            Volver a contarlo
                           </Button>
                         ) : (
-                          !completed && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onPointerEnter={() => setHoverIntent("ember")}
-                              onPointerLeave={() => setHoverIntent(null)}
-                              onClick={() => setDeck("rate")}
-                            >
-                              <Trophy className="text-ember-text" data-icon="inline-start" />
-                              ¡Lo terminé!
-                            </Button>
-                          )
-                        )}
-
-                        {canRate && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={busy}
-                            onPointerEnter={() => setHoverIntent("ember")}
-                            onPointerLeave={() => setHoverIntent(null)}
-                            onClick={() => setDeck("rate")}
-                          >
-                            <Star className="text-ember-text" data-icon="inline-start" />
-                            Calificar
-                          </Button>
-                        )}
-
-                        {reachedGoal && !isFinished(pick) && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => onUnfinished(game, !pick?.unfinished)}
-                          >
-                            {pick?.unfinished ? (
-                              <>
+                          <>
+                            {isMarkedCompleted ? (
+                              <Button variant="outline" size="sm" disabled={busy} onClick={() => setDeck("unmark")}>
                                 <RotateCcw data-icon="inline-start" />
-                                Contar como terminado
-                              </>
+                                Desmarcar terminado
+                              </Button>
                             ) : (
-                              <>
-                                <Hourglass data-icon="inline-start" />
-                                Aún no lo termino
-                              </>
+                              !completed && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={busy}
+                                  onPointerEnter={() => setHoverIntent("ember")}
+                                  onPointerLeave={() => setHoverIntent(null)}
+                                  onClick={() => setDeck("rate")}
+                                >
+                                  <Trophy className="text-ember-text" data-icon="inline-start" />
+                                  ¡Lo terminé!
+                                </Button>
+                              )
                             )}
-                          </Button>
+
+                            {canRate && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                onPointerEnter={() => setHoverIntent("ember")}
+                                onPointerLeave={() => setHoverIntent(null)}
+                                onClick={() => setDeck("rate")}
+                              >
+                                <Star className="text-ember-text" data-icon="inline-start" />
+                                Calificar
+                              </Button>
+                            )}
+
+                            {reachedGoal && !isFinished(pick) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => onUnfinished(game, !pick?.unfinished)}
+                              >
+                                {pick?.unfinished ? (
+                                  <>
+                                    <RotateCcw data-icon="inline-start" />
+                                    Contar como terminado
+                                  </>
+                                ) : (
+                                  <>
+                                    <Hourglass data-icon="inline-start" />
+                                    Aún no lo termino
+                                  </>
+                                )}
+                              </Button>
+                            )}
+
+                            {!isMain && !isSecondary && (
+                              <Button variant="outline" size="sm" disabled={busy} onClick={() => onSidelined(game, true)}>
+                                <Unplug data-icon="inline-start" />
+                                Fuera de juego
+                              </Button>
+                            )}
+                          </>
                         )}
                       </div>
 

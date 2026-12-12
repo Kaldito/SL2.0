@@ -167,3 +167,38 @@ test("sin juego principal muestra el Portal vacío y permite invocar al Oráculo
   fireEvent.click(screen.getByRole("button", { name: /Invocar al Oráculo/ }));
   expect(onOpenDiscover).toHaveBeenCalledTimes(1);
 });
+
+test("intercambia principal y secundario, y pasa a secundario el principal si está solo", async () => {
+  const calls: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };
+    if (cmd === "set_pick") {
+      calls.push(args);
+      return [];
+    }
+  });
+  const onPicksChange = vi.fn();
+
+  const { rerender } = render(
+    <Profile
+      games={games}
+      picks={[
+        { appid: 400, status: "main" },
+        { appid: 620, status: "secondary" },
+      ]}
+      completedHours={10}
+      onPicksChange={onPicksChange}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Intercambiar con el secundario" }));
+  await vi.waitFor(() => expect(onPicksChange).toHaveBeenCalledTimes(2));
+  expect(calls).toEqual([
+    { appid: 400, status: "secondary" },
+    { appid: 620, status: "main" },
+  ]);
+
+  calls.length = 0;
+  rerender(<Profile games={games} picks={[{ appid: 400, status: "main" }]} completedHours={10} onPicksChange={onPicksChange} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pasar a secundario" }));
+  await vi.waitFor(() => expect(calls).toEqual([{ appid: 400, status: "secondary" }]));
+});

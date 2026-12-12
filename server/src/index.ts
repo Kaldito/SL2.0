@@ -21,8 +21,8 @@ export default {
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
     const review = url.pathname.match(/^\/picks\/(\d+)\/review$/);
     if (req.method === "PUT" && review) return rate(req, env, review[1]);
-    const unfinished = url.pathname.match(/^\/picks\/(\d+)\/unfinished$/);
-    if ((req.method === "PUT" || req.method === "DELETE") && unfinished) return markUnfinished(req, env, unfinished[1]);
+    const marked = url.pathname.match(/^\/picks\/(\d+)\/(unfinished|sidelined)$/);
+    if ((req.method === "PUT" || req.method === "DELETE") && marked) return mark(req, env, marked[1], marked[2] as Mark);
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
@@ -135,23 +135,32 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-// Las versiones viejas de la app ignoran `rating`, `review`, `steam`, `replay` y `unfinished`. Un juego que sólo está en
-// `unfinished` sale con el estado `unfinished`.
+// Las versiones viejas de la app ignoran `rating`, `review`, `steam`, `replay`, `unfinished` y `sidelined`. Un juego que sólo
+// tiene marcas sale con el estado `sidelined` si está fuera de juego y si no, `unfinished`.
 const picksOf = (env: Env, steamid: string) =>
   env.DB.prepare(
-    `SELECT p.appid, p.status, p.replay, u.appid IS NOT NULL AS unfinished, r.rating, r.review, r.steam FROM picks p
+    `SELECT p.appid, p.status, p.replay, u.appid IS NOT NULL AS unfinished, s.appid IS NOT NULL AS sidelined, r.rating, r.review, r.steam
+     FROM picks p
      LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid
-     LEFT JOIN unfinished u ON u.steam_id = p.steam_id AND u.appid = p.appid WHERE p.steam_id = ?1
+     LEFT JOIN unfinished u ON u.steam_id = p.steam_id AND u.appid = p.appid
+     LEFT JOIN sidelined s ON s.steam_id = p.steam_id AND s.appid = p.appid WHERE p.steam_id = ?1
      UNION ALL
-     SELECT u.appid, 'unfinished', 0, 1, NULL, NULL, NULL FROM unfinished u
-     WHERE u.steam_id = ?1 AND NOT EXISTS (SELECT 1 FROM picks p WHERE p.steam_id = u.steam_id AND p.appid = u.appid)`,
+     SELECT m.appid, IIF(s.appid IS NULL, 'unfinished', 'sidelined'), 0, u.appid IS NOT NULL, s.appid IS NOT NULL, NULL, NULL, NULL
+     FROM (SELECT appid FROM unfinished WHERE steam_id = ?1 UNION SELECT appid FROM sidelined WHERE steam_id = ?1) m
+     LEFT JOIN unfinished u ON u.steam_id = ?1 AND u.appid = m.appid
+     LEFT JOIN sidelined s ON s.steam_id = ?1 AND s.appid = m.appid
+     WHERE NOT EXISTS (SELECT 1 FROM picks p WHERE p.steam_id = ?1 AND p.appid = m.appid)`,
   ).bind(steamid);
+
+/** Las marcas que siguen al juego aunque lo elija, lo deje o lo vete; cada una es una tabla con el mismo nombre. */
+type Mark = "unfinished" | "sidelined";
 
 /**
  * `PUT /picks/<appid>/unfinished`: todavía no lo termina aunque pasó su meta de horas, así que no cuenta como completado.
- * `DELETE` quita la marca. Responden como `/picks`.
+ * `PUT /picks/<appid>/sidelined`: fuera de juego, no se puede terminar (multijugador cerrado, sólo con amigos…); no cuenta
+ * como sin jugar, en curso ni completado. `DELETE` quita la marca. Responden como `/picks`.
  */
-async function markUnfinished(req: Request, env: Env, appid: string) {
+async function mark(req: Request, env: Env, appid: string, table: Mark) {
   if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
   const steamid = await authorize(req, env);
   if (!steamid) return unauthorized();
@@ -159,12 +168,12 @@ async function markUnfinished(req: Request, env: Env, appid: string) {
   if (limited) return limited;
   const stmt =
     req.method === "PUT"
-      ? env.DB.prepare("INSERT OR IGNORE INTO unfinished (steam_id, appid, updated_at) VALUES (?1, ?2, ?3)").bind(
+      ? env.DB.prepare(`INSERT OR IGNORE INTO ${table} (steam_id, appid, updated_at) VALUES (?1, ?2, ?3)`).bind(
           steamid,
           Number(appid),
           Math.floor(Date.now() / 1000),
         )
-      : env.DB.prepare("DELETE FROM unfinished WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid));
+      : env.DB.prepare(`DELETE FROM ${table} WHERE steam_id = ?1 AND appid = ?2`).bind(steamid, Number(appid));
   await stmt.run();
   const { results } = await picksOf(env, steamid).all();
   return Response.json(results);

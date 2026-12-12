@@ -8,10 +8,12 @@ export type Slot = "main" | "secondary";
  */
 export type Pick = {
   appid: number;
-  status: Slot | "banned" | "completed" | "unfinished";
+  status: Slot | "banned" | "completed" | "unfinished" | "sidelined";
   replay?: boolean;
   /** Pasó la meta de horas sin terminarlo; si no tiene otro estado, `status` es `unfinished`. */
   unfinished?: boolean;
+  /** Fuera de juego: no se puede terminar y no cuenta como sin jugar, en curso ni completado; sin otro estado, `status` es `sidelined`. */
+  sidelined?: boolean;
   rating?: number | null;
   review?: string | null;
   steam?: boolean;

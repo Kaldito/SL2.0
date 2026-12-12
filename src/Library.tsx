@@ -144,45 +144,51 @@ export const Library = memo(function Library({
     let totalMinutes = 0;
     let family = 0;
     let banned = 0;
+    let sidelined = 0;
+    let unplayed = 0;
     let topPlayed: Game | undefined;
 
     for (const g of games) {
       const pick = pickByApp.get(g.appid);
       const isDone = isGameCompleted(g, completedHours, pick);
+      const isSidelined = Boolean(pick?.sidelined);
       totalMinutes += g.playtime;
-      if (g.playtime > 0) {
+      if (g.playtime > 0 && (!topPlayed || g.playtime > topPlayed.playtime)) topPlayed = g;
+      // Fuera de juego no cuenta como sin jugar, en curso ni completado (ni en los porcentajes).
+      if (isSidelined) sidelined += 1;
+      else if (g.playtime > 0) {
         played += 1;
         if (!isDone) playingCount += 1;
-        if (!topPlayed || g.playtime > topPlayed.playtime) topPlayed = g;
-      }
+      } else unplayed += 1;
       if (isDone) completed += 1;
       if (!g.owned) family += 1;
       if (pick?.status === "banned") banned += 1;
     }
 
     const total = games.length;
-    const playedPct = total ? Math.round((played / total) * 100) : 0;
-    const completedPct = total ? Math.round((completed / total) * 100) : 0;
-    const unplayedCount = total - played;
+    const counted = total - sidelined;
+    const playedPct = counted ? Math.round((played / counted) * 100) : 0;
+    const completedPct = counted ? Math.round((completed / counted) * 100) : 0;
 
     const counts: FilterCounts = {
       all: total,
-      unplayed: unplayedCount,
+      unplayed,
       playing: playingCount,
       completed,
       family,
       banned,
+      sidelined,
     };
 
-    return { total, played, playedPct, completed, completedPct, totalMinutes, counts, topPlayed };
+    return { total, counted, played, playedPct, completed, completedPct, totalMinutes, counts, topPlayed };
   }, [games, completedHours, pickByApp]);
 
   // Si un filtro opcional (p. ej. Vetados) queda vacío tras cambiar un pick, volvemos a "all".
   useEffect(() => {
-    if ((filter === "banned" && stats.counts.banned === 0) || (filter === "family" && stats.counts.family === 0)) {
+    if ((filter === "banned" || filter === "family" || filter === "sidelined") && stats.counts[filter] === 0) {
       setFilter("all");
     }
-  }, [filter, stats.counts.banned, stats.counts.family]);
+  }, [filter, stats.counts]);
 
   // Atmósfera dinámica de fondo: juego inspeccionado -> juego en hover -> Principal -> Secundario -> más jugado.
   const defaultAmbientAppId = useMemo(() => {
@@ -304,15 +310,17 @@ export const Library = memo(function Library({
       const pick = pickByApp.get(g.appid);
       switch (filter) {
         case "unplayed":
-          return g.playtime === 0;
+          return g.playtime === 0 && !pick?.sidelined;
         case "playing":
-          return g.playtime > 0 && !isGameCompleted(g, completedHours, pick);
+          return g.playtime > 0 && !pick?.sidelined && !isGameCompleted(g, completedHours, pick);
         case "completed":
           return isGameCompleted(g, completedHours, pick);
         case "family":
           return !g.owned;
         case "banned":
           return pick?.status === "banned";
+        case "sidelined":
+          return Boolean(pick?.sidelined);
         default:
           return true;
       }
@@ -399,12 +407,12 @@ export const Library = memo(function Library({
   const handleBan = useCallback((g: Game) => updateStatus(g, "banned", "ban"), [updateStatus]);
   const handleClear = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
-  const handleUnfinished = useCallback(
-    async (g: Game, unfinished: boolean) => {
+  const setMark = useCallback(
+    async (g: Game, mark: "unfinished" | "sidelined", on: boolean) => {
       setError(undefined);
       setBusy(true);
       try {
-        updatePicks(await invoke<Pick[] | null>("set_unfinished", { appid: g.appid, unfinished }));
+        updatePicks(await invoke<Pick[] | null>(`set_${mark}`, { appid: g.appid, [mark]: on }));
       } catch (e) {
         setError(String(e));
       } finally {
@@ -413,6 +421,8 @@ export const Library = memo(function Library({
     },
     [updatePicks],
   );
+  const handleUnfinished = useCallback((g: Game, on: boolean) => setMark(g, "unfinished", on), [setMark]);
+  const handleSidelined = useCallback((g: Game, on: boolean) => setMark(g, "sidelined", on), [setMark]);
 
   const canPick = Boolean(picks);
 
@@ -439,7 +449,7 @@ export const Library = memo(function Library({
             </div>
             <div className="flex items-baseline gap-2">
               <span className="type-title text-foreground">
-                {num(stats.played)}/{num(stats.total)}
+                {num(stats.played)}/{num(stats.counted)}
               </span>
               <span className="type-caption text-muted-foreground">jugados ({stats.playedPct} %)</span>
             </div>
@@ -597,6 +607,7 @@ export const Library = memo(function Library({
         onBan={handleBan}
         onClear={handleClear}
         onUnfinished={handleUnfinished}
+        onSidelined={handleSidelined}
       />
     </div>
   );

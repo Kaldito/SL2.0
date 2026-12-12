@@ -82,6 +82,7 @@ components:
   primitives: "@base-ui/react"
   shell: "frameless-window + floating-glass-island + dynamic-now-playing-capsule + edge-to-edge-stage"
   signature_recipes:
+    - "living-origami-relic-brand"
     - "floating-nav-island"
     - "now-playing-capsule"
     - "settings-glass-dialog"
@@ -377,23 +378,28 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 
 ### 7.1 Componentes del Shell
 
-1. **`AppShell` & `FloatingNavIsland`** (`src/components/app-shell.tsx`)
+1. **`BrandMark`, `BrandWordmark` & `BrandLockup`** (`src/components/brand-mark.tsx`, `src/lib/brand-pulse.ts`)
+   - **«La Reliquia Origami»**: tres facetas poligonales translúcidas (**Cobalt** + **Ice Teal** + arista prismática) flotando 100 % libres sobre el lienzo (cero burbuja ni caja contenedora) a la misma altura óptica (`40px`) de la isla central, con paralaje magnético 3D al cursor y corazón adiamantado **Ember** en gravedad cero.
+   - **Pliegue espacial reactivo**: las facetas cambian de figura geométrica con `--ease-spring` según la vista (`profile` en equilibrio de diamante, `library` plegada en folios, `discover` abierta como portal dejando levitar el núcleo y `users` en estrella de 8 puntas), reflejan la campaña activa (`hasMain`, `hasSecondary`), proyectan ondas poligonales sonar en `AuthScreen` y disparan ondas romboidales en hitos (`supernova` al completar juego, `lock-ember`/`lock-teal` al fijar slot, `oracle` en cada tirada del dado y `veto` al descartar).
+   - **Wordmark limpio (`SL2.0`)**: texto accesible `"SL2.0"` (`sr-only`) acompañado por `SL` en Geist Semibold (`foreground`) y `2.0` en `muted-foreground tabular-nums` directo sobre el lienzo.
+   - **Ecosistema nativo unificado**: gema poligonal libre en `public/favicon.svg` replicada en todo `src-tauri/icons/` (`.ico`, `.icns`, PNGs y tiles Windows).
+2. **`AppShell` & `FloatingNavIsland`** (`src/components/app-shell.tsx`)
    - **Isla central**: contenedor `rounded-4xl` Nivel 2 Liquid Glass (`p-1`), con 3 ítems (`Biblioteca` con contador sutil `tabular-nums`, `Descubrir`, `Usuarios`) y una lente animada (`bg-glass-lens`) medida dinámicamente sobre el botón activo.
    - **Clúster derecho de utilidades**: píldora compacta de cristal con toggle de tema (`Sun`/`Moon`), `Ajustes` (`Settings`, abre `SettingsDialog`) y `Cerrar sesión` (`LogOut`).
    - **Controles de ventana (`WindowControls`)**: píldora minimalista en el extremo derecho para minimizar, maximizar/restaurar y cerrar la ventana frameless de Tauri (se ocultan automáticamente si no corre dentro de Tauri, p. ej. navegador puro).
-2. **`NowPlayingCapsule`** (`src/components/now-playing-capsule.tsx`)
+3. **`NowPlayingCapsule`** (`src/components/now-playing-capsule.tsx`)
    - Flota centrada a `bottom-5` sobre el lienzo en Nivel 2 Liquid Glass (`rounded-4xl`).
    - Con **Juego Principal**: anillo circular SVG en **Ember** con progreso hacia `completedHours` (icono `Trophy` cuando se alcanza la meta), nombre truncado, horas jugadas (`6.4 / 10 h`), separador sutil y chip compacto con punto **Ice Teal** si existe juego secundario. Borde cálido `border-ember/30` y sombra con reflejo Ember suave.
    - Con sólo **Juego Secundario**: punto **Ice Teal**, nombre y horas.
    - Sin juego activo: píldora compacta invitando a descubrir (`¿Qué jugamos hoy? · Elegir`).
    - **Repliegue automático**: cuando `hidden` es `true` (vista `Descubrir`), transiciona fuera de pantalla sin bloquear clics (`pointer-events-none`).
-3. **`SettingsDialog`** (`src/components/settings-dialog.tsx`)
+4. **`SettingsDialog`** (`src/components/settings-dialog.tsx`)
    - Modal centrado de Nivel 3 Floating Modal (`rounded-2xl bg-glass-surface-strong backdrop-blur-2xl`) estilo Preferencias de macOS:
      - **Apariencia**: selector segmentado cristalino `Oscuro / Claro`.
      - **Progreso y Descubrir**: umbral de horas para considerar completado un juego (`tabular-nums`).
      - **Cuenta y Privacidad**: interruptor `Compartir mi perfil` (apagado por defecto), enlace a `Aviso de privacidad` y acción `Cerrar sesión`.
      - **Acerca de SL2.0**: aviso legal de no afiliación con Valve ni con Steam.
-4. **`AuthScreen`** (`src/components/auth-screen.tsx`)
+5. **`AuthScreen`** (`src/components/auth-screen.tsx`)
    - Escenario cinematográfico frameless (con zona arrastrable + `WindowControls` + toggle de tema arriba), resplandor dual Cobalt/Ember, `BrandMark` escultórico, tarjeta `Card glass` con doble brillo especular y estados claros (`Iniciar sesión con Steam`, `loggingIn` con callout `"Recordarme"`, `busy`, errores `destructive-soft`).
 
 ---

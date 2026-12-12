@@ -33,6 +33,12 @@ function server(picks: Pick[] | null, answer = "Cambiar") {
       picks = picks!.filter((p) => p.appid !== appid && p.status !== status).concat(status ? { appid, status } : []);
       return picks;
     }
+    if (cmd === "set_sidelined") {
+      const { appid, sidelined } = args as { appid: number; sidelined: boolean };
+      saved.push(args);
+      picks = picks!.filter((p) => p.appid !== appid).concat(sidelined ? ({ appid, status: "sidelined", sidelined } as Pick) : []);
+      return picks;
+    }
     if (cmd === "rate_game") {
       const { appid, rating, review, steam } = args as { appid: number; rating: number; review: string | null; steam: boolean };
       saved.push(args);
@@ -115,6 +121,42 @@ test("filtra por categoría y alterna entre portadas y lista recordando la vista
   unmount();
   render(<Library games={games} completedHours={10} />);
   expect(screen.getByRole("button", { name: "Vista en lista" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("fuera de juego saca al juego de completados y en curso, con su propio filtro, y se puede revertir", async () => {
+  const { saved } = server([]);
+
+  render(<Library games={games} completedHours={10} />);
+  await screen.findByText("Portal");
+  expect(screen.queryByRole("button", { name: /Fuera de juego/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Ver detalles de Portal" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Fuera de juego" }));
+  await screen.findByRole("button", { name: "Volver a contarlo" });
+  expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(screen.getByRole("button", { name: /Completados/ }).textContent).toContain("0");
+  expect(screen.getByRole("button", { name: /En curso/ }).textContent).toContain("0");
+  expect(screen.getByRole("button", { name: /Sin jugar/ }).textContent).toContain("1");
+  fireEvent.click(screen.getByRole("button", { name: /Fuera de juego/ }));
+  expect(screen.getByText("Portal")).toBeTruthy();
+  expect(screen.queryByText("Hitman 2: Silent Assassin")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Ver detalles de Portal" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Volver a contarlo" }));
+  await screen.findByRole("button", { name: "Fuera de juego" });
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  // Sin juegos fuera de juego, el filtro desaparece y vuelve a Todos.
+  expect(screen.queryByRole("button", { name: /Fuera de juego/ })).toBeNull();
+  expect(screen.getByText("Hitman 2: Silent Assassin")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Completados/ }).textContent).toContain("1");
+  expect(saved).toEqual([
+    { appid: 400, sidelined: true },
+    { appid: 400, sidelined: false },
+  ]);
 });
 
 test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno que ya alcanzó la meta, sólo calificarlo", async () => {

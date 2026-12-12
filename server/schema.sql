@@ -51,6 +51,16 @@ CREATE TABLE IF NOT EXISTS unfinished (
   PRIMARY KEY (steam_id, appid)
 );
 
+-- Los juegos fuera de juego: no se pueden terminar (multijugador cerrado, sólo con amigos…) y no cuentan como sin jugar, en
+-- curso ni completados. Aparte de `picks`, como `unfinished`. `/picks` los devuelve con `sidelined`.
+CREATE TABLE IF NOT EXISTS sidelined (
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  appid      INTEGER NOT NULL,
+  -- Segundos Unix.
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, appid)
+);
+
 -- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Se muestra en Perfil.
 CREATE TABLE IF NOT EXISTS actions (
   -- Da el orden: varias acciones caen en el mismo segundo.

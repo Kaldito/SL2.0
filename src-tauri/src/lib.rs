@@ -269,6 +269,18 @@ async fn set_unfinished(
     forget_rejected(&app, users::set_unfinished(SERVER, &token, appid, unfinished).await)
 }
 
+/// Marca un juego como fuera de juego (no se puede terminar), o le quita la marca. Devuelve todos los elegidos.
+#[tauri::command]
+async fn set_sidelined(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    sidelined: bool,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::set_sidelined(SERVER, &token, appid, sidelined).await)
+}
+
 /// Marca un juego como terminado con su calificación y una reseña opcional. Devuelve todos los elegidos.
 #[tauri::command]
 async fn rate_game(
@@ -454,7 +466,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, set_unfinished, rate_game, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, rate_game, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

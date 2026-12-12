@@ -1,7 +1,7 @@
 import type { Game } from "@/lib/games";
 import { isFinished, type Pick, type Slot } from "@/lib/picks";
 
-export type LibraryFilter = "all" | "unplayed" | "playing" | "completed" | "family" | "banned";
+export type LibraryFilter = "all" | "unplayed" | "playing" | "completed" | "family" | "banned" | "sidelined";
 export type LibraryViewMode = "grid" | "list";
 export type GridDensity = "cozy" | "standard" | "compact";
 
@@ -37,7 +37,7 @@ export function savedGridDensity(): GridDensity {
 }
 
 export function isGameCompleted(game: Game, completedHours: number, pick?: Pick): boolean {
-  return isFinished(pick) || (game.playtime >= completedHours * 60 && !pick?.unfinished);
+  return !pick?.sidelined && (isFinished(pick) || (game.playtime >= completedHours * 60 && !pick?.unfinished));
 }
 
 export function progressPercent(playtimeMinutes: number, completedHours: number): number {
