@@ -89,16 +89,21 @@ export function ProfileHero({
     const targetMinutes = completedHours * 60;
     const completedSet = new Set<number>();
     const unfinished = new Set(picks?.filter((p) => p.unfinished).map((p) => p.appid));
+    // Fuera de juego: sus horas cuentan, pero no es sin jugar ni completado ni entra en el porcentaje.
+    const sidelined = new Set(picks?.filter((p) => p.sidelined).map((p) => p.appid));
     if (picks) {
       for (const p of picks) {
-        if (isFinished(p)) completedSet.add(p.appid);
+        if (isFinished(p) && !p.sidelined) completedSet.add(p.appid);
       }
     }
 
     let totalPlaytime = 0;
     let unplayedCount = 0;
+    let countedGames = 0;
     for (const g of games) {
       totalPlaytime += g.playtime;
+      if (sidelined.has(g.appid)) continue;
+      countedGames += 1;
       if (g.playtime === 0) unplayedCount += 1;
       if (targetMinutes > 0 && g.playtime >= targetMinutes && !unfinished.has(g.appid)) completedSet.add(g.appid);
     }
@@ -109,7 +114,7 @@ export function ProfileHero({
         ? Math.min(100, Math.round((main.playtime / targetMinutes) * 100))
         : 100
       : null;
-    const libraryCompletionPct = games.length > 0 ? Math.min(100, Math.round((completedCount / games.length) * 100)) : 0;
+    const libraryCompletionPct = countedGames > 0 ? Math.min(100, Math.round((completedCount / countedGames) * 100)) : 0;
 
     return {
       totalPlaytime,

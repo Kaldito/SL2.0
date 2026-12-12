@@ -45,6 +45,7 @@ const FILTER_CHIPS: FilterChipDef[] = [
   { id: "completed", label: "Completados", trophy: true },
   { id: "family", label: "Familia", hideWhenEmpty: true },
   { id: "banned", label: "Vetados", hideWhenEmpty: true },
+  { id: "sidelined", label: "Fuera de juego", hideWhenEmpty: true },
 ];
 
 /**

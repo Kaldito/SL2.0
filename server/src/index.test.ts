@@ -168,7 +168,10 @@ test("marcar «aún no lo termino» y quitarlo responden con la lista y gastan u
   expect(bound.slice(-2)).toEqual([[ME, 570], [ME]]);
   expect((await call("PUT", "/picks/0/unfinished")).status).toBe(400);
   expect((await call("GET", "/picks/570/unfinished")).status).toBe(404);
-  expect(writes).toEqual([ME, ME]);
+  await call("PUT", "/picks/570/sidelined");
+  expect(bound.slice(-2)).toEqual([[ME, 570, expect.any(Number)], [ME]]);
+  expect((await call("PUT", "/picks/570/otra")).status).toBe(404);
+  expect(writes).toEqual([ME, ME, ME]);
 });
 
 test("el historial se lee sin gastar escrituras", async () => {

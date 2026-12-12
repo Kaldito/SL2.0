@@ -14,8 +14,9 @@ pub struct User {
     pub avatar_url: Option<String>,
 }
 
-/// Un juego elegido: `status` (`main`, `secondary`, `banned`, `completed`, o `unfinished` si sólo tiene esa marca), `replay`
-/// (main o secondary ya terminado), `unfinished` (pasó la meta sin terminarlo) y, si lo calificó, `rating`, `review` y `steam`.
+/// Un juego elegido: `status` (`main`, `secondary`, `banned`, `completed`, o `sidelined`/`unfinished` si sólo tiene marcas),
+/// `replay` (main o secondary ya terminado), `unfinished` (pasó la meta sin terminarlo), `sidelined` (fuera de juego: no se
+/// puede terminar) y, si lo calificó, `rating`, `review` y `steam`.
 #[derive(Serialize, Deserialize)]
 pub struct Pick {
     pub appid: u32,
@@ -24,6 +25,8 @@ pub struct Pick {
     pub replay: bool,
     #[serde(default, deserialize_with = "flag")]
     pub unfinished: bool,
+    #[serde(default, deserialize_with = "flag")]
+    pub sidelined: bool,
     pub rating: Option<f64>,
     pub review: Option<String>,
     #[serde(default, deserialize_with = "flag")]
@@ -120,6 +123,13 @@ pub async fn set_unfinished(server: &str, token: &str, appid: u32, unfinished: b
     let url = format!("{server}/picks/{appid}/unfinished");
     let client = reqwest::Client::new();
     send(if unfinished { client.put(url) } else { client.delete(url) }, token).await
+}
+
+/// Marca un juego como fuera de juego (no se puede terminar), o le quita la marca. Devuelve todos los juegos elegidos.
+pub async fn set_sidelined(server: &str, token: &str, appid: u32, sidelined: bool) -> Result<Option<Vec<Pick>>> {
+    let url = format!("{server}/picks/{appid}/sidelined");
+    let client = reqwest::Client::new();
+    send(if sidelined { client.put(url) } else { client.delete(url) }, token).await
 }
 
 #[derive(Serialize)]
@@ -227,7 +237,8 @@ mod tests {
             r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": false, "playtime": 60}],
                 "picks": [{"appid": 570, "status": "main", "replay": 1}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
                           {"appid": 620, "status": "completed", "rating": 3, "review": null, "steam": 0},
-                          {"appid": 730, "status": "unfinished", "replay": 0, "unfinished": 1, "rating": null, "review": null, "steam": null}],
+                          {"appid": 730, "status": "unfinished", "replay": 0, "unfinished": 1, "rating": null, "review": null, "steam": null},
+                          {"appid": 440, "status": "sidelined", "replay": 0, "unfinished": 0, "sidelined": 1, "rating": null, "review": null, "steam": null}],
                 "actions": [{"action": "suggest", "appid": null, "created_at": 1}]}"#,
         )
         .unwrap();
@@ -240,6 +251,7 @@ mod tests {
         assert!(!p.picks[0].steam && p.picks[1].steam && !p.picks[2].steam);
         assert!(p.picks[0].replay && !p.picks[1].replay);
         assert!(p.picks[3].unfinished && !p.picks[0].unfinished);
+        assert!(p.picks[4].sidelined && !p.picks[3].sidelined);
         assert!(serde_json::from_str::<Option<SharedProfile>>("null").unwrap().is_none());
     }
 }

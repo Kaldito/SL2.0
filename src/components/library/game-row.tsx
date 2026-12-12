@@ -1,5 +1,5 @@
 import { memo, useCallback, type MouseEvent } from "react";
-import { Ban, Flame, Trophy, Users } from "lucide-react";
+import { Ban, Flame, Trophy, Unplug, Users } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,7 @@ export const GameRow = memo(function GameRow({
   const isMain = status === "main";
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";
+  const isSidelined = Boolean(pick?.sidelined);
 
   const handleEnter = useCallback(() => onAmbientFocus(game.appid), [game.appid, onAmbientFocus]);
   const handleLeave = useCallback(() => onAmbientBlur(game.appid), [game.appid, onAmbientBlur]);
@@ -59,7 +60,7 @@ export const GameRow = memo(function GameRow({
     <li
       className={cn(
         "group relative flex h-14 items-center justify-between gap-3 px-3.5 [contain:layout_style] transition-colors duration-120 hover:bg-accent/45 focus-within:bg-accent/45",
-        isBanned && "opacity-70 hover:opacity-100 focus-within:opacity-100",
+        (isBanned || isSidelined) && "opacity-70 hover:opacity-100 focus-within:opacity-100",
       )}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
@@ -108,6 +109,12 @@ export const GameRow = memo(function GameRow({
             <Badge variant="destructive" className="shrink-0">
               <Ban data-icon="inline-start" />
               Vetado
+            </Badge>
+          )}
+          {isSidelined && (
+            <Badge variant="secondary" className="shrink-0">
+              <Unplug data-icon="inline-start" />
+              Fuera de juego
             </Badge>
           )}
           {!game.owned && (

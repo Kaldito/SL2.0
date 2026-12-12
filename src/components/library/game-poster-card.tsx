@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { Ban, Flame, Trophy, Users } from "lucide-react";
+import { Ban, Flame, Trophy, Unplug, Users } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,7 @@ export const GamePosterCard = memo(function GamePosterCard({
   const isMain = status === "main";
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";
+  const isSidelined = Boolean(pick?.sidelined);
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
@@ -169,7 +170,7 @@ export const GamePosterCard = memo(function GamePosterCard({
           !isMain &&
             !isSecondary &&
             "[box-shadow:var(--poster-shadow)] group-hover:[box-shadow:var(--poster-shadow-hover)] group-focus-within:[box-shadow:var(--poster-shadow-hover)]",
-          isBanned && "opacity-65 hover:opacity-100 focus-within:opacity-100",
+          (isBanned || isSidelined) && "opacity-65 hover:opacity-100 focus-within:opacity-100",
         )}
       >
         {/* Capa recortada con el arte + reflejo especular bajo demanda al hacer hover */}
@@ -219,6 +220,12 @@ export const GamePosterCard = memo(function GamePosterCard({
               <Badge variant="destructive">
                 <Ban data-icon="inline-start" />
                 {!compact && "Vetado"}
+              </Badge>
+            )}
+            {isSidelined && (
+              <Badge variant="secondary">
+                <Unplug data-icon="inline-start" />
+                {!compact && "Fuera de juego"}
               </Badge>
             )}
           </div>
