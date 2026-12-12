@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <!-- Núcleo oscuro de respaldo bajo las facetas para alto contraste tanto en barras claras como oscuras -->
+    <linearGradient id="relicBacking" x1="160" y1="120" x2="864" y2="904" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#102038" />
+      <stop offset="100%" stop-color="#070B12" />
+    </linearGradient>
+
+    <!-- Faceta Origami A: Ala Cobalt superior-izquierda -->
+    <linearGradient id="wingCobaltFill" x1="108" y1="112" x2="740" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CC2FF" stop-opacity="0.92" />
+      <stop offset="48%" stop-color="#1C74E8" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#0D3470" stop-opacity="0.88" />
+    </linearGradient>
+
+    <linearGradient id="wingCobaltStroke" x1="120" y1="96" x2="780" y2="610" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4EBFF" />
+      <stop offset="55%" stop-color="#64B5FF" />
+      <stop offset="100%" stop-color="#1C74E8" />
+    </linearGradient>
+
+    <!-- Faceta Origami B: Ala Ice Teal -> Cobalt inferior-derecha -->
+    <linearGradient id="wingTealFill" x1="912" y1="340" x2="240" y2="912" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#62EFE0" stop-opacity="0.88" />
+      <stop offset="52%" stop-color="#1B8A9E" stop-opacity="0.74" />
+      <stop offset="100%" stop-color="#0E2C59" stop-opacity="0.90" />
+    </linearGradient>
+
+    <linearGradient id="wingTealStroke" x1="900" y1="360" x2="220" y2="920" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8FFF8" />
+      <stop offset="52%" stop-color="#50DFCF" />
+      <stop offset="100%" stop-color="#2B82F6" />
+    </linearGradient>
+
+    <!-- Halo incandescente del corazón Ember -->
+    <radialGradient id="emberHeartHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF7E0" stop-opacity="0.96" />
+      <stop offset="36%" stop-color="#FFB640" stop-opacity="0.72" />
+      <stop offset="70%" stop-color="#F5A524" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#F5A524" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Cristal satélite Ice Teal -->
+    <radialGradient id="moteHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E6FFFC" stop-opacity="0.9" />
+      <stop offset="45%" stop-color="#50DFCF" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#2CC5B3" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Sombra/respaldo poligonal oscuro siguiendo exactamente la silueta libre de las facetas -->
+  <path
+    d="M512 72L812 368L652 460L900 648L512 952L204 648L368 552L124 368Z"
+    fill="url(#relicBacking)"
+  />
+
+  <!-- FACETA ORIGAMI A — Ala Cobalt superior-izquierda -->
+  <path
+    d="M512 76L812 368L376 616L124 368Z"
+    fill="url(#wingCobaltFill)"
+    stroke="url(#wingCobaltStroke)"
+    stroke-width="28"
+    stroke-linejoin="round"
+  />
+  <!-- Pliegue especular interno del ala A -->
+  <path
+    d="M512 134L224 368L390 534"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-opacity="0.46"
+    stroke-width="16"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- FACETA ORIGAMI B — Ala Ice Teal inferior-derecha -->
+  <path
+    d="M648 408L900 648L512 948L212 648Z"
+    fill="url(#wingTealFill)"
+    stroke="url(#wingTealStroke)"
+    stroke-width="28"
+    stroke-linejoin="round"
+  />
+  <!-- Pliegue especular interno del ala B -->
+  <path
+    d="M798 648L512 886L328 648"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-opacity="0.36"
+    stroke-width="15"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- ARISTA PRISMÁTICA CENTRAL (Geometría sagrada interna) -->
+  <path
+    d="M512 164L756 512L512 860L268 512Z"
+    fill="#0A1526"
+    fill-opacity="0.34"
+    stroke="#F2F6FA"
+    stroke-opacity="0.44"
+    stroke-width="18"
+    stroke-linejoin="round"
+  />
+
+  <!-- CRISTAL SATÉLITE ICE TEAL -->
+  <circle cx="852" cy="184" r="84" fill="url(#moteHalo)" />
+  <path
+    d="M852 114L912 184L852 254L792 184Z"
+    fill="#50DFCF"
+    stroke="#F2FFFD"
+    stroke-width="14"
+    stroke-linejoin="round"
+  />
+
+  <!-- CORAZÓN ADIAMANTADO EMBER EN SUSPENSIÓN -->
+  <circle cx="512" cy="512" r="228" fill="url(#emberHeartHalo)" />
+  <path
+    d="M512 358L632 512L512 666L392 512Z"
+    fill="#FFF6DE"
+    stroke="#F5A524"
+    stroke-width="28"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M512 414L582 512L512 610L442 512Z"
+    fill="#FFFFFF"
+    fill-opacity="0.92"
+  />
+</svg>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { CircleUserRound, Dices, LibraryBig, LogOut, Moon, Settings, Sun, Users as UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { BrandMark } from "@/components/brand-mark";
+import { BrandLockup } from "@/components/brand-mark";
 import { AmbientBackdrop } from "@/components/library/ambient-backdrop";
 import { WindowControls } from "@/components/window-controls";
 import { num } from "@/lib/games";
@@ -21,6 +21,8 @@ type AppShellProps = {
   view: AppView;
   onViewChange: (view: AppView) => void;
   gamesCount: number;
+  hasMainPick?: boolean;
+  hasSecondaryPick?: boolean;
   ambientAppId?: number | null;
   dark: boolean;
   onToggleTheme: () => void;
@@ -61,6 +63,8 @@ export function AppShell({
   view,
   onViewChange,
   gamesCount,
+  hasMainPick = false,
+  hasSecondaryPick = false,
   ambientAppId,
   dark,
   onToggleTheme,
@@ -185,10 +189,16 @@ export function AppShell({
         data-tauri-drag-region
         className="absolute inset-x-0 top-0 z-20 grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 md:px-6"
       >
-        {/* Izquierda: marca flotando directo sobre el lienzo */}
-        <div data-tauri-drag-region className="flex items-center gap-2.5 select-none">
-          <BrandMark className="size-7" />
-          <span className="hidden type-heading text-foreground/90 sm:inline">SL2.0</span>
+        {/* Izquierda: Reliquia Origami flotando desnuda sobre el lienzo a la misma altura (40px) de la fila */}
+        <div data-tauri-drag-region className="flex items-center select-none">
+          <BrandLockup
+            view={view}
+            hasMain={hasMainPick}
+            hasSecondary={hasSecondaryPick}
+            onActivate={() => {
+              if (view !== "profile") onViewChange("profile");
+            }}
+          />
         </div>
 
         {/* Centro: Floating Liquid Glass Navigation Island con lente deslizante */}

@@ -1,7 +1,7 @@
 import { Loader2, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { BrandMark } from "@/components/brand-mark";
+import { BrandMark, BrandWordmark } from "@/components/brand-mark";
 import { WindowControls } from "@/components/window-controls";
 
 type AuthScreenProps = {
@@ -48,10 +48,18 @@ export function AuthScreen({ loggingIn, busy, error, dark, onToggleTheme, onLogi
 
       <main className="relative flex w-full max-w-sm flex-col items-center">
         <Card variant="glass" className="w-full items-center gap-6 p-8 text-center">
-          <div className="flex flex-col items-center gap-3.5">
-            <BrandMark className="size-13 rounded-2xl" />
+          <div className="flex flex-col items-center gap-4">
+            <BrandMark
+              variant="hero"
+              boot
+              beacon={loggingIn || busy}
+              reactive={false}
+              className="size-18"
+            />
             <div className="flex flex-col gap-1">
-              <h1 className="type-display text-foreground">SL2.0</h1>
+              <h1 className="type-display text-foreground">
+                <BrandWordmark size="hero" hasMain />
+              </h1>
               <p className="type-body text-muted-foreground">Tu biblioteca de PC, curada y sin ruido.</p>
             </div>
           </div>

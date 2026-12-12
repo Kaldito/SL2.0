@@ -195,6 +195,17 @@
   --die-face-border: oklch(0.20 0.025 248 / 16%);
   --die-face-highlight: oklch(1 0 0 / 95%);
   --ambient-teal: oklch(0.56 0.11 178 / 0.10);
+
+  /* Emblema Reliquia Origami (Modo Claro — Facetas de Cuarzo Cobalt & Ice Teal) */
+  --origami-cobalt-top: oklch(0.55 0.19 256 / 76%);
+  --origami-cobalt-bot: oklch(0.515 0.185 256 / 24%);
+  --origami-cobalt-stroke: oklch(0.46 0.185 256 / 92%);
+  --origami-teal-top: oklch(0.56 0.12 178 / 72%);
+  --origami-teal-bot: oklch(0.515 0.185 256 / 22%);
+  --origami-teal-stroke: oklch(0.48 0.115 178 / 90%);
+  --origami-crown-stroke: oklch(0.24 0.03 248 / 28%);
+  --origami-core-center: oklch(0.99 0.03 82);
+  --origami-drop-shadow: drop-shadow(0 4px 10px rgb(15 23 34 / 0.14));
 }
 
 /* Modo Oscuro — Liquid Cobalt & Ember (Predeterminado) */
@@ -303,6 +314,17 @@
   --die-face-border: oklch(0.96 0.02 248 / 22%);
   --die-face-highlight: oklch(1 0 0 / 34%);
   --ambient-teal: oklch(0.755 0.125 178 / 0.12);
+
+  /* Emblema Reliquia Origami (Modo Oscuro — Facetas Translúcidas Nocturnas) */
+  --origami-cobalt-top: oklch(0.76 0.155 248 / 82%);
+  --origami-cobalt-bot: oklch(0.565 0.195 256 / 24%);
+  --origami-cobalt-stroke: oklch(0.79 0.15 248 / 94%);
+  --origami-teal-top: oklch(0.825 0.120 178 / 78%);
+  --origami-teal-bot: oklch(0.565 0.195 256 / 24%);
+  --origami-teal-stroke: oklch(0.83 0.12 178 / 92%);
+  --origami-crown-stroke: oklch(0.96 0.01 248 / 32%);
+  --origami-core-center: oklch(0.985 0.045 84);
+  --origami-drop-shadow: drop-shadow(0 6px 14px rgb(2 6 12 / 0.52));
 }
 
 /* Materiales Liquid Glass */
@@ -1365,5 +1387,393 @@
   .relicario-stage[data-tracking="true"] .relicario-logo-parallax {
     transform: none;
     transition: box-shadow 180ms ease-out, filter 140ms linear;
+  }
+}
+
+/* ===== BrandMark: «La Reliquia Origami» — Polígonos Libres Reactivos sin Caja ===== */
+
+.brand-stage {
+  --brand-rx: 0deg;
+  --brand-ry: 0deg;
+  --brand-px: 0px;
+  --brand-py: 0px;
+  --brand-pulse-color: var(--ember);
+}
+
+.brand-stage[data-pulse="lock-teal"] {
+  --brand-pulse-color: var(--teal-text);
+}
+
+.brand-stage[data-pulse="oracle"] {
+  --brand-pulse-color: var(--ember);
+}
+
+.brand-stage[data-pulse="veto"] {
+  --brand-pulse-color: var(--destructive-text);
+}
+
+.brand-glyph {
+  filter: var(--origami-drop-shadow);
+  transform: perspective(420px) rotateX(var(--brand-rx)) rotateY(var(--brand-ry)) translateZ(0);
+  transition:
+    transform 360ms var(--ease-out-expo),
+    filter 280ms ease-out;
+  will-change: transform;
+}
+
+.brand-stage[data-tracking="true"] .brand-glyph {
+  transition:
+    transform 80ms linear,
+    filter 220ms ease-out;
+}
+
+.brand-lockup:hover .brand-glyph {
+  filter: var(--origami-drop-shadow) drop-shadow(0 0 12px oklch(0.785 0.162 72 / 24%));
+}
+
+/* Facetas poligonales libres (centro en 20,20 sobre viewBox 0 0 40 40) */
+.origami-wing-a,
+.origami-wing-b,
+.origami-crown,
+.origami-core,
+.origami-mote {
+  transform-origin: 20px 20px;
+  transition:
+    transform 540ms var(--ease-spring),
+    opacity 300ms ease-out;
+}
+
+/* Estado base (Perfil / Equilibrio): paralaje diferencial en ejes Z al mover el puntero */
+.origami-wing-a {
+  transform: translate3d(calc(var(--brand-px) * -0.55), calc(var(--brand-py) * -0.55), 0);
+}
+
+.origami-wing-b {
+  transform: translate3d(calc(var(--brand-px) * 0.55), calc(var(--brand-py) * 0.55), 0);
+}
+
+.origami-crown {
+  transform: translate3d(calc(var(--brand-px) * 0.25), calc(var(--brand-py) * 0.25), 0);
+}
+
+.origami-core {
+  transform: translate3d(calc(var(--brand-px) * 1.15), calc(var(--brand-py) * 1.15), 0);
+}
+
+.origami-mote {
+  opacity: 0;
+  transform: translate3d(calc(var(--brand-px) * 0.85), calc(var(--brand-py) * -0.85), 0) scale(0.4);
+}
+
+.brand-stage[data-has-secondary="true"] .origami-mote,
+.brand-stage[data-view="users"] .origami-mote {
+  opacity: 1;
+  transform: translate3d(calc(var(--brand-px) * 0.85), calc(var(--brand-py) * -0.85), 0) scale(1);
+}
+
+/* Pliegue 1: BIBLIOTECA — Las alas se pliegan verticalmente como lomos/folios de cristal */
+.brand-stage[data-view="library"] .origami-wing-a {
+  transform: translate3d(calc(var(--brand-px) * -0.45 - 2px), calc(var(--brand-py) * -0.45), 0) rotate(-14deg) scale(0.95);
+}
+
+.brand-stage[data-view="library"] .origami-wing-b {
+  transform: translate3d(calc(var(--brand-px) * 0.45 + 2px), calc(var(--brand-py) * 0.45), 0) rotate(14deg) scale(0.95);
+}
+
+.brand-stage[data-view="library"] .origami-crown {
+  transform: translate3d(calc(var(--brand-px) * 0.2), calc(var(--brand-py) * 0.2 - 1.5px), 0) scale(0.88);
+}
+
+/* Pliegue 2: DESCUBRIR (EL ORÁCULO) — Las facetas se abren como un portal dejando levitar el núcleo */
+.brand-stage[data-view="discover"] .origami-wing-a {
+  transform: translate3d(calc(var(--brand-px) * -0.65 - 4.4px), calc(var(--brand-py) * -0.65 - 2.4px), 0) rotate(-28deg);
+}
+
+.brand-stage[data-view="discover"] .origami-wing-b {
+  transform: translate3d(calc(var(--brand-px) * 0.65 + 4.4px), calc(var(--brand-py) * 0.65 + 2.4px), 0) rotate(-28deg);
+}
+
+.brand-stage[data-view="discover"] .origami-crown {
+  transform: translate3d(calc(var(--brand-px) * 0.35 + 2.5px), calc(var(--brand-py) * 0.35 - 2.5px), 0) rotate(36deg) scale(1.06);
+}
+
+.brand-stage[data-view="discover"] .origami-core {
+  transform: translate3d(calc(var(--brand-px) * 1.25), calc(var(--brand-py) * 1.25), 0) rotate(45deg) scale(1.28);
+}
+
+/* Pliegue 3: USUARIOS — Estrella cristalina de 8 puntas en simetría armónica */
+.brand-stage[data-view="users"] .origami-wing-a {
+  transform: translate3d(calc(var(--brand-px) * -0.5), calc(var(--brand-py) * -0.5), 0) rotate(30deg);
+}
+
+.brand-stage[data-view="users"] .origami-wing-b {
+  transform: translate3d(calc(var(--brand-px) * 0.5), calc(var(--brand-py) * 0.5), 0) rotate(-30deg);
+}
+
+.brand-stage[data-view="users"] .origami-crown {
+  transform: translate3d(calc(var(--brand-px) * 0.25), calc(var(--brand-py) * 0.25), 0) rotate(45deg);
+}
+
+/* Levitación orgánica en reposo (compositor GPU, cero timers JS) */
+@keyframes origami-heart-float {
+  0%, 100% {
+    transform: translate3d(0, -1.1px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 1.2px, 0) scale(1.06);
+  }
+}
+
+@keyframes origami-mote-float {
+  0%, 100% {
+    transform: translate3d(-0.8px, 0.8px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(1px, -1px, 0) scale(1.14);
+  }
+}
+
+@keyframes origami-latent-breathe {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.origami-core-float {
+  transform-origin: 20px 20px;
+  animation: origami-heart-float 3.8s ease-in-out infinite;
+}
+
+.brand-stage[data-has-secondary="true"] .origami-mote-float,
+.brand-stage[data-view="users"] .origami-mote-float {
+  transform-origin: 33px 7px;
+  animation: origami-mote-float 4.2s ease-in-out infinite;
+}
+
+.brand-stage[data-has-main="false"][data-view="profile"] .origami-core-halo,
+.brand-stage[data-has-main="false"][data-view="library"] .origami-core-halo {
+  animation: origami-latent-breathe 5.4s ease-in-out infinite;
+}
+
+/* Ensamblaje Origami en Frío (Cold-Boot en AuthScreen y SettingsDialog) */
+@keyframes origami-boot-a {
+  0% {
+    opacity: 0;
+    transform: translate3d(-9px, -6px, 0) rotate(-34deg) scale(0.78);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes origami-boot-b {
+  0% {
+    opacity: 0;
+    transform: translate3d(9px, 6px, 0) rotate(34deg) scale(0.78);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes origami-boot-core {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-45deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.26) rotate(10deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.brand-stage[data-boot="true"] .origami-wing-a {
+  animation: origami-boot-a 620ms var(--ease-spring) 40ms both;
+}
+
+.brand-stage[data-boot="true"] .origami-wing-b {
+  animation: origami-boot-b 620ms var(--ease-spring) 90ms both;
+}
+
+.brand-stage[data-boot="true"] .origami-crown,
+.brand-stage[data-boot="true"] .origami-core {
+  animation: origami-boot-core 640ms var(--ease-spring) 180ms both;
+}
+
+/* Destello de pliegue al cambiar de pestaña */
+@keyframes origami-view-glint {
+  0% {
+    filter: var(--origami-drop-shadow) brightness(1);
+  }
+  35% {
+    filter: var(--origami-drop-shadow) brightness(1.32);
+  }
+  100% {
+    filter: var(--origami-drop-shadow) brightness(1);
+  }
+}
+
+.brand-stage[data-sheen="true"] .brand-glyph {
+  animation: origami-view-glint 520ms var(--ease-out-expo);
+}
+
+/* Baliza Sonar Poligonal (ondas romboidales libres sin caja durante Login) */
+@keyframes origami-diamond-wave {
+  0% {
+    transform: scale(0.58);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+.origami-sonar-poly {
+  transform-origin: 20px 20px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.brand-stage[data-beacon="true"] .origami-sonar-a {
+  animation: origami-diamond-wave 2s var(--ease-out-expo) infinite;
+}
+
+.brand-stage[data-beacon="true"] .origami-sonar-b {
+  animation: origami-diamond-wave 2s var(--ease-out-expo) 0.9s infinite;
+}
+
+/* Ondas de choque poligonales libres (Supernova, Lock de Slot, Dado del Oráculo y Veto) */
+@keyframes origami-shock-poly {
+  0% {
+    transform: scale(0.5) rotate(0deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.82) rotate(45deg);
+    opacity: 0;
+  }
+}
+
+@keyframes origami-relic-flare {
+  0% {
+    transform: perspective(420px) scale(1) rotate(0deg);
+    filter: var(--origami-drop-shadow) brightness(1);
+  }
+  34% {
+    transform: perspective(420px) scale(0.84) rotate(-8deg);
+    filter: var(--origami-drop-shadow) brightness(1.48);
+  }
+  70% {
+    transform: perspective(420px) scale(1.16) rotate(4deg);
+    filter: var(--origami-drop-shadow) brightness(1.28);
+  }
+  100% {
+    transform: perspective(420px) scale(1) rotate(0deg);
+    filter: var(--origami-drop-shadow) brightness(1);
+  }
+}
+
+@keyframes origami-oracle-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  45% {
+    transform: rotate(135deg) scale(1.38);
+  }
+  100% {
+    transform: rotate(45deg) scale(1.28);
+  }
+}
+
+@keyframes origami-veto-shiver {
+  0%, 100% {
+    transform: perspective(420px) translateX(0);
+  }
+  22% {
+    transform: perspective(420px) translateX(-2.5px) rotate(-4deg);
+  }
+  52% {
+    transform: perspective(420px) translateX(2.5px) rotate(4deg);
+  }
+  78% {
+    transform: perspective(420px) translateX(-1.2px) rotate(-1.5deg);
+  }
+}
+
+.origami-shockwave-poly {
+  transform-origin: 20px 20px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.brand-stage[data-pulse="supernova"] .origami-shock-a,
+.brand-stage[data-pulse="lock-ember"] .origami-shock-a,
+.brand-stage[data-pulse="lock-teal"] .origami-shock-a {
+  animation: origami-shock-poly 680ms var(--ease-out-expo) forwards;
+}
+
+.brand-stage[data-pulse="supernova"] .origami-shock-b {
+  animation: origami-shock-poly 860ms var(--ease-out-expo) 110ms forwards;
+}
+
+.brand-stage[data-pulse="supernova"] .brand-glyph,
+.brand-stage[data-pulse="lock-ember"] .brand-glyph,
+.brand-stage[data-pulse="lock-teal"] .brand-glyph {
+  animation: origami-relic-flare 540ms var(--ease-spring);
+}
+
+.brand-stage[data-pulse="oracle"] .origami-core {
+  animation: origami-oracle-spin 460ms var(--ease-spring);
+}
+
+.brand-stage[data-pulse="oracle"] .brand-glyph {
+  animation: origami-relic-flare 400ms var(--ease-spring);
+}
+
+.brand-stage[data-pulse="veto"] .brand-glyph {
+  animation: origami-veto-shiver 360ms ease-out;
+}
+
+/* Wordmark limpio SL2.0 directo sobre el lienzo */
+.brand-lockup-version {
+  transition:
+    transform 280ms var(--ease-spring),
+    color 200ms ease-out;
+}
+
+.brand-lockup:hover .brand-lockup-version {
+  transform: translateX(1px);
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-glyph,
+  .origami-wing-a,
+  .origami-wing-b,
+  .origami-crown,
+  .origami-core,
+  .origami-core-float,
+  .origami-mote,
+  .origami-mote-float,
+  .brand-lockup-version {
+    transition-duration: 100ms;
+    animation: none !important;
+    transform: none !important;
+  }
+  .origami-sonar-poly,
+  .origami-shockwave-poly,
+  .origami-core-halo {
+    animation: none !important;
+    opacity: 0;
   }
 }

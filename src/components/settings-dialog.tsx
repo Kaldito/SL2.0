@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink, LogOut, Moon, Sun } from "lucide-react";
 import { cn } from "cn";
+import { BrandMark, BrandWordmark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -174,9 +175,15 @@ export function SettingsDialog({
           </section>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 type-caption text-subtle-foreground">
-          <span>SL2.0 no está afiliada con Valve ni con Steam.</span>
-          <span className="font-mono">Ctrl+1–3 · Ctrl+,</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5 type-caption text-subtle-foreground">
+          <div className="flex items-center gap-2.5">
+            <BrandMark variant="badge" boot reactive={false} className="size-9" />
+            <div className="flex flex-col">
+              <BrandWordmark size="shell" className="text-sm" />
+              <span>SL2.0 no está afiliada con Valve ni con Steam.</span>
+            </div>
+          </div>
+          <span className="font-mono">Ctrl+1–4 · Ctrl+,</span>
         </div>
       </DialogContent>
     </Dialog>

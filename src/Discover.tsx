@@ -6,6 +6,7 @@ import { ActiveCampaignCard, SecondarySlotPrompt } from "@/components/discover/a
 import { CandidateStage } from "@/components/discover/candidate-card";
 import { OracleAltar } from "@/components/discover/oracle-die";
 import { RateGameDialog } from "@/components/rate-game-dialog";
+import { emitBrandPulse } from "@/lib/brand-pulse";
 import { type Game, num } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
 
@@ -30,6 +31,11 @@ export type Action =
 // En cola, para que lleguen al servidor en el orden en que pasaron. Sin unirse, Rust no manda nada.
 let queue = Promise.resolve();
 export const track = (action: Action, appid?: number) => {
+  if (action === "complete") emitBrandPulse("supernova");
+  else if (action === "play_main" || action === "library_main") emitBrandPulse("lock-ember");
+  else if (action === "play_secondary" || action === "library_secondary") emitBrandPulse("lock-teal");
+  else if (action === "suggest" || action === "skip") emitBrandPulse("oracle");
+  else if (action === "ban") emitBrandPulse("veto");
   queue = queue.then(() => invoke<void>("log_action", { action, appid }).catch((e) => console.warn("historial:", e)));
 };
 
@@ -173,6 +179,7 @@ export function Discover({
       }
       setCandidate(rescued);
       setRollCount((c) => c + 1);
+      emitBrandPulse("oracle");
     },
     [candidate],
   );
