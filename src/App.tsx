@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppShell, type AppView } from "@/components/app-shell";
 import { AuthScreen } from "@/components/auth-screen";
 import { NowPlayingCapsule } from "@/components/now-playing-capsule";
 import { SettingsDialog } from "@/components/settings-dialog";
+import { WhatsNewDialog } from "@/components/whats-new-dialog";
 import { usePicks } from "@/hooks/use-picks";
 import { setAmbientApp } from "@/lib/ambient-store";
+import { type Release, releasesSince } from "@/lib/changelog";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
 import { Library } from "@/Library";
@@ -31,6 +34,9 @@ function App() {
   const [shareProfile, setShareProfile] = useState(() => localStorage.getItem("shareProfile") === "true");
   // main.tsx ya puso la clase `dark` guardada antes del primer render.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  const [news, setNews] = useState<Release[]>([]);
+  // Si entró con la sesión guardada: sin `seenVersion` eso significa que viene de una versión sin el aviso de novedades.
+  const restored = useRef(false);
 
   const { picks, error: picksError, setPicks, refresh: refreshPicks } = usePicks(Boolean(games));
   // `picks` es `null` mientras no se una al servidor.
@@ -48,6 +54,20 @@ function App() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [games, joined, shareProfile, completedHours]);
+
+  // La primera vez que abre una versión nueva le muestra sus novedades. Quien acaba de instalar la app no las ve.
+  useEffect(() => {
+    if (!games) return;
+    getVersion()
+      .then((version) => {
+        const seen = localStorage.getItem("seenVersion");
+        localStorage.setItem("seenVersion", version);
+        const unseen = seen || restored.current ? releasesSince(seen, version) : [];
+        // Sin vaciarlas: en dev StrictMode corre esto dos veces y la segunda ya ve `seenVersion` guardada.
+        if (unseen.length) setNews(unseen);
+      })
+      .catch((e) => console.warn("novedades:", e));
+  }, [games]);
 
   const applyDark = useCallback((next: boolean) => {
     document.documentElement.classList.toggle("dark", next);
@@ -124,7 +144,7 @@ function App() {
 
   // Al abrir la app retoma la sesión guardada; si no hay, se queda el botón de login.
   useEffect(() => {
-    load(() => invoke<boolean>("restore_session"));
+    load(async () => (restored.current = await invoke<boolean>("restore_session")));
   }, []);
 
   if (!games) {
@@ -226,6 +246,8 @@ function App() {
         onShareProfileChange={updateShareProfile}
         onLogout={logout}
       />
+
+      <WhatsNewDialog releases={news} onClose={() => setNews([])} onOpenView={setView} />
     </TooltipProvider>
   );
 }

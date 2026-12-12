@@ -8,6 +8,12 @@ import { join } from "node:path";
 const repo = "Kaldito/SL2.0";
 const { version, productName } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const tag = `v${version}`;
+
+// La app muestra estas novedades al abrir la versión nueva por primera vez (src/components/whats-new-dialog.tsx).
+const changelog = JSON.parse(readFileSync("src/changelog.json", "utf8"));
+if (changelog[0]?.version !== version) {
+  throw new Error(`Falta la entrada de ${version} al principio de src/changelog.json, con sus novedades y dónde encontrarlas.`);
+}
 const dir = "src-tauri/target/release/bundle/nsis";
 const exe = `${productName}_${version}_x64-setup.exe`;
 

@@ -1,0 +1,21 @@
+[
+  {
+    "version": "1.7.0",
+    "items": [
+      {
+        "title": "Juegos fuera de juego",
+        "body": "Marca los juegos que no se pueden terminar (multijugador sin final, sólo con amigos…) para que no cuenten como sin jugar, en curso ni completados. En Biblioteca, abre un juego y pulsa «Fuera de juego»; también hay un filtro con ese nombre.",
+        "view": "library"
+      },
+      {
+        "title": "Intercambia tu principal y tu secundario",
+        "body": "En Perfil, «Intercambiar con el secundario» los cambia de lugar, y si sólo tienes principal, «Pasar a secundario» lo mueve.",
+        "view": "profile"
+      },
+      {
+        "title": "Un emblema nuevo",
+        "body": "El emblema de arriba a la izquierda cambia de forma con cada pestaña y reacciona cuando eliges, terminas o vetas un juego. La app también estrena icono."
+      }
+    ]
+  }
+]
