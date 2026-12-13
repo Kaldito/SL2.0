@@ -14,9 +14,8 @@ pub struct User {
     pub avatar_url: Option<String>,
 }
 
-/// Un juego elegido: `status` (`main`, `secondary`, `banned`, `completed`, o `sidelined`/`unfinished` si sólo tiene marcas),
-/// `replay` (main o secondary ya terminado), `unfinished` (pasó la meta sin terminarlo), `sidelined` (fuera de juego: no se
-/// puede terminar) y, si lo calificó, `rating`, `review` y `steam`.
+/// Un juego elegido, como lo manda `/picks` (ver `picksOf` en server/src/index.ts): su `status`, sus marcas, la calificación
+/// de la última vez (`history` trae todas) y, si está en una vuelta con meta propia, `goal_hours` y `start_playtime` (minutos).
 #[derive(Serialize, Deserialize)]
 pub struct Pick {
     pub appid: u32,
@@ -27,10 +26,37 @@ pub struct Pick {
     pub unfinished: bool,
     #[serde(default, deserialize_with = "flag")]
     pub sidelined: bool,
+    #[serde(default, deserialize_with = "flag")]
+    pub replayable: bool,
     pub rating: Option<f64>,
     pub review: Option<String>,
     #[serde(default, deserialize_with = "flag")]
     pub steam: bool,
+    pub goal_hours: Option<f64>,
+    pub start_playtime: Option<u32>,
+    pub started_at: Option<i64>,
+    #[serde(default, deserialize_with = "history")]
+    pub history: Vec<Playthrough>,
+}
+
+/// Una vez que terminó el juego: su calificación y reseña, la meta de esa vuelta (`None` si no tenía una propia), los
+/// minutos que jugó y cuándo (segundos Unix).
+#[derive(Serialize, Deserialize)]
+pub struct Playthrough {
+    pub rating: f64,
+    pub review: Option<String>,
+    pub goal_hours: Option<f64>,
+    pub played: Option<u32>,
+    pub started_at: Option<i64>,
+    pub finished_at: i64,
+}
+
+/// D1 manda `history` como un arreglo en JSON dentro de una cadena (`null` si el juego sólo tiene marcas).
+fn history<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<Playthrough>, D::Error> {
+    match Option::<String>::deserialize(d)? {
+        Some(json) => serde_json::from_str(&json).map_err(serde::de::Error::custom),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// D1 devuelve los booleanos como 0 y 1 (`null` en `steam` sin calificación).
@@ -132,15 +158,23 @@ pub async fn set_sidelined(server: &str, token: &str, appid: u32, sidelined: boo
     send(if sidelined { client.put(url) } else { client.delete(url) }, token).await
 }
 
+/// Marca que el usuario volvería a jugar un juego, o le quita la marca. Devuelve todos los juegos elegidos.
+pub async fn set_replayable(server: &str, token: &str, appid: u32, replayable: bool) -> Result<Option<Vec<Pick>>> {
+    let url = format!("{server}/picks/{appid}/replayable");
+    let client = reqwest::Client::new();
+    send(if replayable { client.put(url) } else { client.delete(url) }, token).await
+}
+
 #[derive(Serialize)]
 struct Review<'a> {
     rating: f64,
     review: Option<&'a str>,
     steam: bool,
+    playtime: u32,
 }
 
 /// Marca un juego como terminado con su calificación y una reseña opcional (el servidor las valida). `steam`: si también
-/// se publicó en Steam. Devuelve todos los juegos elegidos.
+/// se publicó en Steam; `playtime`: sus horas totales en minutos, para guardar cuánto jugó. Devuelve todos los juegos elegidos.
 pub async fn rate(
     server: &str,
     token: &str,
@@ -148,8 +182,22 @@ pub async fn rate(
     rating: f64,
     review: Option<&str>,
     steam: bool,
+    playtime: u32,
 ) -> Result<Option<Vec<Pick>>> {
-    let req = reqwest::Client::new().put(format!("{server}/picks/{appid}/review")).json(&Review { rating, review, steam });
+    let body = Review { rating, review, steam, playtime };
+    send(reqwest::Client::new().put(format!("{server}/picks/{appid}/review")).json(&body), token).await
+}
+
+#[derive(Serialize)]
+struct Run {
+    goal_hours: f64,
+    playtime: u32,
+}
+
+/// Empieza una vuelta de un juego que es principal o secundario: su meta de horas y las horas totales (en minutos) que
+/// tiene ahora, desde las que se mide el progreso. Devuelve todos los juegos elegidos.
+pub async fn start_run(server: &str, token: &str, appid: u32, goal_hours: f64, playtime: u32) -> Result<Option<Vec<Pick>>> {
+    let req = reqwest::Client::new().put(format!("{server}/picks/{appid}/run")).json(&Run { goal_hours, playtime });
     send(req, token).await
 }
 
@@ -235,8 +283,9 @@ mod tests {
     fn lee_el_perfil_compartido_tal_como_lo_manda_el_servidor() {
         let p: Option<SharedProfile> = serde_json::from_str(
             r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": false, "playtime": 60}],
-                "picks": [{"appid": 570, "status": "main", "replay": 1}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
-                          {"appid": 620, "status": "completed", "rating": 3, "review": null, "steam": 0},
+                "picks": [{"appid": 570, "status": "main", "replay": 1, "goal_hours": 12.5, "start_playtime": 600, "started_at": 1,
+                           "history": "[{\"rating\":4.0,\"review\":null,\"goal_hours\":null,\"played\":90,\"started_at\":null,\"finished_at\":2}]"}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
+                          {"appid": 620, "status": "completed", "replayable": 1, "rating": 3, "review": null, "steam": 0},
                           {"appid": 730, "status": "unfinished", "replay": 0, "unfinished": 1, "rating": null, "review": null, "steam": null},
                           {"appid": 440, "status": "sidelined", "replay": 0, "unfinished": 0, "sidelined": 1, "rating": null, "review": null, "steam": null}],
                 "actions": [{"action": "suggest", "appid": null, "created_at": 1}]}"#,
@@ -252,6 +301,10 @@ mod tests {
         assert!(p.picks[0].replay && !p.picks[1].replay);
         assert!(p.picks[3].unfinished && !p.picks[0].unfinished);
         assert!(p.picks[4].sidelined && !p.picks[3].sidelined);
+        assert!(p.picks[2].replayable && !p.picks[1].replayable);
+        assert_eq!((p.picks[0].goal_hours, p.picks[0].start_playtime), (Some(12.5), Some(600)));
+        assert_eq!(p.picks[0].history[0].played, Some(90));
+        assert!(p.picks[1].history.is_empty() && p.picks[1].goal_hours.is_none());
         assert!(serde_json::from_str::<Option<SharedProfile>>("null").unwrap().is_none());
     }
 }

@@ -13,8 +13,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { track } from "@/Discover";
-import { type Game, num } from "@/lib/games";
-import type { Pick } from "@/lib/picks";
+import { type Game, hours, num } from "@/lib/games";
+import { hasRun, type Pick, type Playthrough, progressOf } from "@/lib/picks";
 
 /** Lo más largo que acepta el servidor (`MAX_REVIEW` en server/src/index.ts). */
 const MAX_REVIEW = 2000;
@@ -82,17 +82,113 @@ export function StarRating({
   );
 }
 
+const day = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+
+/** Cada vez que terminó el juego, de la más nueva a la más vieja: cuándo, cuánto jugó, si cumplió su meta y qué le pareció. */
+export function PlaythroughList({ history }: { history: Playthrough[] }) {
+  return (
+    <ol aria-label="Veces terminado" className="flex flex-col gap-2">
+      {history
+        .map((t, i) => ({ t, n: i + 1 }))
+        .reverse()
+        .map(({ t, n }) => (
+          <li key={n} className="flex flex-col gap-0.5 border-l-2 border-ember/40 pl-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 type-caption text-muted-foreground tabular-nums">
+              <span>
+                {n === 1 ? "Primera vez" : `Vuelta ${n}`} · {day(t.finished_at)}
+                {t.played != null && ` · ${hours(t.played)}`}
+                {t.goal_hours != null && ` de ${num(t.goal_hours)} h`}
+                {t.played != null &&
+                  t.goal_hours != null &&
+                  (t.played >= t.goal_hours * 60 ? " · Meta cumplida" : " · Meta sin cumplir")}
+              </span>
+              <StarRating value={t.rating} />
+            </div>
+            {t.review && (
+              <p className="type-caption break-words whitespace-pre-line text-muted-foreground">{t.review}</p>
+            )}
+          </li>
+        ))}
+    </ol>
+  );
+}
+
+/** «Volvería a jugarlo» al terminar un juego: si está encendido, puede volver a salir en Descubrir. */
+export function ReplayableSwitch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <div>
+        <p className="type-label text-foreground">Volvería a jugarlo</p>
+        <p className="type-caption text-muted-foreground">Puede volver a salir en Descubrir aunque ya lo terminaste.</p>
+      </div>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
+          checked && "border-ember/40 bg-ember",
+        )}
+      >
+        <span
+          className={cn(
+            "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
+            checked ? "translate-x-4.5" : "translate-x-0.5",
+          )}
+        />
+      </span>
+    </label>
+  );
+}
+
+/**
+ * Lo califica (cierra su vuelta, si está en una) y, si cambió respecto a `pick`, guarda «volvería a jugarlo». Devuelve los elegidos.
+ * shortcut: son dos escrituras y no una transacción; si falla la segunda, queda terminado sin la marca y el error se ve.
+ */
+export async function rateGame(
+  game: Game,
+  pick: Pick | undefined,
+  rating: number,
+  review: string | null,
+  steam: boolean,
+  replayable: boolean,
+) {
+  const { appid, playtime } = game;
+  const picks = await invoke<Pick[] | null>("rate_game", { appid, rating, review, steam, playtime });
+  if (!picks || replayable === Boolean(pick?.replayable)) return picks;
+  return invoke<Pick[] | null>("set_replayable", { appid, replayable });
+}
+
+/** El título y la explicación al calificar: los de cerrar la vuelta, si está en una. */
+export function rateCopy(game: Game, pick: Pick | undefined) {
+  if (!hasRun(pick)) return { title: `¿Qué te pareció ${game.name}?`, description: "Califícalo para marcarlo como terminado." };
+  const { minutes, goalHours } = progressOf(game, pick, 0);
+  return {
+    title: `¿Qué tal esta vuelta de ${game.name}?`,
+    description: `Jugaste ${hours(minutes)} de tu meta de ${num(goalHours)} h. Califícala para cerrar la vuelta; tus reseñas anteriores se conservan.`,
+  };
+}
+
+/** Steam sólo guarda una reseña por juego. */
+export const STEAM_REPLACES = "Ya publicaste una reseña de este juego en Steam: si publicas ésta, la reemplazará allá.";
+
 /** El contenido del diálogo: se monta al abrirlo, así que cada vez empieza sin calificación. */
 function RateGameForm({
   game,
+  pick: current,
   onOpenChange,
   onRated,
 }: {
   game: Game;
+  pick?: Pick;
   onOpenChange: (open: boolean) => void;
   onRated: (picks: Pick[] | null) => void;
 }) {
+  // Como estaba al abrirlo: al guardar cambia, y el diálogo todavía se ve mientras se cierra.
+  const [pick] = useState(current);
   const [rating, setRating] = useState(0);
+  const [replayable, setReplayable] = useState(Boolean(pick?.replayable));
+  const copy = rateCopy(game, pick);
   const [review, setReview] = useState("");
   // El pulgar de la reseña en Steam, que no tiene estrellas.
   const [recommended, setRecommended] = useState<boolean>();
@@ -111,7 +207,7 @@ function RateGameForm({
         await invoke("publish_steam_review", { appid: game.appid, review: text, rating, recommended });
         setPublished(true);
       }
-      onRated(await invoke<Pick[] | null>("rate_game", { appid: game.appid, rating, review: text || null, steam }));
+      onRated(await rateGame(game, pick, rating, text || null, steam, replayable));
       track("complete", game.appid);
       onOpenChange(false);
     } catch (e) {
@@ -124,8 +220,8 @@ function RateGameForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="pr-8 break-words">¿Qué te pareció {game.name}?</DialogTitle>
-        <DialogDescription>Califícalo para marcarlo como terminado.</DialogDescription>
+        <DialogTitle className="pr-8 break-words">{copy.title}</DialogTitle>
+        <DialogDescription>{copy.description}</DialogDescription>
       </DialogHeader>
 
       <div className="flex items-center gap-3">
@@ -188,7 +284,7 @@ function RateGameForm({
           </div>
           <p className="type-caption text-muted-foreground">
             Para publicarla en Steam escribe la reseña y elige si lo recomiendas. Será pública en tu perfil, con tu
-            calificación al final.
+            calificación al final.{pick?.steam && ` ${STEAM_REPLACES}`}
           </p>
         </div>
       ) : (
@@ -196,6 +292,8 @@ function RateGameForm({
           Es de tu familia: Steam sólo deja reseñar los juegos de tu cuenta.
         </p>
       )}
+
+      <ReplayableSwitch checked={replayable} onChange={setReplayable} />
 
       {error && (
         <p role="alert" className="rounded-lg bg-destructive-soft px-3 py-2 type-caption text-destructive-text">
@@ -226,14 +324,17 @@ function RateGameForm({
 
 /**
  * Al terminar un juego: obliga a calificarlo (de 1 a 5, con medias) y deja escribir una reseña opcional, que también se
- * puede publicar en Steam. Cerrarlo sin guardar no lo marca como terminado. `onRated` recibe todos los juegos elegidos.
+ * puede publicar en Steam, y marcar que lo volvería a jugar. `pick` es como está ahora: si está en una vuelta, la cierra.
+ * Cerrarlo sin guardar no lo marca como terminado. `onRated` recibe todos los juegos elegidos.
  */
 export function RateGameDialog({
   game,
+  pick,
   onOpenChange,
   onRated,
 }: {
   game: Game | null;
+  pick?: Pick;
   onOpenChange: (open: boolean) => void;
   onRated: (picks: Pick[] | null) => void;
 }) {
@@ -245,7 +346,7 @@ export function RateGameDialog({
     <Dialog open={Boolean(game)} onOpenChange={onOpenChange}>
       {/* Más ancho que el de siempre: caben los tres botones. */}
       <DialogContent className="sm:max-w-lg">
-        {shown && <RateGameForm game={shown} onOpenChange={onOpenChange} onRated={onRated} />}
+        {shown && <RateGameForm game={shown} pick={pick} onOpenChange={onOpenChange} onRated={onRated} />}
       </DialogContent>
     </Dialog>
   );

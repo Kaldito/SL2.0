@@ -18,6 +18,7 @@ import {
   Globe,
   Hourglass,
   MessageSquareText,
+  Repeat,
   RotateCcw,
   Send,
   Sparkles,
@@ -31,7 +32,14 @@ import {
   XIcon,
 } from "lucide-react";
 import { cn } from "cn";
-import { StarRating } from "@/components/rate-game-dialog";
+import {
+  PlaythroughList,
+  rateCopy,
+  rateGame,
+  ReplayableSwitch,
+  STEAM_REPLACES,
+  StarRating,
+} from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +52,7 @@ import {
 } from "@/components/ui/dialog";
 import { track } from "@/Discover";
 import { type Game, hours, num } from "@/lib/games";
-import { isFinished, type Pick, type Slot } from "@/lib/picks";
+import { hasRun, isFinished, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { steamPosterUrl } from "@/lib/steam-art";
 import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork, RowThumbnail } from "./game-artwork";
 import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
@@ -105,6 +113,8 @@ export type GameQuickLookDialogProps = {
   onUnfinished: (game: Game, unfinished: boolean) => void;
   /** Marca o desmarca «fuera de juego»: no se puede terminar y no cuenta en sin jugar, en curso ni completados. */
   onSidelined: (game: Game, sidelined: boolean) => void;
+  /** Marca o desmarca «volvería a jugarlo»: puede volver a salir en Descubrir aunque esté completado. */
+  onReplayable: (game: Game, replayable: boolean) => void;
 };
 
 function clampOffset(value: number, limit: number) {
@@ -114,16 +124,22 @@ function clampOffset(value: number, limit: number) {
 /** Cara in-glass de calificación y reseña: muta dentro del mismo prisma sin abrir un segundo modal encima. */
 function InGlassRateDeck({
   game,
+  pick: current,
   onCancel,
   onRated,
   onCelebrate,
 }: {
   game: Game;
+  /** Como está ahora: si está en una vuelta, calificarlo la cierra. */
+  pick?: Pick;
   onCancel: () => void;
   onRated: (picks: Pick[] | null) => void;
   onCelebrate: () => void;
 }) {
   const [rating, setRating] = useState(0);
+  const [pick] = useState(current);
+  const [replayable, setReplayable] = useState(Boolean(pick?.replayable));
+  const copy = rateCopy(game, pick);
   const [review, setReview] = useState("");
   const [recommended, setRecommended] = useState<boolean>();
   const [published, setPublished] = useState(false);
@@ -141,7 +157,7 @@ function InGlassRateDeck({
         await invoke("publish_steam_review", { appid: game.appid, review: text, rating, recommended });
         setPublished(true);
       }
-      onRated(await invoke<Pick[] | null>("rate_game", { appid: game.appid, rating, review: text || null, steam }));
+      onRated(await rateGame(game, pick, rating, text || null, steam, replayable));
       track("complete", game.appid);
       onCelebrate();
       onCancel();
@@ -157,7 +173,8 @@ function InGlassRateDeck({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="type-eyebrow text-ember-text">Veredicto en la Crónica</p>
-          <p className="truncate type-subhead text-foreground">¿Qué te pareció {game.name}?</p>
+          <p className="truncate type-subhead text-foreground">{copy.title}</p>
+          {hasRun(pick) && <p className="type-caption text-muted-foreground">{copy.description}</p>}
         </div>
         <div className="flex items-center gap-2.5">
           <StarRating value={rating} onChange={setRating} starClassName="size-6" />
@@ -218,7 +235,7 @@ function InGlassRateDeck({
             </div>
           </div>
           <p className="type-caption text-muted-foreground">
-            Para publicarla en Steam escribe la reseña y elige si lo recomiendas.
+            Para publicarla en Steam escribe la reseña y elige si lo recomiendas.{pick?.steam && ` ${STEAM_REPLACES}`}
           </p>
         </div>
       ) : (
@@ -226,6 +243,8 @@ function InGlassRateDeck({
           Es de tu familia: Steam sólo deja reseñar los juegos de tu cuenta.
         </p>
       )}
+
+      <ReplayableSwitch checked={replayable} onChange={setReplayable} />
 
       {error && (
         <p role="alert" className="rounded-lg bg-destructive-soft px-3 py-2 type-caption text-destructive-text">
@@ -298,6 +317,12 @@ function InGlassUnmarkDeck({
           <Trophy className="size-4 shrink-0 text-ember-text" aria-hidden="true" />
           La marca de terminado.
         </li>
+        {(pick?.history?.length ?? 0) > 1 && (
+          <li className="flex items-center gap-2">
+            <Repeat className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            Las {pick!.history!.length} veces que lo terminaste, con sus calificaciones y reseñas.
+          </li>
+        )}
         {pick?.rating != null && (
           <li className="flex flex-wrap items-center gap-2">
             <Star className="size-4 shrink-0 text-ember-text" aria-hidden="true" />
@@ -505,6 +530,7 @@ export function GameQuickLookDialog({
   onClear,
   onUnfinished,
   onSidelined,
+  onReplayable,
 }: GameQuickLookDialogProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef(0);
@@ -638,12 +664,15 @@ export function GameQuickLookDialog({
 
   const status = pick?.status;
   const completed = isGameCompleted(game, completedHours, pick);
-  const targetMinutes = completedHours * 60;
-  const reachedGoal = game.playtime >= targetMinutes;
-  const progress = progressPercent(game.playtime, completedHours);
-  const remainingMinutes = Math.max(0, targetMinutes - game.playtime);
-  const extraMinutes = Math.max(0, game.playtime - targetMinutes);
-  const overdriveRatio = targetMinutes > 0 ? game.playtime / targetMinutes : 1;
+  // En una vuelta, el progreso es el de la vuelta: sus minutos contra su meta.
+  const run = hasRun(pick);
+  const { minutes: playedMinutes, goalHours } = progressOf(game, pick, completedHours);
+  const targetMinutes = goalHours * 60;
+  const reachedGoal = playedMinutes >= targetMinutes;
+  const progress = progressPercent(playedMinutes, goalHours);
+  const remainingMinutes = Math.max(0, targetMinutes - playedMinutes);
+  const extraMinutes = Math.max(0, playedMinutes - targetMinutes);
+  const overdriveRatio = targetMinutes > 0 ? playedMinutes / targetMinutes : 1;
   const isOverdrive = targetMinutes > 0 && overdriveRatio >= 1.5;
   const goalNotchPct = isOverdrive ? Math.max(8, Math.min(88, Math.round((1 / overdriveRatio) * 100))) : null;
 
@@ -942,7 +971,7 @@ export function GameQuickLookDialog({
                       </Badge>
                     )}
                     <span className="type-caption text-muted-foreground">
-                      Meta: {num(completedHours)} h ({progress} %)
+                      {run ? "Meta de esta vuelta" : "Meta"}: {num(goalHours)} h ({progress} %)
                     </span>
                   </div>
                 </div>
@@ -960,7 +989,7 @@ export function GameQuickLookDialog({
                   {goalNotchPct !== null && (
                     <span
                       aria-hidden="true"
-                      title={`Umbral de la meta original (${num(completedHours)} h)`}
+                      title={`Umbral de la meta original (${num(goalHours)} h)`}
                       className="pointer-events-none absolute inset-y-0 w-0.5 bg-background/90"
                       style={{ left: `${goalNotchPct}%` }}
                     />
@@ -973,12 +1002,14 @@ export function GameQuickLookDialog({
                       <>
                         <Trophy className="size-3.5 shrink-0 text-ember-text" aria-hidden="true" />
                         <span>
-                          {pick?.replay
+                          {run
+                            ? `Lo estás volviendo a jugar: llevas ${hours(playedMinutes)} en esta vuelta.`
+                            : pick?.replay
                             ? "Ya lo terminaste: lo estás volviendo a jugar."
                             : isOverdrive
-                              ? `Meta de ${num(completedHours)} h superada por +${hours(extraMinutes)}.`
+                              ? `Meta de ${num(goalHours)} h superada por +${hours(extraMinutes)}.`
                               : reachedGoal
-                                ? `Meta de ${num(completedHours)} h alcanzada.`
+                                ? `Meta de ${num(goalHours)} h alcanzada.`
                                 : "Marcado como terminado."}
                         </span>
                       </>
@@ -994,10 +1025,16 @@ export function GameQuickLookDialog({
                   {rating != null && <StarRating value={rating} />}
                 </div>
 
-                {reviewText && (
-                  <blockquote className="border-l-2 border-ember/40 pl-3 type-caption text-muted-foreground italic">
-                    <span className="line-clamp-2 break-words">“{reviewText}”</span>
-                  </blockquote>
+                {(pick?.history?.length ?? 0) > 1 ? (
+                  <div className="max-h-40 overflow-y-auto">
+                    <PlaythroughList history={pick!.history!} />
+                  </div>
+                ) : (
+                  reviewText && (
+                    <blockquote className="border-l-2 border-ember/40 pl-3 type-caption text-muted-foreground italic">
+                      <span className="line-clamp-2 break-words">“{reviewText}”</span>
+                    </blockquote>
+                  )
                 )}
               </div>
 
@@ -1011,6 +1048,7 @@ export function GameQuickLookDialog({
                 ) : deck === "rate" ? (
                   <InGlassRateDeck
                     game={game}
+                    pick={pick}
                     onCancel={() => setDeck("altar")}
                     onRated={onRated}
                     onCelebrate={triggerLockPulse}
@@ -1117,7 +1155,7 @@ export function GameQuickLookDialog({
                               <span className="block truncate type-label text-foreground">Juego principal</span>
                             </div>
                           </div>
-                          <Button variant="outline" size="xs" disabled={busy} onClick={() => onDrop(game)}>
+                          <Button variant="outline" size="xs" disabled={busy} onClick={() => (run ? setDeck("rate") : onDrop(game))}>
                             <X data-icon="inline-start" />
                             Dejar de jugarlo
                           </Button>
@@ -1151,7 +1189,7 @@ export function GameQuickLookDialog({
                               <span className="block truncate type-label text-foreground">Juego secundario</span>
                             </div>
                           </div>
-                          <Button variant="outline" size="xs" disabled={busy} onClick={() => onDrop(game)}>
+                          <Button variant="outline" size="xs" disabled={busy} onClick={() => (run ? setDeck("rate") : onDrop(game))}>
                             <X data-icon="inline-start" />
                             Dejar de jugarlo
                           </Button>
@@ -1195,7 +1233,7 @@ export function GameQuickLookDialog({
                                 Desmarcar terminado
                               </Button>
                             ) : (
-                              !completed && (
+                              (!completed || run) && (
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -1224,7 +1262,7 @@ export function GameQuickLookDialog({
                               </Button>
                             )}
 
-                            {reachedGoal && !isFinished(pick) && (
+                            {reachedGoal && !run && !isFinished(pick) && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -1242,6 +1280,21 @@ export function GameQuickLookDialog({
                                     Aún no lo termino
                                   </>
                                 )}
+                              </Button>
+                            )}
+
+                            {completed && !isMain && !isSecondary && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className={cn(pick?.replayable && "border-ember/40 bg-ember-soft text-ember-text")}
+                                disabled={busy}
+                                aria-pressed={Boolean(pick?.replayable)}
+                                title="Puede volver a salir en Descubrir aunque ya lo terminaste."
+                                onClick={() => onReplayable(game, !pick?.replayable)}
+                              >
+                                <Repeat data-icon="inline-start" />
+                                Volvería a jugarlo
                               </Button>
                             )}
 

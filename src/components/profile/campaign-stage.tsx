@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
+import { type Pick, progressOf } from "@/lib/picks";
 import { steamPosterUrl } from "@/lib/steam-art";
 
 export type SpotlightTone = "ember" | "teal" | "cobalt";
@@ -551,6 +552,8 @@ type CampaignStageProps = {
   main: Game | undefined;
   secondary: Game | undefined;
   games: Game[];
+  /** Para el progreso de los que están en una vuelta con meta propia. */
+  picks?: Pick[] | null;
   completedHours: number;
   /** Es el perfil de otro usuario: los textos van en tercera persona. */
   other?: boolean;
@@ -571,6 +574,7 @@ export function CampaignStage({
   main,
   secondary,
   games,
+  picks,
   completedHours,
   other,
   onOpenDiscover,
@@ -579,6 +583,11 @@ export function CampaignStage({
   onSpotlightChange,
   onSpotlightReset,
 }: CampaignStageProps) {
+  // En una vuelta, las tarjetas muestran las horas y la meta de la vuelta en lugar de las totales.
+  const staged = (g: Game) => {
+    const { minutes, goalHours } = progressOf(g, picks?.find((p) => p.appid === g.appid), completedHours);
+    return { game: { ...g, playtime: minutes }, completedHours: goalHours };
+  };
   if (!main) {
     return (
       <div className="flex flex-col gap-5">
@@ -591,8 +600,7 @@ export function CampaignStage({
         />
         {secondary && (
           <SecondarySatelliteCard
-            game={secondary}
-            completedHours={completedHours}
+            {...staged(secondary)}
             onSpotlightChange={onSpotlightChange}
             onSpotlightReset={onSpotlightReset}
           />
@@ -605,8 +613,7 @@ export function CampaignStage({
     <div className="flex flex-col gap-4">
       <div className={cn("grid grid-cols-1 gap-5", secondary && "lg:grid-cols-[1.65fr_1fr]")}>
         <MainCinemaCard
-          game={main}
-          completedHours={completedHours}
+          {...staged(main)}
           compact={Boolean(secondary)}
           other={other}
           onOpenDiscover={onOpenDiscover}
@@ -617,8 +624,7 @@ export function CampaignStage({
 
         {secondary && (
           <SecondarySatelliteCard
-            game={secondary}
-            completedHours={completedHours}
+            {...staged(secondary)}
             onSpotlightChange={onSpotlightChange}
             onSpotlightReset={onSpotlightReset}
           />

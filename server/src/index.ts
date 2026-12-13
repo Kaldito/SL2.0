@@ -21,8 +21,10 @@ export default {
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
     const review = url.pathname.match(/^\/picks\/(\d+)\/review$/);
     if (req.method === "PUT" && review) return rate(req, env, review[1]);
-    const marked = url.pathname.match(/^\/picks\/(\d+)\/(unfinished|sidelined)$/);
+    const marked = url.pathname.match(/^\/picks\/(\d+)\/(unfinished|sidelined|replayable)$/);
     if ((req.method === "PUT" || req.method === "DELETE") && marked) return mark(req, env, marked[1], marked[2] as Mark);
+    const run = url.pathname.match(/^\/picks\/(\d+)\/run$/);
+    if (req.method === "PUT" && run) return startRun(req, env, run[1]);
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
@@ -135,30 +137,41 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-// Las versiones viejas de la app ignoran `rating`, `review`, `steam`, `replay`, `unfinished` y `sidelined`. Un juego que sólo
-// tiene marcas sale con el estado `sidelined` si está fuera de juego y si no, `unfinished`.
+// `rating`, `review` y `steam` son de la última vez que lo terminó y `history` (JSON) trae todas; `goal_hours` y demás, de la
+// vuelta en curso. Uno que sólo tiene marcas sale como `sidelined` o `unfinished`, que las versiones viejas toman por sin estado.
 const picksOf = (env: Env, steamid: string) =>
   env.DB.prepare(
-    `SELECT p.appid, p.status, p.replay, u.appid IS NOT NULL AS unfinished, s.appid IS NOT NULL AS sidelined, r.rating, r.review, r.steam
+    `SELECT p.appid, p.status, p.replay, u.appid IS NOT NULL AS unfinished, s.appid IS NOT NULL AS sidelined,
+       x.appid IS NOT NULL AS replayable, r.rating, r.review, r.steam, n.goal_hours, n.start_playtime, n.started_at,
+       (SELECT json_group_array(json_object('rating', rating, 'review', review, 'goal_hours', goal_hours, 'played', played,
+                                            'started_at', started_at, 'finished_at', finished_at))
+        FROM (SELECT * FROM playthroughs t WHERE t.steam_id = p.steam_id AND t.appid = p.appid ORDER BY t.id)) AS history
      FROM picks p
      LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid
      LEFT JOIN unfinished u ON u.steam_id = p.steam_id AND u.appid = p.appid
-     LEFT JOIN sidelined s ON s.steam_id = p.steam_id AND s.appid = p.appid WHERE p.steam_id = ?1
+     LEFT JOIN sidelined s ON s.steam_id = p.steam_id AND s.appid = p.appid
+     LEFT JOIN replayable x ON x.steam_id = p.steam_id AND x.appid = p.appid
+     LEFT JOIN runs n ON n.steam_id = p.steam_id AND n.appid = p.appid AND p.status IN ('main', 'secondary')
+     WHERE p.steam_id = ?1
      UNION ALL
-     SELECT m.appid, IIF(s.appid IS NULL, 'unfinished', 'sidelined'), 0, u.appid IS NOT NULL, s.appid IS NOT NULL, NULL, NULL, NULL
-     FROM (SELECT appid FROM unfinished WHERE steam_id = ?1 UNION SELECT appid FROM sidelined WHERE steam_id = ?1) m
+     SELECT m.appid, IIF(s.appid IS NULL, 'unfinished', 'sidelined'), 0, u.appid IS NOT NULL, s.appid IS NOT NULL,
+       x.appid IS NOT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+     FROM (SELECT appid FROM unfinished WHERE steam_id = ?1 UNION SELECT appid FROM sidelined WHERE steam_id = ?1
+           UNION SELECT appid FROM replayable WHERE steam_id = ?1) m
      LEFT JOIN unfinished u ON u.steam_id = ?1 AND u.appid = m.appid
      LEFT JOIN sidelined s ON s.steam_id = ?1 AND s.appid = m.appid
+     LEFT JOIN replayable x ON x.steam_id = ?1 AND x.appid = m.appid
      WHERE NOT EXISTS (SELECT 1 FROM picks p WHERE p.steam_id = ?1 AND p.appid = m.appid)`,
   ).bind(steamid);
 
 /** Las marcas que siguen al juego aunque lo elija, lo deje o lo vete; cada una es una tabla con el mismo nombre. */
-type Mark = "unfinished" | "sidelined";
+type Mark = "unfinished" | "sidelined" | "replayable";
 
 /**
  * `PUT /picks/<appid>/unfinished`: todavía no lo termina aunque pasó su meta de horas, así que no cuenta como completado.
  * `PUT /picks/<appid>/sidelined`: fuera de juego, no se puede terminar (multijugador cerrado, sólo con amigos…); no cuenta
- * como sin jugar, en curso ni completado. `DELETE` quita la marca. Responden como `/picks`.
+ * como sin jugar, en curso ni completado. `PUT /picks/<appid>/replayable`: lo volvería a jugar, así que puede volver a salir en
+ * Descubrir aunque lo haya terminado o pasado su meta. `DELETE` quita la marca. Responden como `/picks`.
  */
 async function mark(req: Request, env: Env, appid: string, table: Mark) {
   if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
@@ -179,12 +192,45 @@ async function mark(req: Request, env: Env, appid: string, table: Mark) {
   return Response.json(results);
 }
 
+/**
+ * `PUT /picks/<appid>/run` con `{ goal_hours, playtime }`: empieza una vuelta de un juego que es principal o secundario, con su
+ * meta de horas y las horas totales (en minutos) que tiene ahora en Steam. Si ya tenía una, la reemplaza. Responde como `/picks`.
+ */
+async function startRun(req: Request, env: Env, appid: string) {
+  if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const body = await req.json<{ goal_hours?: unknown; playtime?: unknown }>().catch(() => null);
+  const goal = body?.goal_hours;
+  const playtime = body?.playtime;
+  if (typeof goal !== "number" || !(goal > 0 && goal <= 100_000) || !isPlaytime(playtime)) {
+    return new Response("vuelta inválida", { status: 400 });
+  }
+  await env.DB.prepare(
+    `INSERT INTO runs (steam_id, appid, goal_hours, start_playtime, started_at)
+     SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM picks WHERE steam_id = ?1 AND appid = ?2 AND status IN ('main', 'secondary'))
+     ON CONFLICT (steam_id, appid) DO UPDATE
+     SET goal_hours = excluded.goal_hours, start_playtime = excluded.start_playtime, started_at = excluded.started_at`,
+  )
+    .bind(steamid, Number(appid), goal, playtime, Math.floor(Date.now() / 1000))
+    .run();
+  const { results } = await picksOf(env, steamid).all();
+  return Response.json(results);
+}
+
+/** Horas jugadas en minutos, como las da Steam. */
+const isPlaytime = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+
 /** Lo más largo que puede ser una reseña, en caracteres. */
 const MAX_REVIEW = 2000;
+/** Cuántas veces terminado se guardan por juego; de ahí en adelante se borra la más vieja. */
+const MAX_PLAYTHROUGHS = 20;
 
 /**
- * `PUT /picks/<appid>/review` con `{ rating, review?, steam? }`: lo marca como terminado con su calificación (de 1 a 5, en
- * medias estrellas), una reseña opcional y si la publicó en Steam (ahí la reseña es obligatoria). Responde como `/picks`.
+ * `PUT /picks/<appid>/review` con `{ rating, review?, steam?, playtime? }`: lo marca como terminado (en Steam la reseña es
+ * obligatoria), lo suma a `playthroughs` con lo que jugó según `playtime` (minutos totales) y cierra su vuelta. Responde como `/picks`.
  */
 async function rate(req: Request, env: Env, appid: string) {
   if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
@@ -192,8 +238,9 @@ async function rate(req: Request, env: Env, appid: string) {
   if (!steamid) return unauthorized();
   const limited = await throttle(env, steamid);
   if (limited) return limited;
-  const body = await req.json<{ rating?: unknown; review?: unknown; steam?: unknown }>().catch(() => null);
+  const body = await req.json<{ rating?: unknown; review?: unknown; steam?: unknown; playtime?: unknown }>().catch(() => null);
   const rating = body?.rating;
+  const playtime = body?.playtime ?? null;
   const steam = body?.steam ?? false;
   const review = typeof body?.review === "string" ? body.review.trim() || null : (body?.review ?? null);
   if (
@@ -201,7 +248,8 @@ async function rate(req: Request, env: Env, appid: string) {
     !(rating >= 1 && rating <= 5 && Number.isInteger(rating * 2)) ||
     !(review === null || (typeof review === "string" && review.length <= MAX_REVIEW)) ||
     typeof steam !== "boolean" ||
-    (steam && review === null)
+    (steam && review === null) ||
+    !(playtime === null || isPlaytime(playtime))
   ) {
     return new Response("calificación inválida", { status: 400 });
   }
@@ -212,11 +260,23 @@ async function rate(req: Request, env: Env, appid: string) {
       `INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?1, ?2, 'completed', ?3)
        ON CONFLICT (steam_id, appid) DO UPDATE SET status = excluded.status, replay = 0, updated_at = excluded.updated_at`,
     ).bind(steamid, Number(appid), now),
+    // `steam` no se apaga: la reseña de una vuelta anterior sigue en Steam y hay que borrarla al desmarcarlo.
     env.DB.prepare(
       `INSERT INTO reviews (steam_id, appid, rating, review, steam, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
        ON CONFLICT (steam_id, appid) DO UPDATE
-       SET rating = excluded.rating, review = excluded.review, steam = excluded.steam, updated_at = excluded.updated_at`,
+       SET rating = excluded.rating, review = excluded.review, steam = MAX(excluded.steam, reviews.steam), updated_at = excluded.updated_at`,
     ).bind(steamid, Number(appid), rating, review, steam ? 1 : 0, now),
+    // Sin vuelta en curso el LEFT JOIN no encuentra nada: queda sin meta y con las horas totales.
+    env.DB.prepare(
+      `INSERT INTO playthroughs (steam_id, appid, rating, review, goal_hours, played, started_at, finished_at)
+       SELECT ?1, ?2, ?3, ?4, n.goal_hours, IIF(n.appid IS NULL, ?5, MAX(0, ?5 - n.start_playtime)), n.started_at, ?6
+       FROM (SELECT 1) LEFT JOIN runs n ON n.steam_id = ?1 AND n.appid = ?2`,
+    ).bind(steamid, Number(appid), rating, review, playtime, now),
+    env.DB.prepare("DELETE FROM runs WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)),
+    env.DB.prepare(
+      `DELETE FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 AND id NOT IN
+         (SELECT id FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 ORDER BY id DESC LIMIT ?3)`,
+    ).bind(steamid, Number(appid), MAX_PLAYTHROUGHS),
   ]);
   const { results } = await picksOf(env, steamid).all();
   return Response.json(results);

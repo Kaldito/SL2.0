@@ -5,17 +5,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
-import type { Slot } from "@/lib/picks";
+import { hasRun, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { TwinMiniDice } from "./oracle-die";
 
 type ActiveCampaignCardProps = {
   label: string;
   slot: Slot;
   game: Game;
+  /** Como está guardado: si está en una vuelta, el progreso es el de la vuelta. */
+  pick?: Pick;
   completedHours: number;
-  completed: boolean;
-  /** Ya lo había terminado: no se vuelve a terminar, sólo se deja (y regresa a terminado). */
-  replay?: boolean;
   onComplete: () => void;
   onChange: () => void;
   onDrop: () => void;
@@ -31,16 +30,21 @@ export function ActiveCampaignCard({
   label,
   slot,
   game,
+  pick,
   completedHours,
-  completed,
-  replay,
   onComplete,
   onChange,
   onDrop,
 }: ActiveCampaignCardProps) {
   const isMain = slot === "main";
-  const targetMinutes = completedHours * 60;
-  const progressPct = targetMinutes > 0 ? Math.min(100, Math.round((game.playtime / targetMinutes) * 100)) : 100;
+  const run = hasRun(pick);
+  const { minutes, goalHours } = progressOf(game, pick, completedHours);
+  const targetMinutes = goalHours * 60;
+  const completed = minutes >= targetMinutes;
+  // Lo volvía a jugar desde antes de que las vueltas tuvieran meta: no se vuelve a terminar, sólo se deja (y regresa a terminado).
+  const legacyReplay = Boolean(pick?.replay) && !run;
+  const replay = run || legacyReplay;
+  const progressPct = targetMinutes > 0 ? Math.min(100, Math.round((minutes / targetMinutes) * 100)) : 100;
 
   return (
     <section aria-label={label} className="w-full text-left">
@@ -101,10 +105,16 @@ export function ActiveCampaignCard({
                   )}
                   {label}
                 </Badge>
-                {(completed || replay) && (
+                {replay && (
                   <Badge variant="completed">
                     <Trophy data-icon="inline-start" />
-                    {replay ? "Rejugando" : "Listo para trofeo"}
+                    Rejugando
+                  </Badge>
+                )}
+                {completed && !legacyReplay && (
+                  <Badge variant="completed">
+                    <Trophy data-icon="inline-start" />
+                    Listo para trofeo
                   </Badge>
                 )}
               </div>
@@ -121,7 +131,7 @@ export function ActiveCampaignCard({
             <div className="max-w-md space-y-1.5">
               <div className="flex items-center justify-between gap-2 type-caption tabular-nums">
                 <span className="text-muted-foreground">
-                  {hours(game.playtime)} / {num(completedHours)} h
+                  {hours(minutes)} / {num(goalHours)} h{run && " en esta vuelta"}
                 </span>
                 <span className={cn("font-medium", isMain ? "text-ember-text" : "text-teal-text")}>
                   {progressPct} %
@@ -141,7 +151,7 @@ export function ActiveCampaignCard({
             {/* Acciones */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. Al alcanzarla sólo se resalta. */}
-              {!replay && (
+              {!legacyReplay && (
                 <Button
                   variant={completed ? (isMain ? "ember" : "teal") : "secondary"}
                   size={isMain ? "default" : "sm"}

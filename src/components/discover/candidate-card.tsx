@@ -2,15 +2,18 @@ import { useCallback, useRef, useState, type PointerEvent } from "react";
 import { Ban, Flame, RotateCcw, Sparkles, Swords, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { PosterArtwork, RowThumbnail } from "@/components/library/game-artwork";
+import { StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
-import type { Slot } from "@/lib/picks";
+import { isFinished, type Pick, type Slot } from "@/lib/picks";
 import { steamPosterUrl } from "@/lib/steam-art";
 import { MiniOracleDie3D, TwinMiniDice } from "./oracle-die";
 
 type CandidateStageProps = {
   candidate: Game;
+  /** Lo que el usuario ya hizo con él: si lo terminó, sale con su calificación. */
+  pick?: Pick;
   slot: Slot;
   completedHours: number;
   canSave: boolean;
@@ -32,6 +35,7 @@ type CandidateStageProps = {
  */
 export function CandidateStage({
   candidate,
+  pick,
   slot,
   completedHours,
   canSave,
@@ -192,11 +196,19 @@ export function CandidateStage({
                     )}
                     {isMain ? "Destino Principal" : "Destino Secundario"}
                   </Badge>
-                  {completed && (
+                  {isFinished(pick) ? (
                     <Badge variant="completed">
                       <Trophy data-icon="inline-start" />
-                      Meta alcanzada
+                      Ya lo terminaste
+                      {pick?.rating != null && <StarRating value={pick.rating} starClassName="size-3" />}
                     </Badge>
+                  ) : (
+                    completed && (
+                      <Badge variant="completed">
+                        <Trophy data-icon="inline-start" />
+                        Meta alcanzada
+                      </Badge>
+                    )
                   )}
                 </div>
 

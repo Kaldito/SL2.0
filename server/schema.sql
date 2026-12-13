@@ -61,6 +61,54 @@ CREATE TABLE IF NOT EXISTS sidelined (
   PRIMARY KEY (steam_id, appid)
 );
 
+-- Los juegos que el usuario volvería a jugar: aunque los haya terminado o pasado su meta de horas, pueden volver a salir en
+-- Descubrir. Aparte de `picks`, como `unfinished`. `/picks` los devuelve con `replayable`.
+CREATE TABLE IF NOT EXISTS replayable (
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  appid      INTEGER NOT NULL,
+  -- Segundos Unix.
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, appid)
+);
+
+-- La vuelta en curso de un `main` o `secondary` que ya había terminado o pasado su meta: tiene meta propia y su progreso
+-- se mide desde las horas que tenía al empezar. Al calificarlo pasa a `playthroughs` y se borra.
+CREATE TABLE IF NOT EXISTS runs (
+  steam_id       TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  appid          INTEGER NOT NULL,
+  -- La meta de esta vuelta, en horas.
+  goal_hours     REAL NOT NULL,
+  -- Las horas totales que tenía en Steam al empezar, en minutos.
+  start_playtime INTEGER NOT NULL,
+  -- Segundos Unix.
+  started_at     INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, appid)
+);
+
+-- Cada vez que el usuario terminó un juego, con la calificación y la reseña de esa vez; `reviews` guarda sólo la última.
+-- Se borran con ella (al desmarcarlo o vetarlo). Como mucho `MAX_PLAYTHROUGHS` por juego (server/src/index.ts).
+CREATE TABLE IF NOT EXISTS playthroughs (
+  -- Da el orden.
+  id          INTEGER PRIMARY KEY,
+  steam_id    TEXT NOT NULL,
+  appid       INTEGER NOT NULL,
+  rating      REAL NOT NULL,
+  review      TEXT,
+  -- La meta de esa vuelta, en horas; NULL si no tenía una propia (la primera vez que lo terminó).
+  goal_hours  REAL,
+  -- Los minutos que jugó en esa vuelta (los totales, si no tenía meta propia); NULL si la app no los mandó.
+  played      INTEGER,
+  -- Segundos Unix; `started_at` es NULL si no tenía meta propia.
+  started_at  INTEGER,
+  finished_at INTEGER NOT NULL,
+  FOREIGN KEY (steam_id, appid) REFERENCES reviews (steam_id, appid) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS playthroughs_by_game ON playthroughs (steam_id, appid, id);
+-- Las calificaciones de antes de que existiera esta tabla cuentan como la primera vez. Se puede correr de nuevo sin duplicar.
+INSERT INTO playthroughs (steam_id, appid, rating, review, finished_at)
+SELECT r.steam_id, r.appid, r.rating, r.review, r.updated_at FROM reviews r
+WHERE NOT EXISTS (SELECT 1 FROM playthroughs t WHERE t.steam_id = r.steam_id AND t.appid = r.appid);
+
 -- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Se muestra en Perfil.
 CREATE TABLE IF NOT EXISTS actions (
   -- Da el orden: varias acciones caen en el mismo segundo.

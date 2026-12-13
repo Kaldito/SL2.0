@@ -24,7 +24,9 @@ import {
 import { useVirtualWindow } from "@/components/library/use-virtual-window";
 import { type Pick, type Slot, track } from "@/Discover";
 import { type Game, hours, num } from "@/lib/games";
-import { resolveSlot } from "@/lib/picks";
+import { hasRun, needsRun, resolveSlot } from "@/lib/picks";
+import { RateGameDialog } from "@/components/rate-game-dialog";
+import { choosePick, RunGoalDialog } from "@/components/run-goal-dialog";
 
 // Sin mayúsculas ni acentos, para que "pokemon" encuentre "Pokémon".
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -354,13 +356,13 @@ export const Library = memo(function Library({
     [games, picks],
   );
 
-  /** Guarda directamente el juego en la ranura (usado tras el Duelo de Relevo in-glass o con ranura libre). */
-  const commitSlot = useCallback(
-    async (g: Game, slot: Slot) => {
+  /** Guarda el juego en la ranura; con `goalHours`, empieza su vuelta. */
+  const saveSlot = useCallback(
+    async (g: Game, slot: Slot, goalHours?: number) => {
       setError(undefined);
       setBusy(true);
       try {
-        updatePicks(await invoke<Pick[] | null>("set_pick", { appid: g.appid, status: slot }));
+        updatePicks(await choosePick(g, slot, goalHours));
         track(`library_${slot}`, g.appid);
       } catch (e) {
         setError(String(e));
@@ -369,6 +371,31 @@ export const Library = memo(function Library({
       }
     },
     [updatePicks],
+  );
+
+  // Lo que falta antes de dejar `game` en `slot`: cerrar la vuelta de `closing`, el que ocupa el lugar, y luego ponerle
+  // meta a la vuelta de `game`, si la necesita.
+  const [slotFlow, setSlotFlow] = useState<{ game: Game; slot: Slot; closing?: Game } | null>(null);
+
+  /** Deja el juego en la ranura (tras el Duelo de Relevo in-glass o con ranura libre), con los pasos de `slotFlow` si hacen falta. */
+  const commitSlot = useCallback(
+    async (g: Game, slot: Slot) => {
+      const incumbent = picksRef.current?.find((p) => p.status === slot && p.appid !== g.appid);
+      const closing = hasRun(incumbent)
+        ? (gamesRef.current.find((x) => x.appid === incumbent!.appid) ?? {
+            appid: incumbent!.appid,
+            name: `App ${incumbent!.appid}`,
+            owned: false,
+            playtime: incumbent!.start_playtime ?? 0,
+          })
+        : undefined;
+      const pick = picksRef.current?.find((p) => p.appid === g.appid);
+      if (!closing && !needsRun(g, pick, completedHours)) return saveSlot(g, slot);
+      // Los pasos son diálogos aparte: la ficha se cierra para no apilarlos.
+      setInspectedAppId(null);
+      setSlotFlow({ game: g, slot, closing });
+    },
+    [completedHours, saveSlot],
   );
 
   const choose = useCallback(
@@ -408,7 +435,7 @@ export const Library = memo(function Library({
   const handleClear = useCallback((g: Game) => updateStatus(g, null), [updateStatus]);
 
   const setMark = useCallback(
-    async (g: Game, mark: "unfinished" | "sidelined", on: boolean) => {
+    async (g: Game, mark: "unfinished" | "sidelined" | "replayable", on: boolean) => {
       setError(undefined);
       setBusy(true);
       try {
@@ -423,6 +450,7 @@ export const Library = memo(function Library({
   );
   const handleUnfinished = useCallback((g: Game, on: boolean) => setMark(g, "unfinished", on), [setMark]);
   const handleSidelined = useCallback((g: Game, on: boolean) => setMark(g, "sidelined", on), [setMark]);
+  const handleReplayable = useCallback((g: Game, on: boolean) => setMark(g, "replayable", on), [setMark]);
 
   const canPick = Boolean(picks);
 
@@ -608,6 +636,34 @@ export const Library = memo(function Library({
         onClear={handleClear}
         onUnfinished={handleUnfinished}
         onSidelined={handleSidelined}
+        onReplayable={handleReplayable}
+      />
+
+      <RateGameDialog
+        game={slotFlow?.closing ?? null}
+        pick={slotFlow?.closing && pickByApp.get(slotFlow.closing.appid)}
+        // Al guardar ya se avanzó al siguiente paso (sin `closing`): sólo cancelar deja todo como estaba.
+        onOpenChange={(open) => !open && setSlotFlow((f) => (f?.closing ? null : f))}
+        onRated={(next) => {
+          updatePicks(next);
+          if (!slotFlow) return;
+          const { game, slot } = slotFlow;
+          if (needsRun(game, next?.find((p) => p.appid === game.appid), completedHours)) {
+            setSlotFlow({ game, slot });
+          } else {
+            setSlotFlow(null);
+            void saveSlot(game, slot);
+          }
+        }}
+      />
+      <RunGoalDialog
+        game={slotFlow && !slotFlow.closing ? slotFlow.game : null}
+        defaultHours={completedHours}
+        onOpenChange={(open) => !open && setSlotFlow(null)}
+        onConfirm={(goalHours) => {
+          if (slotFlow) void saveSlot(slotFlow.game, slotFlow.slot, goalHours);
+          setSlotFlow(null);
+        }}
       />
     </div>
   );

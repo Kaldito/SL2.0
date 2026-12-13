@@ -281,6 +281,19 @@ async fn set_sidelined(
     forget_rejected(&app, users::set_sidelined(SERVER, &token, appid, sidelined).await)
 }
 
+/// Marca que el usuario volvería a jugar un juego (puede volver a salir en Descubrir), o le quita la marca. Devuelve todos
+/// los elegidos.
+#[tauri::command]
+async fn set_replayable(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    replayable: bool,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::set_replayable(SERVER, &token, appid, replayable).await)
+}
+
 /// Marca un juego como terminado con su calificación y una reseña opcional. Devuelve todos los elegidos.
 #[tauri::command]
 async fn rate_game(
@@ -290,9 +303,24 @@ async fn rate_game(
     rating: f64,
     review: Option<String>,
     steam: bool,
+    playtime: u32,
 ) -> Result<Option<Vec<Pick>>, String> {
     let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
-    forget_rejected(&app, users::rate(SERVER, &token, appid, rating, review.as_deref(), steam).await)
+    forget_rejected(&app, users::rate(SERVER, &token, appid, rating, review.as_deref(), steam, playtime).await)
+}
+
+/// Empieza una vuelta de un juego principal o secundario con su propia meta de horas; `playtime`, las horas totales (en
+/// minutos) que tiene ahora. Devuelve todos los elegidos.
+#[tauri::command]
+async fn start_run(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    goal_hours: f64,
+    playtime: u32,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::start_run(SERVER, &token, appid, goal_hours, playtime).await)
 }
 
 /// Publica la reseña en Steam, pública y a nombre del usuario. No la guarda en el servidor: eso es `rate_game`.
@@ -466,7 +494,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, rate_game, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

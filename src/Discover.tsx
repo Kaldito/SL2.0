@@ -6,9 +6,10 @@ import { ActiveCampaignCard, SecondarySlotPrompt } from "@/components/discover/a
 import { CandidateStage } from "@/components/discover/candidate-card";
 import { OracleAltar } from "@/components/discover/oracle-die";
 import { RateGameDialog } from "@/components/rate-game-dialog";
+import { choosePick, RunGoalDialog } from "@/components/run-goal-dialog";
 import { emitBrandPulse } from "@/lib/brand-pulse";
 import { type Game, num } from "@/lib/games";
-import type { Pick, Slot } from "@/lib/picks";
+import { hasRun, needsRun, type Pick, type Slot } from "@/lib/picks";
 
 export type { Pick, Slot };
 
@@ -70,8 +71,10 @@ export function Discover({
   const [dieFace, setDieFace] = useState(6);
   const [vetoFlash, setVetoFlash] = useState(false);
   const [skippedTrail, setSkippedTrail] = useState<Game[]>([]);
-  // El juego que está calificando para terminarlo.
-  const [rating, setRating] = useState<Game | null>(null);
+  // El juego que está calificando para terminarlo y qué sigue después (p. ej. tirar otra vez, si iba a cambiarlo).
+  const [rating, setRating] = useState<{ game: Game; then?: () => void } | null>(null);
+  // El candidato al que le está poniendo la meta de su vuelta antes de aceptarlo.
+  const [goalFor, setGoalFor] = useState<Game | null>(null);
 
   const vetoTimerRef = useRef<number | undefined>(undefined);
 
@@ -103,7 +106,30 @@ export function Discover({
   useEffect(() => () => window.clearTimeout(vetoTimerRef.current), []);
 
   const isCompleted = useCallback((g: Game) => g.playtime >= completedHours * 60, [completedHours]);
-  const isReplay = (g: Game) => Boolean(picks?.find((p) => p.appid === g.appid)?.replay);
+  const pickOf = (g: Game) => picks?.find((p) => p.appid === g.appid);
+
+  /** Lo deja en `slot` (con su meta, si empieza una vuelta) y limpia la mesa. */
+  const accept = async (g: Game, target: Slot, goalHours?: number) => {
+    setError(undefined);
+    try {
+      updatePicks(await choosePick(g, target, goalHours));
+      track(`play_${target}`, g.appid);
+      setCandidate(undefined);
+      setWantSecondary(false);
+      setSkippedTrail([]);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  /** Quita el juego de su espacio. Si está en una vuelta, primero la cierra con su calificación (y ya queda terminado). */
+  const leave = async (g: Game, action: "change" | "drop", then?: () => void) => {
+    if (hasRun(pickOf(g))) return setRating({ game: g, then });
+    if (await save("set_pick", { appid: g.appid, status: null })) {
+      track(action, g.appid);
+      then?.();
+    }
+  };
 
   const inSlot = useCallback(
     (targetSlot: Slot) => {
@@ -129,8 +155,10 @@ export function Discover({
   const pool = useMemo(
     () =>
       games.filter((g) => {
-        // Uno marcado «aún no lo termino» sale aunque haya pasado la meta.
         const pick = picks?.find((p) => p.appid === g.appid);
+        // «Volvería a jugarlo» sale aunque lo haya terminado o pasado la meta, salvo que esté en juego, vetado o fuera de juego.
+        if (pick?.replayable) return !pick.sidelined && (pick.status === "completed" || pick.status === "unfinished");
+        // Uno marcado «aún no lo termino» sale aunque haya pasado la meta.
         return (!pick || pick.status === "unfinished") && !(skipCompleted && isCompleted(g) && !pick?.unfinished);
       }),
     [games, isCompleted, picks, skipCompleted],
@@ -231,22 +259,12 @@ export function Discover({
               label="Estás jugando"
               slot="main"
               game={main}
+              pick={pickOf(main)}
               completedHours={completedHours}
-              completed={isCompleted(main)}
-              replay={isReplay(main)}
-              onComplete={() => setRating(main)}
-              onChange={async () => {
-                // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
-                if (await save("set_pick", { appid: main.appid, status: null })) {
-                  track("change", main.appid);
-                  roll(pool);
-                }
-              }}
-              onDrop={async () => {
-                if (await save("set_pick", { appid: main.appid, status: null })) {
-                  track("drop", main.appid);
-                }
-              }}
+              onComplete={() => setRating({ game: main })}
+              // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
+              onChange={() => leave(main, "change", () => roll(pool.filter((g) => g.appid !== main.appid)))}
+              onDrop={() => leave(main, "drop")}
             />
           )}
 
@@ -255,22 +273,16 @@ export function Discover({
               label="Tu juego secundario"
               slot="secondary"
               game={secondary}
+              pick={pickOf(secondary)}
               completedHours={completedHours}
-              completed={isCompleted(secondary)}
-              replay={isReplay(secondary)}
-              onComplete={() => setRating(secondary)}
-              onChange={async () => {
-                if (await save("set_pick", { appid: secondary.appid, status: null })) {
-                  track("change", secondary.appid);
+              onComplete={() => setRating({ game: secondary })}
+              onChange={() =>
+                leave(secondary, "change", () => {
                   setWantSecondary(true);
-                  roll(pool);
-                }
-              }}
-              onDrop={async () => {
-                if (await save("set_pick", { appid: secondary.appid, status: null })) {
-                  track("drop", secondary.appid);
-                }
-              }}
+                  roll(pool.filter((g) => g.appid !== secondary.appid));
+                })
+              }
+              onDrop={() => leave(secondary, "drop")}
             />
           )}
 
@@ -344,6 +356,7 @@ export function Discover({
           {candidate ? (
             <CandidateStage
               candidate={candidate}
+              pick={picks?.find((p) => p.appid === candidate.appid)}
               slot={slot}
               completedHours={completedHours}
               canSave={Boolean(picks)}
@@ -351,14 +364,9 @@ export function Discover({
               dieFace={dieFace}
               vetoFlash={vetoFlash}
               skippedTrail={visibleTrail}
-              onAccept={async () => {
-                if (await save("set_pick", { appid: candidate.appid, status: slot })) {
-                  track(`play_${slot}`, candidate.appid);
-                  setCandidate(undefined);
-                  setWantSecondary(false);
-                  setSkippedTrail([]);
-                }
-              }}
+              onAccept={() =>
+                needsRun(candidate, pickOf(candidate), completedHours) ? setGoalFor(candidate) : accept(candidate, slot)
+              }
               onReroll={handleReroll}
               onBan={async () => {
                 if (await save("set_pick", { appid: candidate.appid, status: "banned" })) {
@@ -396,7 +404,24 @@ export function Discover({
         </p>
       )}
 
-      <RateGameDialog game={rating} onOpenChange={(open) => !open && setRating(null)} onRated={updatePicks} />
+      <RateGameDialog
+        game={rating?.game ?? null}
+        pick={rating ? pickOf(rating.game) : undefined}
+        onOpenChange={(open) => !open && setRating(null)}
+        onRated={(next) => {
+          updatePicks(next);
+          rating?.then?.();
+        }}
+      />
+      <RunGoalDialog
+        game={goalFor}
+        defaultHours={completedHours}
+        onOpenChange={(open) => !open && setGoalFor(null)}
+        onConfirm={(goalHours) => {
+          if (goalFor && slot) accept(goalFor, slot, goalHours);
+          setGoalFor(null);
+        }}
+      />
     </div>
   );
 }

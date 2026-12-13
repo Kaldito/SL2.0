@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Flame, Sparkles, Trophy, UserRound } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
-import { isFinished, type Pick } from "@/lib/picks";
+import { isFinished, type Pick, progressOf } from "@/lib/picks";
 
 export type SteamProfile = { name: string; avatar: string };
 
@@ -109,9 +109,11 @@ export function ProfileHero({
     }
 
     const completedCount = completedSet.size;
-    const mainProgress = main
-      ? targetMinutes > 0
-        ? Math.min(100, Math.round((main.playtime / targetMinutes) * 100))
+    // En una vuelta, el progreso del principal es el de la vuelta.
+    const run = main && progressOf(main, picks?.find((p) => p.appid === main.appid), completedHours);
+    const mainProgress = run
+      ? run.goalHours > 0
+        ? Math.min(100, Math.round((run.minutes / (run.goalHours * 60)) * 100))
         : 100
       : null;
     const libraryCompletionPct = countedGames > 0 ? Math.min(100, Math.round((completedCount / countedGames) * 100)) : 0;

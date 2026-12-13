@@ -134,15 +134,34 @@ test("calificar exige de 1 a 5 en medias estrellas y una reseña opcional de has
   expect((await call("PUT", "/picks/0/review", JSON.stringify({ rating: 4 }))).status).toBe(400);
 
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4.5, review: "  Buenísimo  " }))).status).toBe(200);
-  expect(bound.slice(-3, -1)).toEqual([
+  // El pick, la última reseña, esta vez en `playthroughs` (sin `playtime`, como las versiones viejas), cerrar la vuelta, el
+  // tope por juego y la lista.
+  expect(bound.slice(-6)).toEqual([
     [ME, 570, expect.any(Number)],
     [ME, 570, 4.5, "Buenísimo", 0, expect.any(Number)],
+    [ME, 570, 4.5, "Buenísimo", null, expect.any(Number)],
+    [ME, 570],
+    [ME, 570, 20],
+    [ME],
   ]);
   // Una reseña en blanco no se guarda.
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 1, review: "   " }));
-  expect(bound.at(-2)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
-  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, review: "Meh", steam: true }));
-  expect(bound.at(-2)).toEqual([ME, 570, 2, "Meh", 1, expect.any(Number)]);
+  expect(bound.at(-5)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, review: "Meh", steam: true, playtime: 600 }));
+  expect(bound.slice(-5, -3)).toEqual([
+    [ME, 570, 2, "Meh", 1, expect.any(Number)],
+    [ME, 570, 2, "Meh", 600, expect.any(Number)],
+  ]);
+  expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, playtime: 1.5 }))).status).toBe(400);
+});
+
+test("empezar una vuelta exige una meta y las horas que lleva", async () => {
+  const { call, bound } = await worker(99);
+  for (const body of [{ goal_hours: 0, playtime: 60 }, { goal_hours: "10", playtime: 60 }, { goal_hours: 10 }, { goal_hours: 10, playtime: -1 }, null]) {
+    expect((await call("PUT", "/picks/570/run", JSON.stringify(body))).status).toBe(400);
+  }
+  expect((await call("PUT", "/picks/570/run", JSON.stringify({ goal_hours: 12.5, playtime: 600 }))).status).toBe(200);
+  expect(bound.slice(-2)).toEqual([[ME, 570, 12.5, 600, expect.any(Number)], [ME]]);
 });
 
 test("volver a jugar uno terminado conserva su calificación; vetarlo la borra", async () => {
@@ -170,8 +189,10 @@ test("marcar «aún no lo termino» y quitarlo responden con la lista y gastan u
   expect((await call("GET", "/picks/570/unfinished")).status).toBe(404);
   await call("PUT", "/picks/570/sidelined");
   expect(bound.slice(-2)).toEqual([[ME, 570, expect.any(Number)], [ME]]);
+  await call("PUT", "/picks/570/replayable");
+  expect(bound.slice(-2)).toEqual([[ME, 570, expect.any(Number)], [ME]]);
   expect((await call("PUT", "/picks/570/otra")).status).toBe(404);
-  expect(writes).toEqual([ME, ME, ME]);
+  expect(writes).toEqual([ME, ME, ME, ME]);
 });
 
 test("el historial se lee sin gastar escrituras", async () => {
