@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { ArrowUpRight, Flame, Sparkles, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
-import { type Pick, resolveSlot } from "@/lib/picks";
+import { type Pick, progressOf, resolveSlot } from "@/lib/picks";
 
 type NowPlayingCapsuleProps = {
   games: Game[];
@@ -63,9 +63,11 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
   );
 
   if (main) {
-    const targetMinutes = completedHours * 60;
-    const progress = targetMinutes > 0 ? Math.min(100, Math.round((main.playtime / targetMinutes) * 100)) : 100;
-    const completed = main.playtime >= targetMinutes;
+    // En una vuelta, las horas y la meta son las de la vuelta.
+    const { minutes, goalHours } = progressOf(main, picks?.find((p) => p.status === "main"), completedHours);
+    const targetMinutes = goalHours * 60;
+    const progress = targetMinutes > 0 ? Math.min(100, Math.round((minutes / targetMinutes) * 100)) : 100;
+    const completed = minutes >= targetMinutes;
 
     return (
       <div className={wrapperClass} aria-hidden={hidden}>
@@ -87,7 +89,7 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
                 ·
               </span>
               <span className="type-caption text-muted-foreground tabular-nums">
-                {hours(main.playtime)} / {num(completedHours)} h
+                {hours(minutes)} / {num(goalHours)} h
               </span>
             </div>
             <p className="truncate type-label text-foreground">{main.name}</p>

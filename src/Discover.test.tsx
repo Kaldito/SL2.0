@@ -9,7 +9,16 @@ const games = [
   { appid: 620, name: "Portal 2", owned: true, playtime: 120 },
 ];
 
-type Pick = { appid: number; status: string; unfinished?: boolean };
+type Pick = {
+  appid: number;
+  status: string;
+  unfinished?: boolean;
+  replayable?: boolean;
+  replay?: boolean;
+  rating?: number;
+  goal_hours?: number;
+  start_playtime?: number;
+};
 
 /** El historial de acciones que se mandó al servidor. */
 let logged: unknown[] = [];
@@ -25,6 +34,18 @@ function server(picks: Pick[] | null = []) {
       const { appid, status = "completed" } = args as Pick;
       calls.push(args);
       picks = picks!.filter((p) => p.appid !== appid).concat(status ? [{ appid, status }] : []);
+      return picks;
+    }
+    if (cmd === "start_run") {
+      const { appid, goalHours, playtime } = args as { appid: number; goalHours: number; playtime: number };
+      calls.push(args);
+      picks = picks!.map((p) => (p.appid === appid ? { ...p, goal_hours: goalHours, start_playtime: playtime } : p));
+      return picks;
+    }
+    if (cmd === "set_replayable") {
+      const { appid, replayable } = args as Pick;
+      calls.push(args);
+      picks = picks!.map((p) => (p.appid === appid ? { ...p, replayable } : p));
       return picks;
     }
   });
@@ -67,13 +88,17 @@ test("vetar guarda el juego y tira otra vez; aceptar lo deja como principal y ya
   expect(await screen.findByText("Portal")).toBeTruthy();
   expect(screen.getByText(/entre tus 2 juegos/)).toBeTruthy();
 
+  // Portal ya llegó a la meta (10 h): antes de aceptarlo pide la meta de esta vuelta, con la de siempre puesta.
   fireEvent.click(screen.getByRole("button", { name: "¡Me lo juego hasta el final!" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
   const playing = await screen.findByRole("region", { name: "Estás jugando" });
   expect(playing.textContent).toContain("Portal");
+  expect(playing.textContent).toContain("0 h / 10 h en esta vuelta");
   expect(screen.queryByRole("button", { name: "Elige por mí" })).toBeNull();
   expect(calls).toEqual([
     { appid: 6850, status: "banned" },
     { appid: 400, status: "main" },
+    { appid: 400, goalHours: 10, playtime: 600 },
   ]);
   await waitFor(() =>
     expect(logged).toEqual([
@@ -109,9 +134,9 @@ test("con principal y secundario no se puede tirar; se puede terminar aunque no 
   expect(secondaryDone.disabled).toBe(false);
   fireEvent.click(mainDone);
   fireEvent.click(await screen.findByRole("radio", { name: "1 estrella" }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
-  expect(calls.at(-1)).toEqual({ appid: 400, rating: 1, review: null, steam: false });
+  expect(calls.at(-1)).toEqual({ appid: 400, rating: 1, review: null, steam: false, playtime: 600 });
 
   fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
   // Portal 2 vuelve a poder salir; Portal ya está terminado. No se tira solo.
@@ -154,7 +179,7 @@ test("el dado 3D, Espacio y el rastro de descartados permiten tirar, rescatar y 
 });
 
 test("un juego terminado que vuelve a jugar no se puede volver a terminar, sólo dejar", async () => {
-  const calls = server([{ appid: 620, status: "main", replay: true } as Pick]);
+  const calls = server([{ appid: 620, status: "main", replay: true }]);
 
   render(<Discover games={games} completedHours={10} />);
   const main = await screen.findByRole("region", { name: "Estás jugando" });
@@ -176,4 +201,96 @@ test("uno marcado «aún no lo termino» entra en los sin completar aunque pase 
   render(<Discover games={games} completedHours={10} />);
   expect(await screen.findByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
   localStorage.removeItem("skipCompleted");
+});
+
+test("uno que volvería a jugar sale aunque esté terminado o pase la meta, con su calificación", async () => {
+  localStorage.setItem("skipCompleted", "true");
+  // Portal está terminado y pasa la meta; Portal 2 también tiene la marca, pero está vetado.
+  server([
+    { appid: 400, status: "completed", replayable: true, rating: 4 },
+    { appid: 620, status: "banned", replayable: true },
+  ]);
+  random.mockReturnValue(0.99);
+
+  render(<Discover games={games} completedHours={10} />);
+  expect(await screen.findByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Elige por mí" }));
+  expect(await screen.findByText("Ya lo terminaste")).toBeTruthy();
+  expect(screen.getByRole("img", { name: "4 estrellas de 5" })).toBeTruthy();
+  localStorage.removeItem("skipCompleted");
+});
+
+test("al terminarlo se puede marcar que lo volvería a jugar y vuelve a salir en Descubrir", async () => {
+  const calls = server([{ appid: 400, status: "main" }]);
+
+  render(<Discover games={games} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "4 estrellas" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Volvería a jugarlo/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
+
+  await screen.findByText(/entre tus 3 juegos/);
+  expect(calls.slice(-2)).toEqual([
+    { appid: 400, rating: 4, review: null, steam: false, playtime: 600 },
+    { appid: 400, replayable: true },
+  ]);
+});
+
+test("en una vuelta el progreso es el de la vuelta y dejarla pide calificarla en vez de quitarla sin más", async () => {
+  // Portal (10 h en total) empezó esta vuelta con 8 h y una meta de 5 h.
+  const calls = server([{ appid: 400, status: "main", replay: true, goal_hours: 5, start_playtime: 480 }]);
+
+  render(<Discover games={games} completedHours={10} />);
+  const playing = await screen.findByRole("region", { name: "Estás jugando" });
+  expect(playing.textContent).toContain("Rejugando");
+  expect(playing.textContent).toContain("2 h / 5 h en esta vuelta");
+  expect(playing.textContent).toContain("40 %");
+
+  fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
+  expect(await screen.findByText("¿Qué tal esta vuelta de Portal?")).toBeTruthy();
+  expect(screen.getByText(/Jugaste 2 h de tu meta de 5 h/)).toBeTruthy();
+  expect(calls).toEqual([]);
+  fireEvent.click(screen.getByRole("radio", { name: "3 estrellas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
+  expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
+  expect(calls).toEqual([{ appid: 400, rating: 3, review: null, steam: false, playtime: 600 }]);
+});
+
+test("la Cámara de Consagración centrada permite media estrella (0.5★), se cierra sola al terminar y deja pasar el Secundario a Principal", async () => {
+  const calls = server([
+    { appid: 400, status: "main" },
+    { appid: 620, status: "secondary" },
+  ]);
+
+  render(<Discover games={games} completedHours={10} />);
+  const [mainDone] = await screen.findAllByRole("button", { name: "¡Lo terminé!" });
+  fireEvent.click(mainDone);
+
+  // Abre la Cámara de Consagración centrada en el viewport (DialogPortal), y Escape permite cerrarla sin guardar.
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("¿Qué te pareció Portal?");
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // Reabre la Cámara, verifica media estrella (0.5★), luego prueba Obra Maestra (5★ -> Edición Foil) y consagra.
+  fireEvent.click(screen.getAllByRole("button", { name: "¡Lo terminé!" })[0]);
+  fireEvent.click(screen.getByRole("radio", { name: "0.5 estrellas" }));
+  expect(screen.getByText("Olvidable")).toBeTruthy();
+  expect(screen.getByText("0.5 / 5")).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "5 estrellas" }));
+  expect(screen.getByText("Obra maestra")).toBeTruthy();
+  expect(screen.getByText("Edición Foil")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
+
+  // El juego terminado desaparece solo de Descubrir sin tarjetas residuales, y el Secundario ofrece subir a Principal.
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("region", { name: "Estás jugando" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Pasar a principal" }));
+
+  const promotedMain = await screen.findByRole("region", { name: "Estás jugando" });
+  expect(promotedMain.textContent).toContain("Portal 2");
+  expect(calls).toEqual([
+    { appid: 400, rating: 5, review: null, steam: false, playtime: 600 },
+    { appid: 620, status: "main" },
+  ]);
 });

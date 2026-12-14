@@ -173,6 +173,7 @@ export function Profile({
             main={main}
             secondary={secondary}
             games={games}
+            picks={picks}
             completedHours={completedHours}
             other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}

@@ -6,9 +6,10 @@ import { ActiveCampaignCard, SecondarySlotPrompt } from "@/components/discover/a
 import { CandidateStage } from "@/components/discover/candidate-card";
 import { OracleAltar } from "@/components/discover/oracle-die";
 import { RateGameDialog } from "@/components/rate-game-dialog";
+import { choosePick, RunGoalDialog } from "@/components/run-goal-dialog";
 import { emitBrandPulse } from "@/lib/brand-pulse";
 import { type Game, num } from "@/lib/games";
-import type { Pick, Slot } from "@/lib/picks";
+import { hasRun, needsRun, type Pick, type Slot } from "@/lib/picks";
 
 export type { Pick, Slot };
 
@@ -39,10 +40,18 @@ export const track = (action: Action, appid?: number) => {
   queue = queue.then(() => invoke<void>("log_action", { action, appid }).catch((e) => console.warn("historial:", e)));
 };
 
+type EclipseState = {
+  slot: Slot;
+  game: Game;
+  origin?: { x: number; y: number };
+  then?: () => void;
+};
+
 /**
  * Pestaña Descubrir — «El Oráculo Cinético»:
  * escenario espacial en 3 actos (Altar con dado 3D en Liquid Glass, Carta del Destino con
- * portada 2:3 interactiva y rastro rescatable, y Altar de Campaña Activa Principal/Secundario).
+ * portada 2:3 interactiva y rastro rescatable, y Altar de Campaña Activa Principal/Secundario
+ * con Modo Eclipse in-situ y Tarjeta de Legado al consagrar un juego).
  */
 export function Discover({
   games,
@@ -70,8 +79,11 @@ export function Discover({
   const [dieFace, setDieFace] = useState(6);
   const [vetoFlash, setVetoFlash] = useState(false);
   const [skippedTrail, setSkippedTrail] = useState<Game[]>([]);
-  // El juego que está calificando para terminarlo.
-  const [rating, setRating] = useState<Game | null>(null);
+  // Cámara de Consagración centrada en ventana para cerrar campaña o vuelta activa.
+  const [eclipse, setEclipse] = useState<EclipseState | null>(null);
+  const [promotingSecondary, setPromotingSecondary] = useState(false);
+  // El candidato al que le está poniendo la meta de su vuelta antes de aceptarlo.
+  const [goalFor, setGoalFor] = useState<Game | null>(null);
 
   const vetoTimerRef = useRef<number | undefined>(undefined);
 
@@ -103,7 +115,39 @@ export function Discover({
   useEffect(() => () => window.clearTimeout(vetoTimerRef.current), []);
 
   const isCompleted = useCallback((g: Game) => g.playtime >= completedHours * 60, [completedHours]);
-  const isReplay = (g: Game) => Boolean(picks?.find((p) => p.appid === g.appid)?.replay);
+  const pickOf = (g: Game) => picks?.find((p) => p.appid === g.appid);
+
+  /** Lo deja en `slot` (con su meta, si empieza una vuelta) y limpia la mesa. */
+  const accept = async (g: Game, target: Slot, goalHours?: number) => {
+    setError(undefined);
+    try {
+      updatePicks(await choosePick(g, target, goalHours));
+      track(`play_${target}`, g.appid);
+      setCandidate(undefined);
+      setWantSecondary(false);
+      setSkippedTrail([]);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  /** Quita el juego de su espacio. Si está en una vuelta, primero abre la Cámara de Consagración centrada en ventana. */
+  const leave = async (
+    g: Game,
+    targetSlot: Slot,
+    action: "change" | "drop",
+    origin?: { x: number; y: number },
+    then?: () => void,
+  ) => {
+    if (hasRun(pickOf(g))) {
+      setEclipse({ slot: targetSlot, game: g, origin, then });
+      return;
+    }
+    if (await save("set_pick", { appid: g.appid, status: null })) {
+      track(action, g.appid);
+      then?.();
+    }
+  };
 
   const inSlot = useCallback(
     (targetSlot: Slot) => {
@@ -129,8 +173,10 @@ export function Discover({
   const pool = useMemo(
     () =>
       games.filter((g) => {
-        // Uno marcado «aún no lo termino» sale aunque haya pasado la meta.
         const pick = picks?.find((p) => p.appid === g.appid);
+        // «Volvería a jugarlo» sale aunque lo haya terminado o pasado la meta, salvo que esté en juego, vetado o fuera de juego.
+        if (pick?.replayable) return !pick.sidelined && (pick.status === "completed" || pick.status === "unfinished");
+        // Uno marcado «aún no lo termino» sale aunque haya pasado la meta.
         return (!pick || pick.status === "unfinished") && !(skipCompleted && isCompleted(g) && !pick?.unfinished);
       }),
     [games, isCompleted, picks, skipCompleted],
@@ -145,10 +191,10 @@ export function Discover({
     [candidate?.appid, pool, skippedTrail],
   );
 
-  // Ilumina el fondo ambiental con el candidato actual o el juego activo.
+  // Ilumina el fondo ambiental con el juego en consagración, el candidato actual o el juego activo.
   useEffect(() => {
-    onAmbientAppChange?.(candidate?.appid ?? main?.appid ?? secondary?.appid ?? null);
-  }, [candidate?.appid, main?.appid, secondary?.appid, onAmbientAppChange]);
+    onAmbientAppChange?.(eclipse?.game.appid ?? candidate?.appid ?? main?.appid ?? secondary?.appid ?? null);
+  }, [candidate?.appid, eclipse?.game.appid, main?.appid, secondary?.appid, onAmbientAppChange]);
 
   const roll = useCallback((from: Game[]) => {
     const g = from[Math.floor(Math.random() * from.length)];
@@ -184,9 +230,23 @@ export function Discover({
     [candidate],
   );
 
-  // Atajo táctil `Espacio` para tirar / volver a tirar cuando el Oráculo está visible.
+  const handlePromoteSecondary = useCallback(async () => {
+    if (!secondary || promotingSecondary) return;
+    setPromotingSecondary(true);
+    setError(undefined);
+    try {
+      if (await save("set_pick", { appid: secondary.appid, status: "main" })) {
+        track("play_main", secondary.appid);
+        setCandidate(undefined);
+      }
+    } finally {
+      setPromotingSecondary(false);
+    }
+  }, [promotingSecondary, save, secondary]);
+
+  // Atajo táctil `Espacio` para tirar / volver a tirar cuando el Oráculo está visible y no hay Eclipse activo.
   useEffect(() => {
-    if (!slot) return;
+    if (!slot || eclipse) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target;
@@ -210,7 +270,7 @@ export function Discover({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [candidate, handleReroll, pool, roll, slot]);
+  }, [candidate, eclipse, handleReroll, pool, slot]);
 
   if (picks === undefined && !displayError) {
     return (
@@ -231,22 +291,15 @@ export function Discover({
               label="Estás jugando"
               slot="main"
               game={main}
+              pick={pickOf(main)}
               completedHours={completedHours}
-              completed={isCompleted(main)}
-              replay={isReplay(main)}
-              onComplete={() => setRating(main)}
-              onChange={async () => {
-                // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
-                if (await save("set_pick", { appid: main.appid, status: null })) {
-                  track("change", main.appid);
-                  roll(pool);
-                }
-              }}
-              onDrop={async () => {
-                if (await save("set_pick", { appid: main.appid, status: null })) {
-                  track("drop", main.appid);
-                }
-              }}
+              eclipseActiveElsewhere={Boolean(eclipse)}
+              onComplete={(origin) => setEclipse({ slot: "main", game: main, origin })}
+              // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
+              onChange={(origin) =>
+                leave(main, "main", "change", origin, () => roll(pool.filter((g) => g.appid !== main.appid)))
+              }
+              onDrop={(origin) => leave(main, "main", "drop", origin)}
             />
           )}
 
@@ -255,22 +308,18 @@ export function Discover({
               label="Tu juego secundario"
               slot="secondary"
               game={secondary}
+              pick={pickOf(secondary)}
               completedHours={completedHours}
-              completed={isCompleted(secondary)}
-              replay={isReplay(secondary)}
-              onComplete={() => setRating(secondary)}
-              onChange={async () => {
-                if (await save("set_pick", { appid: secondary.appid, status: null })) {
-                  track("change", secondary.appid);
+              eclipseActiveElsewhere={Boolean(eclipse)}
+              onPromoteToMain={!main && !promotingSecondary ? handlePromoteSecondary : undefined}
+              onComplete={(origin) => setEclipse({ slot: "secondary", game: secondary, origin })}
+              onChange={(origin) =>
+                leave(secondary, "secondary", "change", origin, () => {
                   setWantSecondary(true);
-                  roll(pool);
-                }
-              }}
-              onDrop={async () => {
-                if (await save("set_pick", { appid: secondary.appid, status: null })) {
-                  track("drop", secondary.appid);
-                }
-              }}
+                  roll(pool.filter((g) => g.appid !== secondary.appid));
+                })
+              }
+              onDrop={(origin) => leave(secondary, "secondary", "drop", origin)}
             />
           )}
 
@@ -286,19 +335,11 @@ export function Discover({
       )}
 
       {/* Actos I y II: El Oráculo Cinético (Altar 3D -> Carta del Destino) */}
-      {slot && (
-        <section
-          data-slot={slot}
-          className="oracle-stage flex w-full flex-col items-center gap-7 text-center"
-        >
+      {slot && !eclipse && (
+        <section data-slot={slot} className="oracle-stage flex w-full flex-col items-center gap-7 text-center">
           {/* Cabecera editorial directa sobre el lienzo */}
           <div className="flex max-w-xl flex-col items-center gap-2">
-            <span
-              className={cn(
-                "type-eyebrow",
-                slot === "main" ? "text-ember-text" : "text-teal-text",
-              )}
-            >
+            <span className={cn("type-eyebrow", slot === "main" ? "text-ember-text" : "text-teal-text")}>
               {slot === "main" ? "Oráculo · Juego Principal" : "Oráculo · Juego Secundario"}
             </span>
             <h2 className="type-hero text-foreground">
@@ -344,6 +385,7 @@ export function Discover({
           {candidate ? (
             <CandidateStage
               candidate={candidate}
+              pick={picks?.find((p) => p.appid === candidate.appid)}
               slot={slot}
               completedHours={completedHours}
               canSave={Boolean(picks)}
@@ -351,14 +393,9 @@ export function Discover({
               dieFace={dieFace}
               vetoFlash={vetoFlash}
               skippedTrail={visibleTrail}
-              onAccept={async () => {
-                if (await save("set_pick", { appid: candidate.appid, status: slot })) {
-                  track(`play_${slot}`, candidate.appid);
-                  setCandidate(undefined);
-                  setWantSecondary(false);
-                  setSkippedTrail([]);
-                }
-              }}
+              onAccept={() =>
+                needsRun(candidate, pickOf(candidate), completedHours) ? setGoalFor(candidate) : accept(candidate, slot)
+              }
               onReroll={handleReroll}
               onBan={async () => {
                 if (await save("set_pick", { appid: candidate.appid, status: "banned" })) {
@@ -396,7 +433,28 @@ export function Discover({
         </p>
       )}
 
-      <RateGameDialog game={rating} onOpenChange={(open) => !open && setRating(null)} onRated={updatePicks} />
+      <RateGameDialog
+        game={eclipse?.game ?? null}
+        pick={eclipse ? pickOf(eclipse.game) : undefined}
+        completedHours={completedHours}
+        launchOrigin={eclipse?.origin}
+        onOpenChange={(open) => !open && setEclipse(null)}
+        onRated={updatePicks}
+        onConsecrated={() => {
+          const afterAction = eclipse?.then;
+          setEclipse(null);
+          afterAction?.();
+        }}
+      />
+      <RunGoalDialog
+        game={goalFor}
+        defaultHours={completedHours}
+        onOpenChange={(open) => !open && setGoalFor(null)}
+        onConfirm={(goalHours) => {
+          if (goalFor && slot) accept(goalFor, slot, goalHours);
+          setGoalFor(null);
+        }}
+      />
     </div>
   );
 }

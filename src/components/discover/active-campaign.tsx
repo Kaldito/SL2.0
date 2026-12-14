@@ -1,25 +1,35 @@
-import { Flame, Plus, RefreshCw, Trophy, X } from "lucide-react";
+import type { MouseEvent } from "react";
+import { ArrowUpRight, Flame, Plus, RefreshCw, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
-import type { Slot } from "@/lib/picks";
+import { hasRun, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { TwinMiniDice } from "./oracle-die";
 
 type ActiveCampaignCardProps = {
   label: string;
   slot: Slot;
   game: Game;
+  /** Como está guardado: si está en una vuelta, el progreso es el de la vuelta. */
+  pick?: Pick;
   completedHours: number;
-  completed: boolean;
-  /** Ya lo había terminado: no se vuelve a terminar, sólo se deja (y regresa a terminado). */
-  replay?: boolean;
-  onComplete: () => void;
-  onChange: () => void;
-  onDrop: () => void;
+  /** Atenúa el CTA Ember mientras la Cámara de Consagración está abierta encima. */
+  eclipseActiveElsewhere?: boolean;
+  /** En el juego secundario cuando el puesto principal quedó libre: ofrece subirlo a principal en un clic. */
+  onPromoteToMain?: () => void;
+  onComplete: (origin?: { x: number; y: number }) => void;
+  onChange: (origin?: { x: number; y: number }) => void;
+  onDrop: (origin?: { x: number; y: number }) => void;
 };
+
+function eventOrigin(e: MouseEvent<HTMLElement>): { x: number; y: number } | undefined {
+  if (e.clientX || e.clientY) return { x: e.clientX, y: e.clientY };
+  const rect = e.currentTarget.getBoundingClientRect();
+  return rect.width || rect.height ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined;
+}
 
 /**
  * Acto III — Campaña Activa:
@@ -31,16 +41,23 @@ export function ActiveCampaignCard({
   label,
   slot,
   game,
+  pick,
   completedHours,
-  completed,
-  replay,
+  eclipseActiveElsewhere = false,
+  onPromoteToMain,
   onComplete,
   onChange,
   onDrop,
 }: ActiveCampaignCardProps) {
   const isMain = slot === "main";
-  const targetMinutes = completedHours * 60;
-  const progressPct = targetMinutes > 0 ? Math.min(100, Math.round((game.playtime / targetMinutes) * 100)) : 100;
+  const run = hasRun(pick);
+  const { minutes, goalHours } = progressOf(game, pick, completedHours);
+  const targetMinutes = goalHours * 60;
+  const completed = minutes >= targetMinutes;
+  // Lo volvía a jugar desde antes de que las vueltas tuvieran meta: no se vuelve a terminar, sólo se deja (y regresa a terminado).
+  const legacyReplay = Boolean(pick?.replay) && !run;
+  const replay = run || legacyReplay;
+  const progressPct = targetMinutes > 0 ? Math.min(100, Math.round((minutes / targetMinutes) * 100)) : 100;
 
   return (
     <section aria-label={label} className="w-full text-left">
@@ -101,10 +118,16 @@ export function ActiveCampaignCard({
                   )}
                   {label}
                 </Badge>
-                {(completed || replay) && (
+                {replay && (
                   <Badge variant="completed">
                     <Trophy data-icon="inline-start" />
-                    {replay ? "Rejugando" : "Listo para trofeo"}
+                    Rejugando
+                  </Badge>
+                )}
+                {completed && !legacyReplay && (
+                  <Badge variant="completed">
+                    <Trophy data-icon="inline-start" />
+                    Listo para trofeo
                   </Badge>
                 )}
               </div>
@@ -121,7 +144,7 @@ export function ActiveCampaignCard({
             <div className="max-w-md space-y-1.5">
               <div className="flex items-center justify-between gap-2 type-caption tabular-nums">
                 <span className="text-muted-foreground">
-                  {hours(game.playtime)} / {num(completedHours)} h
+                  {hours(minutes)} / {num(goalHours)} h{run && " en esta vuelta"}
                 </span>
                 <span className={cn("font-medium", isMain ? "text-ember-text" : "text-teal-text")}>
                   {progressPct} %
@@ -141,21 +164,32 @@ export function ActiveCampaignCard({
             {/* Acciones */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. Al alcanzarla sólo se resalta. */}
-              {!replay && (
+              {!legacyReplay && (
                 <Button
-                  variant={completed ? (isMain ? "ember" : "teal") : "secondary"}
+                  variant={completed && !eclipseActiveElsewhere ? (isMain ? "ember" : "teal") : "secondary"}
                   size={isMain ? "default" : "sm"}
-                  onClick={onComplete}
+                  onClick={(e) => onComplete(eventOrigin(e))}
                 >
                   <Trophy data-icon="inline-start" />
                   ¡Lo terminé!
                 </Button>
               )}
-              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={onChange}>
+              {!isMain && onPromoteToMain && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onPromoteToMain}
+                  className="border-ember/35 bg-ember-soft/60 text-ember-text hover:border-ember/55 hover:bg-ember-soft"
+                >
+                  <ArrowUpRight data-icon="inline-start" />
+                  Pasar a principal
+                </Button>
+              )}
+              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={(e) => onChange(eventOrigin(e))}>
                 <RefreshCw data-icon="inline-start" />
                 Cambiar de juego
               </Button>
-              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={onDrop}>
+              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={(e) => onDrop(eventOrigin(e))}>
                 <X data-icon="inline-start" />
                 Dejar de jugarlo
               </Button>

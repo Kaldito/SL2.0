@@ -1,13 +1,13 @@
 import { Star } from "lucide-react";
 import { RowThumbnail } from "@/components/library/game-artwork";
-import { StarRating } from "@/components/rate-game-dialog";
+import { PlaythroughList, StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { type Game, num } from "@/lib/games";
 import type { Pick } from "@/lib/picks";
 import type { SpotlightTone } from "./campaign-stage";
 
-/** Los juegos que calificó al terminarlos, del mejor calificado al peor, con su reseña. */
+/** Los juegos que calificó al terminarlos, del mejor calificado al peor (por la última vez), con su reseña o todas sus vueltas. */
 export function GameReviews({
   games,
   picks,
@@ -76,8 +76,10 @@ export function GameReviews({
                     <StarRating value={p.rating} />
                   </span>
                 </div>
-                {p.review && (
-                  <p className="type-body break-words whitespace-pre-line text-muted-foreground">{p.review}</p>
+                {(p.history?.length ?? 0) > 1 ? (
+                  <PlaythroughList history={p.history!} />
+                ) : (
+                  p.review && <p className="type-body break-words whitespace-pre-line text-muted-foreground">{p.review}</p>
                 )}
               </div>
             </li>

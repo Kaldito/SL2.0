@@ -39,6 +39,19 @@ function server(picks: Pick[] | null, answer = "Cambiar") {
       picks = picks!.filter((p) => p.appid !== appid).concat(sidelined ? ({ appid, status: "sidelined", sidelined } as Pick) : []);
       return picks;
     }
+    if (cmd === "start_run") {
+      const { appid, goalHours, playtime } = args as { appid: number; goalHours: number; playtime: number };
+      saved.push(args);
+      picks = picks!.map((p) => (p.appid === appid ? ({ ...p, goal_hours: goalHours, start_playtime: playtime } as Pick) : p));
+      return picks;
+    }
+    if (cmd === "set_replayable") {
+      const { appid, replayable } = args as { appid: number; replayable: boolean };
+      saved.push(args);
+      // Como la D1: sin otro estado, sale como `unfinished` sin la marca `unfinished`.
+      picks = picks!.filter((p) => p.appid !== appid).concat(replayable ? ({ appid, status: "unfinished", replayable } as Pick) : []);
+      return picks;
+    }
     if (cmd === "rate_game") {
       const { appid, rating, review, steam } = args as { appid: number; rating: number; review: string | null; steam: boolean };
       saved.push(args);
@@ -54,10 +67,12 @@ test("con el lugar libre elige el juego sin preguntar y lo guarda en el historia
 
   render(<Library games={games} />);
   fireEvent.click(await screen.findByRole("button", { name: "Elegir Portal como juego secundario" }));
+  // Portal ya llegó a la meta (10 h): pide la meta de esta vuelta.
+  fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
   // El que ocupa el lugar lleva la etiqueta en vez del botón.
   await waitFor(() => expect(screen.queryByRole("button", { name: "Elegir Portal como juego secundario" })).toBeNull());
   expect(asked).toEqual([]);
-  expect(saved).toEqual([{ appid: 400, status: "secondary" }]);
+  expect(saved).toEqual([{ appid: 400, status: "secondary" }, { appid: 400, goalHours: 10, playtime: 600 }]);
   await waitFor(() => expect(logged).toEqual([{ action: "library_secondary", appid: 400 }]));
 });
 
@@ -66,10 +81,11 @@ test("si ya había un principal pide confirmación antes de reemplazarlo", async
 
   render(<Library games={games} />);
   fireEvent.click(await screen.findByRole("button", { name: "Elegir Portal como juego principal" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Elegir Portal como juego principal" })).toBeNull());
   expect(screen.getByRole("button", { name: "Elegir Hitman 2: Silent Assassin como juego principal" })).toBeTruthy();
   expect(asked).toEqual(["Tu juego principal es Hitman 2: Silent Assassin. ¿Lo cambias por Portal?"]);
-  expect(saved).toEqual([{ appid: 400, status: "main" }]);
+  expect(saved).toEqual([{ appid: 400, status: "main" }, { appid: 400, goalHours: 10, playtime: 600 }]);
   await waitFor(() => expect(logged).toEqual([{ action: "library_main", appid: 400 }]));
 });
 
@@ -174,9 +190,9 @@ test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno q
 
   fireEvent.click(screen.getByRole("button", { name: "Calificar" }));
   fireEvent.click(await screen.findByRole("radio", { name: "5 estrellas" }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull());
-  expect(saved).toEqual([{ appid: 400, rating: 5, review: null, steam: false }]);
+  expect(saved).toEqual([{ appid: 400, rating: 5, review: null, steam: false, playtime: 600 }]);
   expect(screen.getByRole("img", { name: "5 estrellas de 5" })).toBeTruthy();
 });
 
@@ -190,18 +206,18 @@ test("con clic derecho se puede marcar terminado un juego por debajo de la meta 
   fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
 
   // Obliga a calificarlo: sin estrellas no se puede guardar, y cancelar no lo marca.
-  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Guardar y terminar" });
+  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Consagrar y terminar" });
   // Es de la familia: Steam no deja reseñarlo.
   expect(screen.queryByRole("button", { name: "Publicar en Steam" })).toBeNull();
   expect(save.disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar y terminar" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Consagrar y terminar" })).toBeNull());
   expect(saved).toEqual([]);
 
   fireEvent.click(screen.getByRole("button", { name: "¡Lo terminé!" }));
   fireEvent.click(await screen.findByRole("radio", { name: "3.5 estrellas" }));
   fireEvent.change(screen.getByLabelText(/Reseña/), { target: { value: "  Corto pero bueno " } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   await screen.findByRole("button", { name: "Desmarcar terminado" });
   expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
@@ -216,7 +232,7 @@ test("con clic derecho se puede marcar terminado un juego por debajo de la meta 
   fireEvent.click(await screen.findByRole("button", { name: "Desmarcar y borrar" }));
   await waitFor(() =>
     expect(saved).toEqual([
-      { appid: 6850, rating: 3.5, review: "Corto pero bueno", steam: false },
+      { appid: 6850, rating: 3.5, review: "Corto pero bueno", steam: false, playtime: 0 },
       { appid: 6850, status: null },
     ]),
   );
@@ -241,7 +257,7 @@ test("publica la reseña en Steam de un juego propio y la borra de Steam al desm
 
   await screen.findByRole("button", { name: "Desmarcar terminado" });
   expect(steam).toEqual([{ cmd: "publish_steam_review", appid: 400, review: "Clásico", rating: 4, recommended: true }]);
-  expect(saved).toEqual([{ appid: 400, rating: 4, review: "Clásico", steam: true }]);
+  expect(saved).toEqual([{ appid: 400, rating: 4, review: "Clásico", steam: true, playtime: 600 }]);
 
   fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
   expect((await screen.findByRole("list", { name: "Lo que se borrará" })).textContent).toContain(
@@ -375,7 +391,8 @@ test("dentro del Relicario el Duelo de Relevo reemplaza al juego activo in-glass
   // Confirmar relevo guarda el cambio sin diálogo nativo del SO.
   fireEvent.click(within(dialog).getByRole("button", { name: /Elegir como principal/i }));
   fireEvent.click(within(dialog).getByRole("button", { name: /Confirmar relevo/i }));
-  await waitFor(() => expect(saved).toEqual([{ appid: 400, status: "main" }]));
+  fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
+  await waitFor(() => expect(saved).toEqual([{ appid: 400, status: "main" }, { appid: 400, goalHours: 10, playtime: 600 }]));
   expect(asked).toEqual([]);
   await waitFor(() => expect(logged).toEqual([{ action: "library_main", appid: 400 }]));
 });
@@ -415,6 +432,100 @@ test("Hold-to-Veto ignora toques cortos accidentales y sella el veto al mantener
 
     await waitFor(() => expect(saved).toEqual([{ appid: 6850, status: "banned" }]));
     await waitFor(() => expect(logged).toEqual([{ action: "ban", appid: 6850 }]));
+  } finally {
+    nowSpy.mockRestore();
+    rafSpy.mockRestore();
+  }
+});
+
+test("uno completado por horas se puede marcar como «volvería a jugarlo» sin dejar de contar como completado", async () => {
+  const { saved } = server([]);
+
+  render(<Library games={games} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver detalles de Portal" }));
+  const replay = await screen.findByRole("button", { name: "Volvería a jugarlo" });
+  expect(replay.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(replay);
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Volvería a jugarlo" }).getAttribute("aria-pressed")).toBe("true"),
+  );
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("button", { name: /Completados/ }).textContent).toContain("1");
+  expect(saved).toEqual([{ appid: 400, replayable: true }]);
+});
+
+test("reemplazar a uno que está en una vuelta primero pide cerrarla con su calificación y luego la meta del nuevo", async () => {
+  const { saved } = server([{ appid: 6850, status: "main", goal_hours: 5, start_playtime: 0 } as Pick]);
+
+  render(<Library games={games} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Elegir Portal como juego principal" }));
+  expect(await screen.findByText("¿Qué tal esta vuelta de Hitman 2: Silent Assassin?")).toBeTruthy();
+  expect(saved).toEqual([]);
+  fireEvent.click(screen.getByRole("radio", { name: "2 estrellas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
+  await waitFor(() =>
+    expect(saved).toEqual([
+      { appid: 6850, rating: 2, review: null, steam: false, playtime: 0 },
+      { appid: 400, status: "main" },
+      { appid: 400, goalHours: 10, playtime: 600 },
+    ]),
+  );
+});
+
+test("Hold-to-Seal carga el filamento perimetral al mantener 520ms, enfría si se suelta a mitad y activa Foil + Afterglow en obras maestras", async () => {
+  const { saved } = server([]);
+  let now = 1000;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const rafQueue: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  });
+
+  try {
+    const { container } = render(<Library games={games} completedHours={10} />);
+    // Asegura vista en cuadrícula de portadas para verificar Foil y Afterglow sobre GamePosterCard.
+    const gridToggle = await screen.findByRole("button", { name: "Vista en cuadrícula" });
+    if (gridToggle.getAttribute("aria-pressed") !== "true") {
+      fireEvent.click(gridToggle);
+    }
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "¡Lo terminé!" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "5 estrellas" }));
+
+    const sealBtn = within(dialog).getByRole("button", { name: "Consagrar y terminar" });
+
+    // Soltar a mitad de forja (320ms): enfría el sello sin guardar por error.
+    fireEvent.pointerDown(sealBtn, { button: 0 });
+    now = 1320;
+    fireEvent.pointerUp(sealBtn);
+    expect(saved).toEqual([]);
+    expect(sealBtn.textContent).toContain("Mantén 0.5s o pulsa");
+
+    // Mantener pulsado >= 520ms: completa el circuito de oro líquido y consagra el Monolito.
+    rafQueue.length = 0;
+    now = 2000;
+    fireEvent.pointerDown(sealBtn, { button: 0 });
+    now = 2560;
+    act(() => {
+      const next = rafQueue.shift();
+      next?.(now);
+    });
+
+    await waitFor(() =>
+      expect(saved).toEqual([{ appid: 6850, rating: 5, review: null, steam: false, playtime: 0 }]),
+    );
+    expect(within(dialog).getByRole("status").textContent).toContain("¡Juego terminado!");
+
+    // Al cerrar El Relicario, la portada en la estantería recibe el pulso Afterglow y queda marcada como Edición Foil.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const foilPoster = container.querySelector("[data-foil='true']");
+    expect(foilPoster).toBeTruthy();
+    expect(foilPoster?.className).toContain("library-afterglow");
   } finally {
     nowSpy.mockRestore();
     rafSpy.mockRestore();
