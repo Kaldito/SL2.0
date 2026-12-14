@@ -245,7 +245,7 @@ async function rate(req: Request, env: Env, appid: string) {
   const review = typeof body?.review === "string" ? body.review.trim() || null : (body?.review ?? null);
   if (
     typeof rating !== "number" ||
-    !(rating >= 1 && rating <= 5 && Number.isInteger(rating * 2)) ||
+    !(rating >= 0.5 && rating <= 5 && Number.isInteger(rating * 2)) ||
     !(review === null || (typeof review === "string" && review.length <= MAX_REVIEW)) ||
     typeof steam !== "boolean" ||
     (steam && review === null) ||

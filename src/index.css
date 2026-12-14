@@ -183,7 +183,10 @@
     0 14px 32px rgb(15 23 34 / 0.16),
     0 4px 10px rgb(15 23 34 / 0.08),
     0 0 0 1px rgb(15 23 34 / 0.06);
-  --poster-bloom-opacity: 0.42;
+  --poster-bloom-opacity: 0.34;
+  --monolith-contact-shadow:
+    10px 14px 28px rgb(15 23 34 / 0.16),
+    3px 4px 10px rgb(15 23 34 / 0.10);
 
   /* Artefacto 3D del Dado Liquid Glass (Modo Claro — Cristal Alabastro) */
   --die-face-bg: linear-gradient(
@@ -302,7 +305,10 @@
     0 18px 40px rgb(2 6 12 / 0.56),
     0 6px 16px rgb(2 6 12 / 0.36),
     0 0 0 1px oklch(1 0 0 / 16%);
-  --poster-bloom-opacity: 0.56;
+  --poster-bloom-opacity: 0.42;
+  --monolith-contact-shadow:
+    12px 16px 34px rgb(2 6 12 / 0.62),
+    4px 4px 12px rgb(2 6 12 / 0.44);
 
   /* Artefacto 3D del Dado Liquid Glass (Modo Oscuro — Cristal Nocturno) */
   --die-face-bg: linear-gradient(
@@ -435,47 +441,40 @@
   contain-intrinsic-size: auto 60px;
 }
 
-/* Física espacial 3D tipo Apple TV / visionOS para portadas de Biblioteca */
+/* Física espacial 3D tipo Apple TV / visionOS para portadas de Biblioteca (amortiguada por useSpatialTilt) */
+@property --tilt-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .poster-tilt-card {
   --tilt-x: 0deg;
   --tilt-y: 0deg;
   --tilt-scale: 1;
-  --glare-x: 50%;
-  --glare-y: 25%;
+  --glare-tx: 0%;
+  --glare-ty: 0%;
+  --foil-tx: 0%;
+  --foil-ty: 0%;
+  --glare-energy: 0;
   --pill-x: 0px;
   --pill-y: 0px;
-  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(var(--tilt-scale), var(--tilt-scale), 1);
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y))
+    scale3d(var(--tilt-scale), var(--tilt-scale), 1);
   transition:
-    transform 460ms var(--ease-out-expo),
-    box-shadow 300ms ease-out,
-    opacity 200ms ease-out;
+    --tilt-scale 380ms var(--ease-out-expo),
+    box-shadow 320ms ease-out,
+    opacity 220ms ease-out;
+  will-change: transform;
 }
 
 .poster-tilt-card[data-tilting="true"] {
   --tilt-scale: 1.04;
-  will-change: transform;
-  transition:
-    transform 90ms linear,
-    box-shadow 220ms ease-out,
-    opacity 200ms ease-out;
-}
-
-.poster-tilt-glare {
-  background: radial-gradient(
-    circle 210px at var(--glare-x) var(--glare-y),
-    oklch(1 0 0 / 28%) 0%,
-    oklch(1 0 0 / 8%) 34%,
-    transparent 68%
-  );
 }
 
 .poster-parallax-layer {
   transform: translate3d(var(--pill-x), var(--pill-y), 0);
-  transition: transform 460ms var(--ease-out-expo);
-}
-
-.poster-tilt-card[data-tilting="true"] .poster-parallax-layer {
-  transition: transform 90ms linear;
+  will-change: transform;
 }
 
 @keyframes poster-bloom-in {
@@ -490,7 +489,13 @@
 }
 
 .poster-bloom {
-  animation: poster-bloom-in 320ms var(--ease-out-expo) both;
+  animation: poster-bloom-in 360ms var(--ease-out-expo) both;
+}
+
+.poster-hover-bloom {
+  opacity: calc(var(--poster-bloom-opacity) * var(--glare-energy, 0));
+  transform: scale(calc(0.94 + var(--glare-energy, 0) * 0.06));
+  will-change: opacity, transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -501,9 +506,6 @@
   }
   .poster-parallax-layer {
     transform: none;
-  }
-  .poster-bloom {
-    animation-duration: 120ms;
   }
 }
 
@@ -1166,6 +1168,25 @@
 }
 
 /* ===== El Relicario Espacial (Biblioteca): Monolito 3D, Prisma & Coreografía ===== */
+
+@property --relicario-aura {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --consecration-aura {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --foil-bezel-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 .relicario-stage {
   --relicario-aura: var(--ambient-cobalt);
   --relicario-rim: var(--glass-rim);
@@ -1173,14 +1194,18 @@
   --relicario-accent: var(--primary);
   --tilt-x: 0deg;
   --tilt-y: 0deg;
-  --glare-x: 50%;
-  --glare-y: 26%;
+  --glare-tx: 0%;
+  --glare-ty: 0%;
+  --foil-tx: 0%;
+  --foil-ty: 0%;
+  --glare-energy: 0;
   --hero-x: 0px;
   --hero-y: 0px;
   --logo-x: 0px;
   --logo-y: 0px;
   --veto-gray: 0%;
   --veto-dim: 1;
+  transition: --relicario-aura 420ms ease-out;
 }
 
 .relicario-stage[data-intent="ember"] {
@@ -1238,47 +1263,39 @@
   filter: grayscale(var(--veto-gray)) brightness(var(--veto-dim));
   box-shadow:
     0 0 0 1px var(--relicario-rim),
-    var(--elevation-lg),
+    var(--monolith-contact-shadow),
     0 18px 42px var(--relicario-glow);
   transition:
-    transform 460ms var(--ease-out-expo),
-    box-shadow 260ms ease-out,
+    box-shadow 340ms ease-out,
     filter 140ms linear;
   will-change: transform;
 }
 
-.relicario-stage[data-tracking="true"] .relicario-monolith {
-  transition:
-    transform 90ms linear,
-    box-shadow 240ms ease-out,
-    filter 90ms linear;
-}
-
-.relicario-monolith-glare {
+/* Lente especular física en GPU: se desplaza y disuelve con inercia, cero corte al salir */
+.monolith-specular-lens {
+  position: absolute;
+  inset: -55%;
+  pointer-events: none;
   background: radial-gradient(
-    circle 210px at var(--glare-x) var(--glare-y),
-    oklch(1 0 0 / 30%) 0%,
-    oklch(1 0 0 / 8%) 36%,
-    transparent 70%
+    circle at 50% 50%,
+    oklch(1 0 0 / 32%) 0%,
+    oklch(1 0 0 / 10%) 26%,
+    transparent 56%
   );
+  mix-blend-mode: soft-light;
+  opacity: var(--glare-energy, 0);
+  transform: translate3d(var(--glare-tx, 0%), var(--glare-ty, 0%), 0);
+  will-change: transform, opacity;
 }
 
 .relicario-hero-parallax {
   transform: translate3d(var(--hero-x), var(--hero-y), 0) scale(1.1);
-  transition: transform 480ms var(--ease-out-expo);
-}
-
-.relicario-stage[data-tracking="true"] .relicario-hero-parallax {
-  transition: transform 95ms linear;
+  will-change: transform;
 }
 
 .relicario-logo-parallax {
   transform: translate3d(var(--logo-x), var(--logo-y), 0);
-  transition: transform 440ms var(--ease-out-expo);
-}
-
-.relicario-stage[data-tracking="true"] .relicario-logo-parallax {
-  transition: transform 90ms linear;
+  will-change: transform;
 }
 
 @keyframes relicario-foil-sweep {
@@ -1775,5 +1792,377 @@
   .origami-core-halo {
     animation: none !important;
     opacity: 0;
+  }
+}
+
+/* ===== La Consagración del Monolito: Resonancia Crítica, Forja Perimetral & Estampación ===== */
+
+.consecration-stage {
+  --consecration-aura: transparent;
+  --consecration-rim: var(--glass-rim);
+  --consecration-glow: transparent;
+  --consecration-filament: var(--ember);
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --glare-tx: 0%;
+  --glare-ty: 0%;
+  --foil-tx: 0%;
+  --foil-ty: 0%;
+  --glare-energy: 0;
+  transition: --consecration-aura 420ms ease-out;
+}
+
+.consecration-stage[data-resonance="cold"] {
+  --consecration-aura: var(--ambient-cobalt);
+  --consecration-rim: oklch(0.565 0.195 256 / 32%);
+  --consecration-glow: oklch(0.565 0.195 256 / 18%);
+}
+
+.consecration-stage[data-resonance="warm"] {
+  --consecration-aura: var(--ambient-ember);
+  --consecration-rim: oklch(0.785 0.162 72 / 40%);
+  --consecration-glow: oklch(0.785 0.162 72 / 24%);
+}
+
+.consecration-stage[data-resonance="masterpiece"] {
+  --consecration-aura: oklch(0.785 0.162 72 / 18%);
+  --consecration-rim: oklch(0.84 0.155 76 / 58%);
+  --consecration-glow: oklch(0.785 0.162 72 / 34%);
+}
+
+.consecration-prism {
+  background-color: var(--glass-surface-strong);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--consecration-rim);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--elevation-lg),
+    0 16px 44px var(--consecration-glow);
+  transition:
+    border-color 240ms ease-out,
+    box-shadow 260ms ease-out;
+}
+
+/*
+ * Sistema Óptico «Edición Foil» de 3 capas para Obras Maestras (≥ 4.5 ★):
+ * IMPORTANTE: cada capa es hermana directa de `PosterArtwork` (sin wrapper con `opacity < 1`, que en Chromium
+ * crea un stacking context aislado y rompe `mix-blend-mode`) y usa valles 100 % `transparent` (jamás `#000`),
+ * imposibilitando cualquier velo oscuro durante transiciones.
+ */
+.monolith-foil-caustics {
+  position: absolute;
+  inset: -75%;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    116deg,
+    transparent 0%,
+    transparent 12%,
+    oklch(0.80 0.155 72 / 26%) 16%,
+    oklch(0.95 0.085 82 / 34%) 18.5%,
+    oklch(0.78 0.125 180 / 24%) 21.5%,
+    transparent 26%,
+    transparent 38%,
+    oklch(0.72 0.145 256 / 20%) 42%,
+    oklch(0.86 0.145 75 / 30%) 45.5%,
+    transparent 50%
+  );
+  mix-blend-mode: color-dodge;
+  opacity: calc(var(--foil-active, 1) * var(--glare-energy, 0) * 0.88);
+  transform: translate3d(var(--foil-tx, 0%), var(--foil-ty, 0%), 0);
+  transition: opacity 320ms ease-out;
+  will-change: transform, opacity;
+}
+
+.monolith-foil-etch {
+  position: absolute;
+  inset: -55%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      oklch(0.95 0.09 78 / 28%) 0%,
+      oklch(0.785 0.162 72 / 11%) 24%,
+      transparent 48%
+    ),
+    repeating-linear-gradient(
+      -42deg,
+      transparent 0px,
+      transparent 2.5px,
+      oklch(0.96 0.06 80 / 10%) 3.2px,
+      transparent 4.2px
+    );
+  mask-image: radial-gradient(circle at 50% 50%, black 0%, black 22%, transparent 50%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, black 0%, black 22%, transparent 50%);
+  mix-blend-mode: plus-lighter;
+  opacity: calc(var(--foil-active, 1) * var(--glare-energy, 0) * 0.72);
+  transform: translate3d(var(--glare-tx, 0%), var(--glare-ty, 0%), 0);
+  transition: opacity 320ms ease-out;
+  will-change: transform, opacity;
+}
+
+@keyframes foil-idle-silk-drift {
+  0%, 24% {
+    transform: translate3d(-135%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  36% {
+    opacity: 0.6;
+  }
+  62% {
+    transform: translate3d(245%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(245%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.monolith-foil-idle-silk {
+  position: absolute;
+  inset-y: -10%;
+  left: -18%;
+  width: 44%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(0.82 0.14 74 / 22%) 42%,
+    oklch(0.96 0.07 84 / 32%) 50%,
+    oklch(0.78 0.115 180 / 18%) 58%,
+    transparent 100%
+  );
+  mix-blend-mode: color-dodge;
+  animation: foil-idle-silk-drift 8.6s var(--ease-out-expo) 1.4s infinite;
+}
+
+@keyframes foil-bezel-orbit {
+  to {
+    --foil-bezel-angle: 360deg;
+  }
+}
+
+.monolith-foil-bezel {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--foil-bezel-angle),
+    oklch(0.785 0.162 72 / 24%) 0deg,
+    oklch(0.96 0.09 80 / 88%) 52deg,
+    oklch(0.755 0.125 178 / 48%) 104deg,
+    oklch(0.785 0.162 72 / 18%) 175deg,
+    oklch(0.92 0.12 76 / 76%) 242deg,
+    oklch(0.785 0.162 72 / 24%) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: foil-bezel-orbit 10s linear infinite;
+}
+
+/* Tensión magnética mientras se carga el sello perimetral (Hold-to-Seal) */
+.consecration-monolith {
+  transform: perspective(940px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale3d(1, 1, 1);
+  box-shadow:
+    0 0 0 1px var(--consecration-rim),
+    var(--monolith-contact-shadow),
+    0 18px 44px var(--consecration-glow);
+  transition: box-shadow 320ms ease-out;
+  will-change: transform;
+}
+
+.consecration-stage[data-charging="true"] .consecration-monolith,
+.relicario-stage[data-charging="true"] .relicario-monolith {
+  transform: perspective(940px) rotateX(calc(var(--tilt-x) * 0.5)) rotateY(calc(var(--tilt-y) * 0.5))
+    scale3d(1.036, 1.036, 1);
+  box-shadow:
+    0 0 0 1.5px oklch(0.84 0.158 74 / 72%),
+    var(--elevation-lg),
+    0 20px 50px oklch(0.785 0.162 72 / 36%);
+  transition:
+    transform 160ms ease-out,
+    box-shadow 160ms ease-out;
+}
+
+/* Impacto físico 3D del sello al completarse el circuito */
+@keyframes consecration-monolith-recoil {
+  0% {
+    transform: perspective(940px) rotateX(0deg) scale3d(1.036, 1.036, 1);
+  }
+  26% {
+    transform: perspective(940px) rotateX(10deg) translateY(3px) scale3d(0.935, 0.935, 1);
+  }
+  66% {
+    transform: perspective(940px) rotateX(-2.5deg) translateY(-2px) scale3d(1.028, 1.028, 1);
+  }
+  100% {
+    transform: perspective(940px) rotateX(0deg) translateY(0) scale3d(1, 1, 1);
+  }
+}
+
+.consecration-seal-impact {
+  animation: consecration-monolith-recoil 540ms var(--ease-spring) both;
+}
+
+/* Estampación física del Cartucho / Lacre Geométrico Ember sobre la portada */
+@keyframes consecration-cartouche-land {
+  0% {
+    opacity: 0;
+    transform: scale(1.62) translateY(-12px);
+    filter: brightness(1.5);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(0.93) translateY(1px);
+    filter: brightness(1.18);
+  }
+  78% {
+    transform: scale(1.04) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+.consecration-cartouche-stamp {
+  animation: consecration-cartouche-land 520ms var(--ease-spring) both;
+}
+
+/* Onda de choque prismática irradiando desde el Monolito en el instante de sellado */
+@keyframes consecration-shockwave-expand {
+  0% {
+    opacity: 0.92;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.52);
+  }
+}
+
+.consecration-shockwave {
+  border: 1.5px solid oklch(0.83 0.155 74 / 72%);
+  box-shadow:
+    0 0 24px oklch(0.785 0.162 72 / 44%),
+    inset 0 0 18px oklch(0.785 0.162 72 / 28%);
+  animation: consecration-shockwave-expand 720ms var(--ease-out-expo) forwards;
+}
+
+.consecration-shockwave-delayed {
+  border: 1px solid oklch(0.76 0.14 178 / 45%);
+  animation: consecration-shockwave-expand 880ms var(--ease-out-expo) 95ms forwards;
+}
+
+/* Doble barrido diagonal de luz dorada al consagrar */
+@keyframes consecration-double-foil {
+  0% {
+    transform: translateX(-150%) skewX(-24deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(280%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.consecration-foil-burst {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(1 0 0 / 22%) 34%,
+    oklch(0.88 0.15 75 / 44%) 48%,
+    oklch(1 0 0 / 32%) 56%,
+    transparent 100%
+  );
+  animation: consecration-double-foil 920ms var(--ease-out-expo) both;
+}
+
+/* Constelación de Estrellas: pulso elástico al iluminarse */
+@keyframes star-node-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.star-node-pop {
+  animation: star-node-pop 280ms var(--ease-spring);
+}
+
+/* Eclipse in-situ en Descubrir: despliegue teatral del escenario activo */
+@keyframes consecration-eclipse-open {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.consecration-eclipse-enter {
+  animation: consecration-eclipse-open 340ms var(--ease-spring) both;
+}
+
+@keyframes library-landing-afterglow {
+  0% {
+    box-shadow:
+      0 0 0 2.5px oklch(0.85 0.16 74 / 92%),
+      0 0 36px oklch(0.785 0.162 72 / 52%);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0px oklch(0.785 0.162 72 / 0%),
+      0 0 0px oklch(0.785 0.162 72 / 0%);
+  }
+}
+
+.library-afterglow {
+  animation: library-landing-afterglow 1900ms var(--ease-out-expo) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .consecration-monolith,
+  .consecration-stage[data-charging="true"] .consecration-monolith,
+  .relicario-stage[data-charging="true"] .relicario-monolith {
+    transform: none;
+    transition: box-shadow 160ms ease-out;
+  }
+  .monolith-specular-lens,
+  .monolith-foil-caustics,
+  .monolith-foil-etch {
+    transform: none;
+  }
+  .consecration-seal-impact,
+  .consecration-cartouche-stamp,
+  .consecration-shockwave,
+  .consecration-shockwave-delayed,
+  .consecration-foil-burst,
+  .monolith-foil-idle-silk,
+  .monolith-foil-bezel,
+  .star-node-pop,
+  .consecration-eclipse-enter,
+  .library-afterglow {
+    animation: none;
   }
 }

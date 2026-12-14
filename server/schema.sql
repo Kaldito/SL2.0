@@ -29,8 +29,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS picks_one_per_slot ON picks (steam_id, status)
 CREATE TABLE IF NOT EXISTS reviews (
   steam_id   TEXT NOT NULL,
   appid      INTEGER NOT NULL,
-  -- De 1 a 5 estrellas, en medias estrellas.
-  rating     REAL NOT NULL CHECK (rating BETWEEN 1 AND 5 AND rating * 2 = CAST(rating * 2 AS INTEGER)),
+  -- De 0.5 a 5 estrellas, en medias estrellas.
+  -- En una D1 que ya tenía CHECK (rating BETWEEN 1 AND 5 ...): recrear `reviews` con `PRAGMA defer_foreign_keys = ON`
+  -- copiando `(steam_id, appid, rating, review, steam, updated_at)` por nombre para no disparar el ON DELETE CASCADE de `playthroughs`.
+  rating     REAL NOT NULL CHECK (rating BETWEEN 0.5 AND 5 AND rating * 2 = CAST(rating * 2 AS INTEGER)),
   -- Opcional.
   review     TEXT,
   -- 1 si también la publicó en Steam desde la app (al desmarcarlo, la app la borra de Steam).

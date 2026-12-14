@@ -64,11 +64,14 @@ export const Library = memo(function Library({
   const [density, setDensity] = useState<GridDensity>(savedGridDensity);
   const [inspectedAppId, setInspectedAppId] = useState<number | null>(null);
   const [launchOrigin, setLaunchOrigin] = useState<LaunchOrigin | null>(null);
+  const [afterglow, setAfterglow] = useState<{ appid: number; key: number } | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const hoverTimerRef = useRef<number | undefined>(undefined);
   const blurTimerRef = useRef<number | undefined>(undefined);
+  const afterglowTimerRef = useRef<number | undefined>(undefined);
+  const pendingAfterglowAppIdRef = useRef<number | null>(null);
 
   // Hover ambiental sin estado React para evitar re-renderizar toda la biblioteca al pasar el cursor.
   const hoveredAppIdRef = useRef<number | null>(null);
@@ -125,9 +128,18 @@ export const Library = memo(function Library({
     () => () => {
       window.clearTimeout(hoverTimerRef.current);
       window.clearTimeout(blurTimerRef.current);
+      window.clearTimeout(afterglowTimerRef.current);
     },
     [],
   );
+
+  const triggerShelfAfterglow = useCallback((appid: number) => {
+    window.clearTimeout(afterglowTimerRef.current);
+    setAfterglow((prev) => ({ appid, key: (prev?.key ?? 0) + 1 }));
+    afterglowTimerRef.current = window.setTimeout(() => {
+      setAfterglow(null);
+    }, 2000);
+  }, []);
 
   // Precomputa nombres normalizados una sola vez al cargar la biblioteca.
   const foldedNameByApp = useMemo(() => {
@@ -298,12 +310,20 @@ export const Library = memo(function Library({
     setInspectedAppId(game.appid);
   }, []);
 
-  const handleQuickLookOpenChange = useCallback((open: boolean) => {
-    if (!open) {
-      setInspectedAppId(null);
-      setLaunchOrigin(null);
-    }
-  }, []);
+  const handleQuickLookOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) {
+        setInspectedAppId(null);
+        setLaunchOrigin(null);
+        if (pendingAfterglowAppIdRef.current !== null) {
+          const targetAppId = pendingAfterglowAppIdRef.current;
+          pendingAfterglowAppIdRef.current = null;
+          triggerShelfAfterglow(targetAppId);
+        }
+      }
+    },
+    [triggerShelfAfterglow],
+  );
 
   const visibleGames = useMemo(() => {
     const q = fold(deferredQuery.trim());
@@ -482,7 +502,13 @@ export const Library = memo(function Library({
               <span className="type-caption text-muted-foreground">jugados ({stats.playedPct} %)</span>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="inline-flex items-center gap-1.5 type-title text-foreground">
+              <span
+                key={afterglow ? `trophy-count-${afterglow.key}` : "trophy-count"}
+                className={cn(
+                  "inline-flex items-center gap-1.5 type-title text-foreground",
+                  afterglow && "star-node-pop",
+                )}
+              >
                 <Trophy className="size-4 text-ember-text" aria-hidden="true" />
                 {num(stats.completed)}
               </span>
@@ -585,6 +611,7 @@ export const Library = memo(function Library({
               completedHours={completedHours}
               canPick={canPick}
               compact={density === "compact"}
+              afterglowKey={afterglow?.appid === g.appid ? afterglow.key : 0}
               onInspect={handleInspect}
               onChoose={choose}
               onAmbientFocus={handleAmbientFocus}
@@ -609,6 +636,7 @@ export const Library = memo(function Library({
               pick={pickByApp.get(g.appid)}
               completedHours={completedHours}
               canPick={canPick}
+              afterglowKey={afterglow?.appid === g.appid ? afterglow.key : 0}
               onInspect={handleInspect}
               onChoose={choose}
               onAmbientFocus={handleAmbientFocus}
@@ -632,6 +660,9 @@ export const Library = memo(function Library({
         onChoose={commitSlot}
         onDrop={handleDrop}
         onRated={updatePicks}
+        onConsecrated={(snapshot) => {
+          pendingAfterglowAppIdRef.current = snapshot.game.appid;
+        }}
         onBan={handleBan}
         onClear={handleClear}
         onUnfinished={handleUnfinished}
@@ -642,8 +673,10 @@ export const Library = memo(function Library({
       <RateGameDialog
         game={slotFlow?.closing ?? null}
         pick={slotFlow?.closing && pickByApp.get(slotFlow.closing.appid)}
+        completedHours={completedHours}
         // Al guardar ya se avanzó al siguiente paso (sin `closing`): sólo cancelar deja todo como estaba.
         onOpenChange={(open) => !open && setSlotFlow((f) => (f?.closing ? null : f))}
+        onConsecrated={(snapshot) => triggerShelfAfterglow(snapshot.game.appid)}
         onRated={(next) => {
           updatePicks(next);
           if (!slotFlow) return;

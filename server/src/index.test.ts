@@ -114,10 +114,11 @@ test("con el límite agotado las escrituras responden 429 sin guardar nada", asy
   expect(writes).toEqual([ME, ME, ME]);
 });
 
-test("calificar exige de 1 a 5 en medias estrellas y una reseña opcional de hasta 2000 caracteres", async () => {
+test("calificar exige de 0.5 a 5 en medias estrellas y una reseña opcional de hasta 2000 caracteres", async () => {
   const { call, bound } = await worker(99);
   for (const body of [
-    { rating: 0.5 },
+    { rating: 0 },
+    { rating: 0.25 },
     { rating: 5.5 },
     { rating: 4.3 },
     { rating: "4" },
@@ -132,6 +133,9 @@ test("calificar exige de 1 a 5 en medias estrellas y una reseña opcional de has
     expect((await call("PUT", "/picks/570/review", JSON.stringify(body))).status).toBe(400);
   }
   expect((await call("PUT", "/picks/0/review", JSON.stringify({ rating: 4 }))).status).toBe(400);
+
+  expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 0.5 }))).status).toBe(200);
+  expect(bound.at(-5)).toEqual([ME, 570, 0.5, null, 0, expect.any(Number)]);
 
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4.5, review: "  Buenísimo  " }))).status).toBe(200);
   // El pick, la última reseña, esta vez en `playthroughs` (sin `playtime`, como las versiones viejas), cerrar la vuelta, el

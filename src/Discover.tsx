@@ -40,10 +40,18 @@ export const track = (action: Action, appid?: number) => {
   queue = queue.then(() => invoke<void>("log_action", { action, appid }).catch((e) => console.warn("historial:", e)));
 };
 
+type EclipseState = {
+  slot: Slot;
+  game: Game;
+  origin?: { x: number; y: number };
+  then?: () => void;
+};
+
 /**
  * Pestaña Descubrir — «El Oráculo Cinético»:
  * escenario espacial en 3 actos (Altar con dado 3D en Liquid Glass, Carta del Destino con
- * portada 2:3 interactiva y rastro rescatable, y Altar de Campaña Activa Principal/Secundario).
+ * portada 2:3 interactiva y rastro rescatable, y Altar de Campaña Activa Principal/Secundario
+ * con Modo Eclipse in-situ y Tarjeta de Legado al consagrar un juego).
  */
 export function Discover({
   games,
@@ -71,8 +79,9 @@ export function Discover({
   const [dieFace, setDieFace] = useState(6);
   const [vetoFlash, setVetoFlash] = useState(false);
   const [skippedTrail, setSkippedTrail] = useState<Game[]>([]);
-  // El juego que está calificando para terminarlo y qué sigue después (p. ej. tirar otra vez, si iba a cambiarlo).
-  const [rating, setRating] = useState<{ game: Game; then?: () => void } | null>(null);
+  // Cámara de Consagración centrada en ventana para cerrar campaña o vuelta activa.
+  const [eclipse, setEclipse] = useState<EclipseState | null>(null);
+  const [promotingSecondary, setPromotingSecondary] = useState(false);
   // El candidato al que le está poniendo la meta de su vuelta antes de aceptarlo.
   const [goalFor, setGoalFor] = useState<Game | null>(null);
 
@@ -122,9 +131,18 @@ export function Discover({
     }
   };
 
-  /** Quita el juego de su espacio. Si está en una vuelta, primero la cierra con su calificación (y ya queda terminado). */
-  const leave = async (g: Game, action: "change" | "drop", then?: () => void) => {
-    if (hasRun(pickOf(g))) return setRating({ game: g, then });
+  /** Quita el juego de su espacio. Si está en una vuelta, primero abre la Cámara de Consagración centrada en ventana. */
+  const leave = async (
+    g: Game,
+    targetSlot: Slot,
+    action: "change" | "drop",
+    origin?: { x: number; y: number },
+    then?: () => void,
+  ) => {
+    if (hasRun(pickOf(g))) {
+      setEclipse({ slot: targetSlot, game: g, origin, then });
+      return;
+    }
     if (await save("set_pick", { appid: g.appid, status: null })) {
       track(action, g.appid);
       then?.();
@@ -173,10 +191,10 @@ export function Discover({
     [candidate?.appid, pool, skippedTrail],
   );
 
-  // Ilumina el fondo ambiental con el candidato actual o el juego activo.
+  // Ilumina el fondo ambiental con el juego en consagración, el candidato actual o el juego activo.
   useEffect(() => {
-    onAmbientAppChange?.(candidate?.appid ?? main?.appid ?? secondary?.appid ?? null);
-  }, [candidate?.appid, main?.appid, secondary?.appid, onAmbientAppChange]);
+    onAmbientAppChange?.(eclipse?.game.appid ?? candidate?.appid ?? main?.appid ?? secondary?.appid ?? null);
+  }, [candidate?.appid, eclipse?.game.appid, main?.appid, secondary?.appid, onAmbientAppChange]);
 
   const roll = useCallback((from: Game[]) => {
     const g = from[Math.floor(Math.random() * from.length)];
@@ -212,9 +230,23 @@ export function Discover({
     [candidate],
   );
 
-  // Atajo táctil `Espacio` para tirar / volver a tirar cuando el Oráculo está visible.
+  const handlePromoteSecondary = useCallback(async () => {
+    if (!secondary || promotingSecondary) return;
+    setPromotingSecondary(true);
+    setError(undefined);
+    try {
+      if (await save("set_pick", { appid: secondary.appid, status: "main" })) {
+        track("play_main", secondary.appid);
+        setCandidate(undefined);
+      }
+    } finally {
+      setPromotingSecondary(false);
+    }
+  }, [promotingSecondary, save, secondary]);
+
+  // Atajo táctil `Espacio` para tirar / volver a tirar cuando el Oráculo está visible y no hay Eclipse activo.
   useEffect(() => {
-    if (!slot) return;
+    if (!slot || eclipse) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target;
@@ -238,7 +270,7 @@ export function Discover({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [candidate, handleReroll, pool, roll, slot]);
+  }, [candidate, eclipse, handleReroll, pool, slot]);
 
   if (picks === undefined && !displayError) {
     return (
@@ -261,10 +293,13 @@ export function Discover({
               game={main}
               pick={pickOf(main)}
               completedHours={completedHours}
-              onComplete={() => setRating({ game: main })}
+              eclipseActiveElsewhere={Boolean(eclipse)}
+              onComplete={(origin) => setEclipse({ slot: "main", game: main, origin })}
               // `pool` todavía excluye a `main`, así que no vuelve a salir en esta tirada.
-              onChange={() => leave(main, "change", () => roll(pool.filter((g) => g.appid !== main.appid)))}
-              onDrop={() => leave(main, "drop")}
+              onChange={(origin) =>
+                leave(main, "main", "change", origin, () => roll(pool.filter((g) => g.appid !== main.appid)))
+              }
+              onDrop={(origin) => leave(main, "main", "drop", origin)}
             />
           )}
 
@@ -275,14 +310,16 @@ export function Discover({
               game={secondary}
               pick={pickOf(secondary)}
               completedHours={completedHours}
-              onComplete={() => setRating({ game: secondary })}
-              onChange={() =>
-                leave(secondary, "change", () => {
+              eclipseActiveElsewhere={Boolean(eclipse)}
+              onPromoteToMain={!main && !promotingSecondary ? handlePromoteSecondary : undefined}
+              onComplete={(origin) => setEclipse({ slot: "secondary", game: secondary, origin })}
+              onChange={(origin) =>
+                leave(secondary, "secondary", "change", origin, () => {
                   setWantSecondary(true);
                   roll(pool.filter((g) => g.appid !== secondary.appid));
                 })
               }
-              onDrop={() => leave(secondary, "drop")}
+              onDrop={(origin) => leave(secondary, "secondary", "drop", origin)}
             />
           )}
 
@@ -298,19 +335,11 @@ export function Discover({
       )}
 
       {/* Actos I y II: El Oráculo Cinético (Altar 3D -> Carta del Destino) */}
-      {slot && (
-        <section
-          data-slot={slot}
-          className="oracle-stage flex w-full flex-col items-center gap-7 text-center"
-        >
+      {slot && !eclipse && (
+        <section data-slot={slot} className="oracle-stage flex w-full flex-col items-center gap-7 text-center">
           {/* Cabecera editorial directa sobre el lienzo */}
           <div className="flex max-w-xl flex-col items-center gap-2">
-            <span
-              className={cn(
-                "type-eyebrow",
-                slot === "main" ? "text-ember-text" : "text-teal-text",
-              )}
-            >
+            <span className={cn("type-eyebrow", slot === "main" ? "text-ember-text" : "text-teal-text")}>
               {slot === "main" ? "Oráculo · Juego Principal" : "Oráculo · Juego Secundario"}
             </span>
             <h2 className="type-hero text-foreground">
@@ -405,12 +434,16 @@ export function Discover({
       )}
 
       <RateGameDialog
-        game={rating?.game ?? null}
-        pick={rating ? pickOf(rating.game) : undefined}
-        onOpenChange={(open) => !open && setRating(null)}
-        onRated={(next) => {
-          updatePicks(next);
-          rating?.then?.();
+        game={eclipse?.game ?? null}
+        pick={eclipse ? pickOf(eclipse.game) : undefined}
+        completedHours={completedHours}
+        launchOrigin={eclipse?.origin}
+        onOpenChange={(open) => !open && setEclipse(null)}
+        onRated={updatePicks}
+        onConsecrated={() => {
+          const afterAction = eclipse?.then;
+          setEclipse(null);
+          afterAction?.();
         }}
       />
       <RunGoalDialog

@@ -190,7 +190,7 @@ test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno q
 
   fireEvent.click(screen.getByRole("button", { name: "Calificar" }));
   fireEvent.click(await screen.findByRole("radio", { name: "5 estrellas" }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull());
   expect(saved).toEqual([{ appid: 400, rating: 5, review: null, steam: false, playtime: 600 }]);
   expect(screen.getByRole("img", { name: "5 estrellas de 5" })).toBeTruthy();
@@ -206,18 +206,18 @@ test("con clic derecho se puede marcar terminado un juego por debajo de la meta 
   fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
 
   // Obliga a calificarlo: sin estrellas no se puede guardar, y cancelar no lo marca.
-  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Guardar y terminar" });
+  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Consagrar y terminar" });
   // Es de la familia: Steam no deja reseñarlo.
   expect(screen.queryByRole("button", { name: "Publicar en Steam" })).toBeNull();
   expect(save.disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar y terminar" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Consagrar y terminar" })).toBeNull());
   expect(saved).toEqual([]);
 
   fireEvent.click(screen.getByRole("button", { name: "¡Lo terminé!" }));
   fireEvent.click(await screen.findByRole("radio", { name: "3.5 estrellas" }));
   fireEvent.change(screen.getByLabelText(/Reseña/), { target: { value: "  Corto pero bueno " } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   await screen.findByRole("button", { name: "Desmarcar terminado" });
   expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
@@ -463,7 +463,7 @@ test("reemplazar a uno que está en una vuelta primero pide cerrarla con su cali
   expect(await screen.findByText("¿Qué tal esta vuelta de Hitman 2: Silent Assassin?")).toBeTruthy();
   expect(saved).toEqual([]);
   fireEvent.click(screen.getByRole("radio", { name: "2 estrellas" }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
   await waitFor(() =>
     expect(saved).toEqual([
@@ -472,4 +472,62 @@ test("reemplazar a uno que está en una vuelta primero pide cerrarla con su cali
       { appid: 400, goalHours: 10, playtime: 600 },
     ]),
   );
+});
+
+test("Hold-to-Seal carga el filamento perimetral al mantener 520ms, enfría si se suelta a mitad y activa Foil + Afterglow en obras maestras", async () => {
+  const { saved } = server([]);
+  let now = 1000;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const rafQueue: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  });
+
+  try {
+    const { container } = render(<Library games={games} completedHours={10} />);
+    // Asegura vista en cuadrícula de portadas para verificar Foil y Afterglow sobre GamePosterCard.
+    const gridToggle = await screen.findByRole("button", { name: "Vista en cuadrícula" });
+    if (gridToggle.getAttribute("aria-pressed") !== "true") {
+      fireEvent.click(gridToggle);
+    }
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Ver detalles de Hitman 2: Silent Assassin" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "¡Lo terminé!" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "5 estrellas" }));
+
+    const sealBtn = within(dialog).getByRole("button", { name: "Consagrar y terminar" });
+
+    // Soltar a mitad de forja (320ms): enfría el sello sin guardar por error.
+    fireEvent.pointerDown(sealBtn, { button: 0 });
+    now = 1320;
+    fireEvent.pointerUp(sealBtn);
+    expect(saved).toEqual([]);
+    expect(sealBtn.textContent).toContain("Mantén 0.5s o pulsa");
+
+    // Mantener pulsado >= 520ms: completa el circuito de oro líquido y consagra el Monolito.
+    rafQueue.length = 0;
+    now = 2000;
+    fireEvent.pointerDown(sealBtn, { button: 0 });
+    now = 2560;
+    act(() => {
+      const next = rafQueue.shift();
+      next?.(now);
+    });
+
+    await waitFor(() =>
+      expect(saved).toEqual([{ appid: 6850, rating: 5, review: null, steam: false, playtime: 0 }]),
+    );
+    expect(within(dialog).getByRole("status").textContent).toContain("¡Juego terminado!");
+
+    // Al cerrar El Relicario, la portada en la estantería recibe el pulso Afterglow y queda marcada como Edición Foil.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const foilPoster = container.querySelector("[data-foil='true']");
+    expect(foilPoster).toBeTruthy();
+    expect(foilPoster?.className).toContain("library-afterglow");
+  } finally {
+    nowSpy.mockRestore();
+    rafSpy.mockRestore();
+  }
 });

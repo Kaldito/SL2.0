@@ -134,7 +134,7 @@ test("con principal y secundario no se puede tirar; se puede terminar aunque no 
   expect(secondaryDone.disabled).toBe(false);
   fireEvent.click(mainDone);
   fireEvent.click(await screen.findByRole("radio", { name: "1 estrella" }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
   expect(calls.at(-1)).toEqual({ appid: 400, rating: 1, review: null, steam: false, playtime: 600 });
 
@@ -227,7 +227,7 @@ test("al terminarlo se puede marcar que lo volvería a jugar y vuelve a salir en
   fireEvent.click(await screen.findByRole("button", { name: "¡Lo terminé!" }));
   fireEvent.click(await screen.findByRole("radio", { name: "4 estrellas" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /Volvería a jugarlo/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
 
   await screen.findByText(/entre tus 3 juegos/);
   expect(calls.slice(-2)).toEqual([
@@ -251,7 +251,46 @@ test("en una vuelta el progreso es el de la vuelta y dejarla pide calificarla en
   expect(screen.getByText(/Jugaste 2 h de tu meta de 5 h/)).toBeTruthy();
   expect(calls).toEqual([]);
   fireEvent.click(screen.getByRole("radio", { name: "3 estrellas" }));
-  fireEvent.click(screen.getByRole("button", { name: "Guardar y terminar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
   expect(calls).toEqual([{ appid: 400, rating: 3, review: null, steam: false, playtime: 600 }]);
+});
+
+test("la Cámara de Consagración centrada permite media estrella (0.5★), se cierra sola al terminar y deja pasar el Secundario a Principal", async () => {
+  const calls = server([
+    { appid: 400, status: "main" },
+    { appid: 620, status: "secondary" },
+  ]);
+
+  render(<Discover games={games} completedHours={10} />);
+  const [mainDone] = await screen.findAllByRole("button", { name: "¡Lo terminé!" });
+  fireEvent.click(mainDone);
+
+  // Abre la Cámara de Consagración centrada en el viewport (DialogPortal), y Escape permite cerrarla sin guardar.
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("¿Qué te pareció Portal?");
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // Reabre la Cámara, verifica media estrella (0.5★), luego prueba Obra Maestra (5★ -> Edición Foil) y consagra.
+  fireEvent.click(screen.getAllByRole("button", { name: "¡Lo terminé!" })[0]);
+  fireEvent.click(screen.getByRole("radio", { name: "0.5 estrellas" }));
+  expect(screen.getByText("Olvidable")).toBeTruthy();
+  expect(screen.getByText("0.5 / 5")).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "5 estrellas" }));
+  expect(screen.getByText("Obra maestra")).toBeTruthy();
+  expect(screen.getByText("Edición Foil")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
+
+  // El juego terminado desaparece solo de Descubrir sin tarjetas residuales, y el Secundario ofrece subir a Principal.
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("region", { name: "Estás jugando" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Pasar a principal" }));
+
+  const promotedMain = await screen.findByRole("region", { name: "Estás jugando" });
+  expect(promotedMain.textContent).toContain("Portal 2");
+  expect(calls).toEqual([
+    { appid: 400, rating: 5, review: null, steam: false, playtime: 600 },
+    { appid: 620, status: "main" },
+  ]);
 });

@@ -1,13 +1,11 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
 } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -20,11 +18,8 @@ import {
   MessageSquareText,
   Repeat,
   RotateCcw,
-  Send,
   Sparkles,
   Star,
-  ThumbsDown,
-  ThumbsUp,
   Trophy,
   Unplug,
   Users,
@@ -33,11 +28,15 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import {
+  type ConsecratedSnapshot,
+  ConsecrationVerdictDeck,
+  MonolithCartoucheStamp,
+  MonolithFoilLayers,
+  MonolithPerimeterFilament,
+  MonolithSealBurst,
   PlaythroughList,
-  rateCopy,
-  rateGame,
-  ReplayableSwitch,
-  STEAM_REPLACES,
+  ratingEpithet,
+  type ResonanceTier,
   StarRating,
 } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -50,15 +49,13 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { track } from "@/Discover";
+import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
 import { hasRun, isFinished, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { steamPosterUrl } from "@/lib/steam-art";
 import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork, RowThumbnail } from "./game-artwork";
 import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
 
-/** Límite del servidor (`MAX_REVIEW` en `server/src/index.ts`). */
-const MAX_REVIEW = 2000;
 /** Duración necesaria manteniendo pulsado para sellar el veto sin clics accidentales. */
 const HOLD_VETO_MS = 650;
 
@@ -106,6 +103,8 @@ export type GameQuickLookDialogProps = {
   onDrop: (game: Game) => void;
   /** Lo terminó y lo calificó: todos los juegos elegidos. */
   onRated: (picks: Pick[] | null) => void;
+  /** Instantánea del ritual recién consagrado para encender el afterglow en la estantería. */
+  onConsecrated?: (snapshot: ConsecratedSnapshot) => void;
   onBan: (game: Game) => void;
   /** Quita el estado del juego (veto o terminado). */
   onClear: (game: Game) => void;
@@ -119,161 +118,6 @@ export type GameQuickLookDialogProps = {
 
 function clampOffset(value: number, limit: number) {
   return Math.max(-limit, Math.min(limit, Math.round(value)));
-}
-
-/** Cara in-glass de calificación y reseña: muta dentro del mismo prisma sin abrir un segundo modal encima. */
-function InGlassRateDeck({
-  game,
-  pick: current,
-  onCancel,
-  onRated,
-  onCelebrate,
-}: {
-  game: Game;
-  /** Como está ahora: si está en una vuelta, calificarlo la cierra. */
-  pick?: Pick;
-  onCancel: () => void;
-  onRated: (picks: Pick[] | null) => void;
-  onCelebrate: () => void;
-}) {
-  const [rating, setRating] = useState(0);
-  const [pick] = useState(current);
-  const [replayable, setReplayable] = useState(Boolean(pick?.replayable));
-  const copy = rateCopy(game, pick);
-  const [review, setReview] = useState("");
-  const [recommended, setRecommended] = useState<boolean>();
-  const [published, setPublished] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const reviewId = useId();
-  const thumbsId = useId();
-  const text = review.trim();
-
-  async function save(steam: boolean) {
-    setError(undefined);
-    setBusy(true);
-    try {
-      if (steam && !published) {
-        await invoke("publish_steam_review", { appid: game.appid, review: text, rating, recommended });
-        setPublished(true);
-      }
-      onRated(await rateGame(game, pick, rating, text || null, steam, replayable));
-      track("complete", game.appid);
-      onCelebrate();
-      onCancel();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="relicario-deck-morph flex flex-col gap-3 rounded-2xl border border-glass-rim bg-card/75 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="type-eyebrow text-ember-text">Veredicto en la Crónica</p>
-          <p className="truncate type-subhead text-foreground">{copy.title}</p>
-          {hasRun(pick) && <p className="type-caption text-muted-foreground">{copy.description}</p>}
-        </div>
-        <div className="flex items-center gap-2.5">
-          <StarRating value={rating} onChange={setRating} starClassName="size-6" />
-          <span className="type-label text-muted-foreground tabular-nums">
-            {rating ? `${num(rating)} / 5` : "Elige de 1 a 5"}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={reviewId} className="type-label text-foreground">
-          Reseña <span className="text-muted-foreground">(opcional)</span>
-        </label>
-        <textarea
-          id={reviewId}
-          value={review}
-          maxLength={MAX_REVIEW}
-          rows={2}
-          onChange={(e) => setReview(e.target.value)}
-          placeholder="¿Qué te gustó? ¿Qué recordarás?"
-          className="w-full resize-none rounded-lg border border-input bg-background/70 px-3 py-2 type-body text-foreground outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
-        />
-      </div>
-
-      {game.owned ? (
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span id={thumbsId} className="type-label text-foreground">
-              En Steam
-            </span>
-            <div role="radiogroup" aria-labelledby={thumbsId} className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  [true, "Lo recomiendo", ThumbsUp],
-                  [false, "No lo recomiendo", ThumbsDown],
-                ] as const
-              ).map(([value, label, Icon]) => (
-                <label
-                  key={label}
-                  className={cn(
-                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[0.8125rem] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/65",
-                    recommended === value
-                      ? "border-border-strong bg-accent text-foreground"
-                      : "border-border bg-card/60 text-muted-foreground hover:bg-accent",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={thumbsId}
-                    checked={recommended === value}
-                    onChange={() => setRecommended(value)}
-                    className="sr-only"
-                  />
-                  <Icon className="size-3.5" aria-hidden="true" />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </div>
-          <p className="type-caption text-muted-foreground">
-            Para publicarla en Steam escribe la reseña y elige si lo recomiendas.{pick?.steam && ` ${STEAM_REPLACES}`}
-          </p>
-        </div>
-      ) : (
-        <p className="type-caption text-muted-foreground">
-          Es de tu familia: Steam sólo deja reseñar los juegos de tu cuenta.
-        </p>
-      )}
-
-      <ReplayableSwitch checked={replayable} onChange={setReplayable} />
-
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive-soft px-3 py-2 type-caption text-destructive-text">
-          {error}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
-        <Button variant="outline" size="sm" disabled={busy} onClick={onCancel}>
-          Cancelar
-        </Button>
-        {game.owned && (
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!rating || !text || recommended === undefined || busy}
-            onClick={() => save(true)}
-          >
-            <Send data-icon="inline-start" />
-            Publicar en Steam
-          </Button>
-        )}
-        <Button variant="ember" size="sm" disabled={!rating || busy} onClick={() => save(false)}>
-          <Trophy data-icon="inline-start" />
-          Guardar y terminar
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 /** Cara in-glass de confirmación antes de desmarcar un juego terminado y borrar su reseña. */
@@ -526,6 +370,7 @@ export function GameQuickLookDialog({
   onChoose,
   onDrop,
   onRated,
+  onConsecrated,
   onBan,
   onClear,
   onUnfinished,
@@ -533,16 +378,35 @@ export function GameQuickLookDialog({
   onReplayable,
 }: GameQuickLookDialogProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const rafRef = useRef(0);
-  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const monolithRef = useRef<HTMLDivElement | null>(null);
 
-  const [tracking, setTracking] = useState(false);
   const [hoverIntent, setHoverIntent] = useState<ChromaticIntent | null>(null);
   const [deck, setDeck] = useState<PrismDeck>("altar");
   const [pendingSlot, setPendingSlot] = useState<Slot | null>(null);
   const [logoReady, setLogoReady] = useState(false);
   const [lockPulseKey, setLockPulseKey] = useState(0);
   const [displayMinutes, setDisplayMinutes] = useState(() => game?.playtime ?? 0);
+
+  // Estados de La Consagración del Monolito en vivo sobre el Cuerpo 1
+  const [rateResonance, setRateResonance] = useState<ResonanceTier>("cold");
+  const [rateShownRating, setRateShownRating] = useState(0);
+  const [sealChargePct, setSealChargePct] = useState(0);
+  const [sealCharging, setSealCharging] = useState(false);
+  const [sealBurstKey, setSealBurstKey] = useState(0);
+  const [sealedSnapshot, setSealedSnapshot] = useState<ConsecratedSnapshot | null>(null);
+
+  const { onPointerEnter, onPointerMove, onPointerLeave, resetImmediate } = useSpatialTilt(stageRef, {
+    writeTiltVars: false,
+    onFrame: (el, { nx, ny }) => {
+      // Paralaje inverso en el fondo hero y directo en el logotipo/título con amortiguación continua
+      el.style.setProperty("--hero-x", `${(-nx * 20).toFixed(2)}px`);
+      el.style.setProperty("--hero-y", `${(-ny * 14).toFixed(2)}px`);
+      el.style.setProperty("--logo-x", `${(nx * 6).toFixed(2)}px`);
+      el.style.setProperty("--logo-y", `${(ny * 4).toFixed(2)}px`);
+    },
+  });
+  const monolithTilt = useSpatialTilt(monolithRef);
+  const resetMonolithTilt = monolithTilt.resetImmediate;
 
   // Reinicia estados locales al inspeccionar un título diferente.
   const currentAppId = game?.appid ?? null;
@@ -551,12 +415,20 @@ export function GameQuickLookDialog({
     setPendingSlot(null);
     setHoverIntent(null);
     setLogoReady(false);
+    setRateResonance("cold");
+    setRateShownRating(0);
+    setSealChargePct(0);
+    setSealCharging(false);
+    setSealBurstKey(0);
+    setSealedSnapshot(null);
+    resetImmediate();
+    resetMonolithTilt();
     const el = stageRef.current;
     if (el) {
       el.style.setProperty("--veto-gray", "0%");
       el.style.setProperty("--veto-dim", "1");
     }
-  }, [currentAppId]);
+  }, [currentAppId, resetImmediate, resetMonolithTilt]);
 
   // Ráfaga numérica exponencial (tabular-nums) al abrir un juego con horas jugadas.
   useEffect(() => {
@@ -591,8 +463,6 @@ export function GameQuickLookDialog({
     return () => cancelAnimationFrame(frame);
   }, [game]);
 
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
-
   const launchVector = useMemo(() => {
     if (!launchOrigin || typeof window === "undefined" || !window.innerWidth || !window.innerHeight) {
       return { dx: 0, dy: 24 };
@@ -602,50 +472,6 @@ export function GameQuickLookDialog({
       dy: clampOffset(launchOrigin.y - window.innerHeight / 2, 220),
     };
   }, [launchOrigin]);
-
-  const handlePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    pointerRef.current.x = e.clientX;
-    pointerRef.current.y = e.clientY;
-    if (rafRef.current !== 0) return;
-
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = 0;
-      const el = stageRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-
-      const nx = (pointerRef.current.x - rect.left) / rect.width - 0.5;
-      const ny = (pointerRef.current.y - rect.top) / rect.height - 0.5;
-
-      el.style.setProperty("--tilt-x", `${(-ny * 12).toFixed(2)}deg`);
-      el.style.setProperty("--tilt-y", `${(nx * 14).toFixed(2)}deg`);
-      el.style.setProperty("--glare-x", `${((nx + 0.5) * 100).toFixed(1)}%`);
-      el.style.setProperty("--glare-y", `${((ny + 0.5) * 100).toFixed(1)}%`);
-      // Paralaje inverso en el fondo hero y directo en el logotipo/título
-      el.style.setProperty("--hero-x", `${(-nx * 20).toFixed(1)}px`);
-      el.style.setProperty("--hero-y", `${(-ny * 14).toFixed(1)}px`);
-      el.style.setProperty("--logo-x", `${(nx * 6).toFixed(1)}px`);
-      el.style.setProperty("--logo-y", `${(ny * 4).toFixed(1)}px`);
-    });
-  }, []);
-
-  const handlePointerLeave = useCallback(() => {
-    cancelAnimationFrame(rafRef.current);
-    rafRef.current = 0;
-    setTracking(false);
-    setHoverIntent(null);
-    const el = stageRef.current;
-    if (!el) return;
-    el.style.setProperty("--tilt-x", "0deg");
-    el.style.setProperty("--tilt-y", "0deg");
-    el.style.setProperty("--glare-x", "50%");
-    el.style.setProperty("--glare-y", "26%");
-    el.style.setProperty("--hero-x", "0px");
-    el.style.setProperty("--hero-y", "0px");
-    el.style.setProperty("--logo-x", "0px");
-    el.style.setProperty("--logo-y", "0px");
-  }, []);
 
   const handleVetoProgress = useCallback((p: number) => {
     const el = stageRef.current;
@@ -698,12 +524,20 @@ export function GameQuickLookDialog({
         ? "ember"
         : "teal"
       : deck === "rate"
-        ? "ember"
+        ? sealCharging || rateShownRating >= 3
+          ? "ember"
+          : "cobalt"
         : deck === "unmark"
           ? "veto"
           : (hoverIntent ?? baseIntent);
 
-  const showEmberMotes = effectiveIntent === "ember" && (isMain || completed || hoverIntent === "ember" || deck === "rate");
+  const showEmberMotes =
+    effectiveIntent === "ember" &&
+    (deck === "rate" ? sealCharging || rateShownRating >= 3 : isMain || completed || hoverIntent === "ember");
+
+  const isMasterpieceFoil =
+    deck === "rate" ? rateResonance === "masterpiece" : (rating ?? 0) >= 4.5;
+  const activeStamped = sealedSnapshot?.game.appid === game.appid ? sealedSnapshot : null;
 
   const incumbentForPending =
     pendingSlot && activeSlots?.[pendingSlot] && activeSlots[pendingSlot]!.appid !== game.appid
@@ -733,15 +567,15 @@ export function GameQuickLookDialog({
         <DialogOverlay className="bg-background/68 supports-backdrop-filter:backdrop-blur-lg" />
         <DialogPrimitive.Popup
           data-slot="dialog-content"
-          className="fixed top-1/2 left-1/2 w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 bg-transparent outline-none sm:max-w-3xl data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className="fixed top-1/2 left-1/2 w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 bg-transparent outline-none sm:max-w-3xl md:max-w-[52rem] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           <div
             ref={stageRef}
             data-intent={effectiveIntent}
-            data-tracking={tracking ? "true" : "false"}
-            onPointerEnter={() => setTracking(true)}
-            onPointerMove={handlePointerMove}
-            onPointerLeave={handlePointerLeave}
+            data-charging={sealCharging ? "true" : "false"}
+            onPointerEnter={onPointerEnter}
+            onPointerMove={onPointerMove}
+            onPointerLeave={onPointerLeave}
             style={
               {
                 "--launch-dx": `${launchVector.dx}px`,
@@ -753,18 +587,18 @@ export function GameQuickLookDialog({
             {/* Resplandor cromático reactivo compartido detrás de ambos cuerpos */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-5 -z-10 rounded-3xl opacity-80 blur-3xl transition-colors duration-300"
+              className="pointer-events-none absolute -inset-5 -z-10 rounded-3xl opacity-80 blur-3xl"
               style={{
                 background: "radial-gradient(62% 68% at 28% 50%, var(--relicario-aura), transparent 74%)",
               }}
             />
 
-            {/* CUERPO 1 (Plano Z +24px): EL MONOLITO 2:3 DESACOPLADO */}
-            <div className="relative z-20 -mb-10 shrink-0 md:my-5 md:-mr-7 md:mb-5">
-              {/* Bloom cromático propio de la portada */}
+            {/* CUERPO 1 (Plano Z +24px): EL MONOLITO 2:3 DESACOPLADO (sin z-index propio para que el bloom quede en z-0 detrás del Prisma z-10) */}
+            <div className="relative -mb-10 shrink-0 md:my-5 md:-mr-7 md:self-center">
+              {/* Bloom cromático propio ceñido a la portada 2:3 */}
               <div
                 aria-hidden="true"
-                className="poster-bloom pointer-events-none absolute -inset-2.5 -z-10 overflow-hidden rounded-3xl blur-2xl saturate-150"
+                className="poster-bloom pointer-events-none absolute -inset-1.5 z-0 overflow-hidden rounded-2xl blur-xl saturate-125"
               >
                 <img
                   src={steamPosterUrl(game.appid)}
@@ -778,59 +612,86 @@ export function GameQuickLookDialog({
               </div>
 
               <div
-                key={`monolith-${game.appid}-${lockPulseKey}`}
-                className={cn(
-                  "relicario-monolith relative aspect-[2/3] w-36 overflow-hidden rounded-2xl bg-poster-surface sm:w-44 md:w-52",
-                  lockPulseKey > 0 && "relicario-monolith-lock",
-                )}
+                ref={monolithRef}
+                onPointerEnter={monolithTilt.onPointerEnter}
+                onPointerMove={monolithTilt.onPointerMove}
+                onPointerLeave={monolithTilt.onPointerLeave}
+                className="relative z-20"
               >
-                <PosterArtwork appid={game.appid} name={game.name} />
+                <MonolithPerimeterFilament chargePct={sealChargePct} />
+                <MonolithSealBurst burstKey={sealBurstKey} />
 
-                {/* Glare holográfico siguiendo el cursor */}
                 <div
-                  aria-hidden="true"
-                  className="relicario-monolith-glare pointer-events-none absolute inset-0 mix-blend-soft-light"
-                />
+                  key={`monolith-${game.appid}-${lockPulseKey}-${sealBurstKey}`}
+                  className={cn(
+                    "relicario-monolith relative aspect-[2/3] w-36 overflow-hidden rounded-2xl bg-poster-surface sm:w-44 md:w-52",
+                    sealBurstKey > 0
+                      ? "consecration-seal-impact"
+                      : lockPulseKey > 0 && "relicario-monolith-lock",
+                  )}
+                >
+                  <PosterArtwork appid={game.appid} name={game.name} />
 
-                {/* Barrido especular diagonal (Foil Sheen) al abrir o sellar ranura */}
-                <div
-                  key={`sheen-${game.appid}-${lockPulseKey}`}
-                  aria-hidden="true"
-                  className="relicario-foil-sheen pointer-events-none absolute inset-y-0 -left-12 w-24"
-                />
+                  {/* Sistema óptico Edición Foil de 3 capas (Obras Maestras ≥ 4.5 ★) */}
+                  <MonolithFoilLayers active={isMasterpieceFoil} />
 
-                {/* Bisel especular líquido 1px */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-2xl [box-shadow:inset_0_1px_0_oklch(1_0_0/26%)]"
-                />
+                  {/* Lente especular física amortiguada en GPU */}
+                  <div aria-hidden="true" className="monolith-specular-lens" />
 
-                {/* Píldora escultórica de estado sobre el Monolito */}
-                {(isMain || isSecondary || isBanned || isOverdrive) && (
-                  <div className="poster-glass-pill pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-4xl px-2.5 py-0.5 type-caption font-medium">
-                    {isMain ? (
-                      <>
-                        <Flame className="size-3 text-ember" aria-hidden="true" />
-                        <span>Principal</span>
-                      </>
-                    ) : isSecondary ? (
-                      <>
-                        <span className="size-2 rounded-4xl bg-teal" aria-hidden="true" />
-                        <span>Secundario</span>
-                      </>
-                    ) : isBanned ? (
-                      <>
-                        <Ban className="size-3 text-destructive-text" aria-hidden="true" />
-                        <span>Vetado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="size-3 text-ember" aria-hidden="true" />
-                        <span className="tabular-nums">{num(overdriveRatio)}×</span>
-                      </>
-                    )}
-                  </div>
-                )}
+                  {/* Barrido especular diagonal (Foil Sheen) al abrir o sellar ranura */}
+                  <div
+                    key={`sheen-${game.appid}-${lockPulseKey}-${sealBurstKey}`}
+                    aria-hidden="true"
+                    className="relicario-foil-sheen pointer-events-none absolute inset-y-0 -left-12 w-24"
+                  />
+
+                  {/* Cartucho físico estampado al consagrar el juego en esta sesión */}
+                  {activeStamped && deck !== "rate" && (
+                    <MonolithCartoucheStamp
+                      rating={activeStamped.rating}
+                      playedMinutes={activeStamped.playedMinutes}
+                      runNumber={activeStamped.runNumber}
+                    />
+                  )}
+
+                  {/* Bisel especular líquido 1px */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-2xl [box-shadow:inset_0_1px_0_oklch(1_0_0/26%)]"
+                  />
+
+                  {/* Píldora escultórica de estado sobre el Monolito */}
+                  {(isMain || isSecondary || isBanned || isOverdrive || isMasterpieceFoil) && (
+                    <div className="poster-glass-pill pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-4xl px-2.5 py-0.5 type-caption font-medium">
+                      {isMain ? (
+                        <>
+                          <Flame className="size-3 text-ember" aria-hidden="true" />
+                          <span>Principal</span>
+                        </>
+                      ) : isSecondary ? (
+                        <>
+                          <span className="size-2 rounded-4xl bg-teal" aria-hidden="true" />
+                          <span>Secundario</span>
+                        </>
+                      ) : isBanned ? (
+                        <>
+                          <Ban className="size-3 text-destructive-text" aria-hidden="true" />
+                          <span>Vetado</span>
+                        </>
+                      ) : isOverdrive ? (
+                        <>
+                          <Sparkles className="size-3 text-ember" aria-hidden="true" />
+                          <span className="tabular-nums">{num(overdriveRatio)}×</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="size-3 text-ember" aria-hidden="true" />
+                          <span>Foil</span>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -839,51 +700,61 @@ export function GameQuickLookDialog({
               {/* Fondo atmosférico library_hero.jpg con paralaje inverso (Plano Z -18px) */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-52 overflow-hidden opacity-38"
+                className="pointer-events-none absolute inset-x-0 top-0 h-52 overflow-hidden opacity-26"
                 style={{
                   maskImage:
-                    "linear-gradient(to bottom, black 0%, rgb(0 0 0 / 0.65) 48%, transparent 100%)",
+                    "radial-gradient(95% 100% at 72% 0%, black 0%, rgb(0 0 0 / 0.54) 54%, transparent 96%)",
                   WebkitMaskImage:
-                    "linear-gradient(to bottom, black 0%, rgb(0 0 0 / 0.65) 48%, transparent 100%)",
+                    "radial-gradient(95% 100% at 72% 0%, black 0%, rgb(0 0 0 / 0.54) 54%, transparent 96%)",
                 }}
               >
                 <div className="relicario-hero-parallax h-full w-full">
-                  <HeroBannerArtwork appid={game.appid} className="saturate-125" />
+                  <HeroBannerArtwork appid={game.appid} className="blur-[3px] saturate-120" />
                 </div>
               </div>
 
               {/* Luz interna cromática sensible a la intención (Live Chromatic Preview) */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+                className="pointer-events-none absolute inset-0"
                 style={{
                   background: "radial-gradient(75% 62% at 76% 0%, var(--relicario-aura), transparent 72%)",
                 }}
               />
 
-              {/* Micro-brasas ascendentes (Ember Motes) en estados de maestría o foco Ember */}
-              {showEmberMotes && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-                  {RELICARIO_MOTES.map((mote, idx) => (
-                    <span
-                      key={idx}
-                      className="profile-ember-mote"
-                      style={
-                        {
-                          left: mote.left,
-                          bottom: mote.bottom,
-                          width: `${mote.size}px`,
-                          height: `${mote.size}px`,
-                          "--mote-dur": mote.dur,
-                          "--mote-delay": mote.delay,
-                          "--mote-drift": mote.drift,
-                          "--mote-peak": mote.peak,
-                        } as CSSProperties
-                      }
-                    />
-                  ))}
-                </div>
-              )}
+              {/* Filo especular superior 1px por encima del banner para mantener el borde de cristal nítido */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 rounded-3xl [box-shadow:inset_0_1px_0_var(--glass-highlight)]"
+              />
+
+              {/* Micro-brasas ascendentes con disolución orgánica (cero corte al salir) */}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ease-out",
+                  showEmberMotes ? "opacity-100" : "opacity-0",
+                )}
+              >
+                {RELICARIO_MOTES.map((mote, idx) => (
+                  <span
+                    key={idx}
+                    className="profile-ember-mote"
+                    style={
+                      {
+                        left: mote.left,
+                        bottom: mote.bottom,
+                        width: `${mote.size}px`,
+                        height: `${mote.size}px`,
+                        "--mote-dur": mote.dur,
+                        "--mote-delay": mote.delay,
+                        "--mote-drift": mote.drift,
+                        "--mote-peak": mote.peak,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
 
               {/* Botón de cierre flotante */}
               <DialogClose
@@ -1046,19 +917,46 @@ export function GameQuickLookDialog({
                     Descubrir.
                   </p>
                 ) : deck === "rate" ? (
-                  <InGlassRateDeck
-                    game={game}
-                    pick={pick}
-                    onCancel={() => setDeck("altar")}
-                    onRated={onRated}
-                    onCelebrate={triggerLockPulse}
-                  />
+                  <div className="relicario-deck-morph rounded-2xl border border-glass-rim bg-card/78 p-4">
+                    <ConsecrationVerdictDeck
+                      game={game}
+                      pick={pick}
+                      completedHours={completedHours}
+                      compact
+                      onCancel={() => {
+                        setSealChargePct(0);
+                        setSealCharging(false);
+                        setDeck("altar");
+                      }}
+                      onRated={onRated}
+                      onResonanceChange={(nextTier, nextRating) => {
+                        setRateResonance(nextTier);
+                        setRateShownRating(nextRating);
+                      }}
+                      onChargeChange={(pct, isCharging) => {
+                        setSealChargePct(pct);
+                        setSealCharging(isCharging);
+                      }}
+                      onConsecrated={(snapshot) => {
+                        setSealChargePct(0);
+                        setSealCharging(false);
+                        setSealBurstKey((k) => k + 1);
+                        setSealedSnapshot(snapshot);
+                        setDeck("altar");
+                        onConsecrated?.(snapshot);
+                      }}
+                    />
+                  </div>
                 ) : deck === "unmark" ? (
                   <InGlassUnmarkDeck
                     game={game}
                     pick={pick}
                     onCancel={() => setDeck("altar")}
-                    onConfirm={() => onClear(game)}
+                    onConfirm={() => {
+                      setSealedSnapshot(null);
+                      setSealBurstKey(0);
+                      onClear(game);
+                    }}
                   />
                 ) : deck === "relay" && pendingSlot && incumbentForPending ? (
                   <div className="relicario-deck-morph flex flex-col gap-3 rounded-2xl border border-glass-rim bg-card/80 p-3.5">
@@ -1144,21 +1042,39 @@ export function GameQuickLookDialog({
                   </div>
                 ) : (
                   <div className="relicario-deck-morph flex flex-col gap-3">
+                    {/* Estandarte efímero de consagración tras estampar el sello en esta sesión */}
+                    {activeStamped && (
+                      <div
+                        role="status"
+                        className="consecration-eclipse-enter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ember/40 bg-ember-soft px-3.5 py-2 type-caption text-ember-text tabular-nums"
+                      >
+                        <span className="inline-flex items-center gap-1.5 font-medium">
+                          <Trophy className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            ¡Juego terminado! · ★ {num(activeStamped.rating)}
+                            {ratingEpithet(activeStamped.rating) && ` (${ratingEpithet(activeStamped.rating)})`}
+                          </span>
+                        </span>
+                        <span className="text-muted-foreground">
+                          {activeStamped.steam ? "Publicado también en Steam" : "Guardado en tus completados"}
+                        </span>
+                      </div>
+                    )}
+
                     {/* Altar Magnético de Ranuras (Ranura I · Principal & Ranura II · Secundario) */}
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       {isMain ? (
-                        <div className="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2 liquid-glass-ember">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Flame className="size-4 shrink-0 text-ember-text" aria-hidden="true" />
-                            <div className="min-w-0">
-                              <span className="block font-mono type-eyebrow text-ember-text">Ranura I · Activa</span>
-                              <span className="block truncate type-label text-foreground">Juego principal</span>
-                            </div>
-                          </div>
-                          <Button variant="outline" size="xs" disabled={busy} onClick={() => (run ? setDeck("rate") : onDrop(game))}>
-                            <X data-icon="inline-start" />
-                            Dejar de jugarlo
-                          </Button>
+                        <div
+                          aria-current="true"
+                          className="flex h-9.5 min-w-0 items-center justify-between gap-3 rounded-xl px-4 liquid-glass-ember"
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-ember-text">
+                            <Flame className="size-4 shrink-0" aria-hidden="true" />
+                            <span className="truncate">Juego principal</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] tracking-wider text-ember-text/80 uppercase">
+                            Ranura I
+                          </span>
                         </div>
                       ) : (
                         <Button
@@ -1170,29 +1086,30 @@ export function GameQuickLookDialog({
                           onFocus={() => setHoverIntent("ember")}
                           onBlur={() => setHoverIntent(null)}
                           onClick={() => handleSlotClick("main")}
-                          className="justify-between rounded-xl px-3.5"
+                          className="min-w-0 justify-between gap-3 rounded-xl px-4 has-data-[icon=inline-start]:pl-4"
                         >
-                          <span className="inline-flex items-center gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-2">
                             <Flame data-icon="inline-start" />
-                            <span>Elegir como principal</span>
+                            <span className="truncate">Elegir como principal</span>
                           </span>
-                          <span className="font-mono text-[10px] tracking-wider uppercase opacity-75">Ranura I</span>
+                          <span className="shrink-0 font-mono text-[10px] tracking-wider uppercase opacity-75">
+                            Ranura I
+                          </span>
                         </Button>
                       )}
 
                       {isSecondary ? (
-                        <div className="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2 liquid-glass-teal">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="size-2.5 shrink-0 rounded-4xl bg-teal" aria-hidden="true" />
-                            <div className="min-w-0">
-                              <span className="block font-mono type-eyebrow text-teal-text">Ranura II · Activa</span>
-                              <span className="block truncate type-label text-foreground">Juego secundario</span>
-                            </div>
-                          </div>
-                          <Button variant="outline" size="xs" disabled={busy} onClick={() => (run ? setDeck("rate") : onDrop(game))}>
-                            <X data-icon="inline-start" />
-                            Dejar de jugarlo
-                          </Button>
+                        <div
+                          aria-current="true"
+                          className="flex h-9.5 min-w-0 items-center justify-between gap-3 rounded-xl px-4 liquid-glass-teal"
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-teal-text">
+                            <span className="size-2 shrink-0 rounded-4xl bg-teal" aria-hidden="true" />
+                            <span className="truncate">Juego secundario</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] tracking-wider text-teal-text/80 uppercase">
+                            Ranura II
+                          </span>
                         </div>
                       ) : (
                         <Button
@@ -1204,13 +1121,13 @@ export function GameQuickLookDialog({
                           onFocus={() => setHoverIntent("teal")}
                           onBlur={() => setHoverIntent(null)}
                           onClick={() => handleSlotClick("secondary")}
-                          className="justify-between rounded-xl px-3.5 hover:border-teal/40"
+                          className="min-w-0 justify-between gap-3 rounded-xl px-4 hover:border-teal/40"
                         >
-                          <span className="inline-flex items-center gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-2">
                             <span className="size-2 shrink-0 rounded-4xl bg-teal" aria-hidden="true" />
-                            <span>Elegir como secundario</span>
+                            <span className="truncate">Elegir como secundario</span>
                           </span>
-                          <span className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
+                          <span className="shrink-0 font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
                             Ranura II
                           </span>
                         </Button>
@@ -1308,14 +1225,22 @@ export function GameQuickLookDialog({
                         )}
                       </div>
 
-                      {isBanned ? (
+                      {isMain || isSecondary ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => (run ? setDeck("rate") : onDrop(game))}
+                        >
+                          <X data-icon="inline-start" />
+                          Dejar de jugarlo
+                        </Button>
+                      ) : isBanned ? (
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => onClear(game)}>
                           <RotateCcw data-icon="inline-start" />
                           Quitar veto
                         </Button>
                       ) : (
-                        !isMain &&
-                        !isSecondary &&
                         !completed && (
                           <HoldToVetoButton
                             disabled={busy}

@@ -3,7 +3,7 @@ import { Ban, Flame, Trophy, Unplug, Users } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { type Game, hours } from "@/lib/games";
+import { type Game, hours, num } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
 import { RowThumbnail } from "./game-artwork";
 import type { LaunchOrigin } from "./game-quick-look-dialog";
@@ -14,6 +14,7 @@ type GameRowProps = {
   pick?: Pick;
   completedHours: number;
   canPick: boolean;
+  afterglowKey?: number;
   onInspect: (game: Game, origin?: LaunchOrigin) => void;
   onChoose: (game: Game, slot: Slot) => void;
   onAmbientFocus: (appid: number) => void;
@@ -26,6 +27,7 @@ export const GameRow = memo(function GameRow({
   pick,
   completedHours,
   canPick,
+  afterglowKey = 0,
   onInspect,
   onChoose,
   onAmbientFocus,
@@ -58,8 +60,10 @@ export const GameRow = memo(function GameRow({
 
   return (
     <li
+      key={afterglowKey > 0 ? `row-glow-${afterglowKey}` : undefined}
       className={cn(
         "group relative flex h-14 items-center justify-between gap-3 px-3.5 [contain:layout_style] transition-colors duration-120 hover:bg-accent/45 focus-within:bg-accent/45",
+        afterglowKey > 0 && "library-afterglow bg-ember-soft/45",
         (isBanned || isSidelined) && "opacity-70 hover:opacity-100 focus-within:opacity-100",
       )}
       onMouseEnter={handleEnter}
@@ -162,6 +166,9 @@ export const GameRow = memo(function GameRow({
 
         <span className="inline-flex min-w-18 items-center justify-end gap-1.5 type-label text-muted-foreground tabular-nums">
           {completed && <Trophy className="size-3.5 shrink-0 text-ember-text" aria-hidden="true" />}
+          {completed && pick?.rating != null && (
+            <span className="type-caption font-medium text-ember-text">★ {num(pick.rating)}</span>
+          )}
           <span>{hours(game.playtime)}</span>
         </span>
       </div>

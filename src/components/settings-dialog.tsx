@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ExternalLink, LogOut, Moon, Sun } from "lucide-react";
+import { ExternalLink, LogOut, Moon, Sun, Volume2 } from "lucide-react";
 import { cn } from "cn";
 import { BrandMark, BrandWordmark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { playStarChime, setCeremonySoundEnabled, useCeremonySound } from "@/lib/ceremony-audio";
 
 type SettingsDialogProps = {
   open: boolean;
@@ -29,6 +30,8 @@ export function SettingsDialog({
   onShareProfileChange,
   onLogout,
 }: SettingsDialogProps) {
+  const ceremonySound = useCeremonySound();
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -84,31 +87,69 @@ export function SettingsDialog({
 
           <section className="flex flex-col gap-2">
             <p className="px-1 type-eyebrow text-subtle-foreground">Progreso y Descubrir</p>
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card/70 px-4 py-3">
-              <div className="min-w-0">
-                <label htmlFor="completed-hours-input" className="type-label text-foreground">
-                  Horas para contar un juego como completado
-                </label>
-                <p className="type-caption text-muted-foreground">
-                  Define cuándo se habilita el logro y el filtro de sin completar.
-                </p>
+            <div className="divide-y divide-border rounded-xl border border-border bg-card/70">
+              <div className="flex items-center justify-between gap-4 px-4 py-3">
+                <div className="min-w-0">
+                  <label htmlFor="completed-hours-input" className="type-label text-foreground">
+                    Horas para contar un juego como completado
+                  </label>
+                  <p className="type-caption text-muted-foreground">
+                    Define cuándo se habilita el logro y el filtro de sin completar.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {/* Sin controlar: así se puede borrar el campo para escribir otro número; sólo se guardan valores > 0. */}
+                  <input
+                    id="completed-hours-input"
+                    type="number"
+                    min={1}
+                    step="any"
+                    defaultValue={completedHours}
+                    className="h-8 w-20 rounded-lg border border-input bg-background/70 px-2.5 text-right text-sm text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
+                    onChange={(e) => {
+                      const h = e.target.valueAsNumber;
+                      if (h > 0) onCompletedHoursChange(h);
+                    }}
+                  />
+                  <span className="type-caption text-muted-foreground">h</span>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {/* Sin controlar: así se puede borrar el campo para escribir otro número; sólo se guardan valores > 0. */}
+
+              <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
+                <div className="flex items-start gap-2.5">
+                  <Volume2 className="mt-0.5 size-4 shrink-0 text-ember-text" aria-hidden="true" />
+                  <div>
+                    <p className="type-label text-foreground">Acústica de rituales</p>
+                    <p className="type-caption text-muted-foreground">
+                      Armónicos cristalinos sutiles al calificar y consagrar un juego terminado.
+                    </p>
+                  </div>
+                </div>
                 <input
-                  id="completed-hours-input"
-                  type="number"
-                  min={1}
-                  step="any"
-                  defaultValue={completedHours}
-                  className="h-8 w-20 rounded-lg border border-input bg-background/70 px-2.5 text-right text-sm text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
+                  type="checkbox"
+                  checked={ceremonySound}
                   onChange={(e) => {
-                    const h = e.target.valueAsNumber;
-                    if (h > 0) onCompletedHoursChange(h);
+                    const next = e.target.checked;
+                    setCeremonySoundEnabled(next);
+                    if (next) playStarChime(4.5, true);
                   }}
+                  className="peer sr-only"
                 />
-                <span className="type-caption text-muted-foreground">h</span>
-              </div>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
+                    ceremonySound && "border-primary/40 bg-primary",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
+                      ceremonySound ? "translate-x-4.5" : "translate-x-0.5",
+                    )}
+                  />
+                </span>
+              </label>
             </div>
           </section>
 

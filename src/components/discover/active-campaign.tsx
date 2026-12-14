@@ -1,4 +1,5 @@
-import { Flame, Plus, RefreshCw, Trophy, X } from "lucide-react";
+import type { MouseEvent } from "react";
+import { ArrowUpRight, Flame, Plus, RefreshCw, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
@@ -15,10 +16,20 @@ type ActiveCampaignCardProps = {
   /** Como está guardado: si está en una vuelta, el progreso es el de la vuelta. */
   pick?: Pick;
   completedHours: number;
-  onComplete: () => void;
-  onChange: () => void;
-  onDrop: () => void;
+  /** Atenúa el CTA Ember mientras la Cámara de Consagración está abierta encima. */
+  eclipseActiveElsewhere?: boolean;
+  /** En el juego secundario cuando el puesto principal quedó libre: ofrece subirlo a principal en un clic. */
+  onPromoteToMain?: () => void;
+  onComplete: (origin?: { x: number; y: number }) => void;
+  onChange: (origin?: { x: number; y: number }) => void;
+  onDrop: (origin?: { x: number; y: number }) => void;
 };
+
+function eventOrigin(e: MouseEvent<HTMLElement>): { x: number; y: number } | undefined {
+  if (e.clientX || e.clientY) return { x: e.clientX, y: e.clientY };
+  const rect = e.currentTarget.getBoundingClientRect();
+  return rect.width || rect.height ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined;
+}
 
 /**
  * Acto III — Campaña Activa:
@@ -32,6 +43,8 @@ export function ActiveCampaignCard({
   game,
   pick,
   completedHours,
+  eclipseActiveElsewhere = false,
+  onPromoteToMain,
   onComplete,
   onChange,
   onDrop,
@@ -153,19 +166,30 @@ export function ActiveCampaignCard({
               {/* Sin exigir la meta de horas: hay juegos cuya historia dura menos. Al alcanzarla sólo se resalta. */}
               {!legacyReplay && (
                 <Button
-                  variant={completed ? (isMain ? "ember" : "teal") : "secondary"}
+                  variant={completed && !eclipseActiveElsewhere ? (isMain ? "ember" : "teal") : "secondary"}
                   size={isMain ? "default" : "sm"}
-                  onClick={onComplete}
+                  onClick={(e) => onComplete(eventOrigin(e))}
                 >
                   <Trophy data-icon="inline-start" />
                   ¡Lo terminé!
                 </Button>
               )}
-              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={onChange}>
+              {!isMain && onPromoteToMain && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onPromoteToMain}
+                  className="border-ember/35 bg-ember-soft/60 text-ember-text hover:border-ember/55 hover:bg-ember-soft"
+                >
+                  <ArrowUpRight data-icon="inline-start" />
+                  Pasar a principal
+                </Button>
+              )}
+              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={(e) => onChange(eventOrigin(e))}>
                 <RefreshCw data-icon="inline-start" />
                 Cambiar de juego
               </Button>
-              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={onDrop}>
+              <Button variant="outline" size={isMain ? "default" : "sm"} onClick={(e) => onDrop(eventOrigin(e))}>
                 <X data-icon="inline-start" />
                 Dejar de jugarlo
               </Button>
