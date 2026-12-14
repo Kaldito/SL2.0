@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.8.0",
+    "items": [
+      {
+        "title": "Terminar un juego ahora es una ceremonia",
+        "body": "Al pulsar «¡Lo terminé!» se abre una pantalla nueva para calificarlo, con su portada al lado. Haz clic en «Consagrar y terminar» o mantenlo pulsado para sellarlo. Los juegos con 4.5 estrellas o más brillan distinto en Biblioteca, y los terminados muestran ahí su calificación.",
+        "view": "discover"
+      },
+      {
+        "title": "Vuelve a jugar lo que ya terminaste",
+        "body": "Al calificar un juego, enciende «Volvería a jugarlo» para que pueda salir otra vez en Descubrir. Cuando lo elijas de nuevo le pones una meta de horas a esa vuelta, y al terminarla la calificas y reseñas aparte.",
+        "view": "discover"
+      },
+      {
+        "title": "Calificaciones desde media estrella",
+        "body": "Antes lo mínimo era 1 estrella; ahora puedes poner 0.5."
+      },
+      {
+        "title": "Sube tu secundario a principal",
+        "body": "Si te quedas sin juego principal, en Descubrir el secundario ofrece «Pasar a principal».",
+        "view": "discover"
+      },
+      {
+        "title": "Sonidos al calificar",
+        "body": "Las estrellas y el sello suenan al calificar un juego. Se apagan en Ajustes, con «Acústica de rituales»."
+      }
+    ]
+  },
+  {
     "version": "1.7.0",
     "items": [
       {
