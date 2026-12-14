@@ -21,3 +21,6 @@ Thumbs.db
 
 # Estado local de `wrangler dev` (la D1 local, entre otros)
 .wrangler/
+
+# Documentación interna de agentes
+.agent_docs/
