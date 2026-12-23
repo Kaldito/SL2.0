@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Flame, History as HistoryIcon, Star } from "lucide-react";
+import { BookOpen, Flame, History as HistoryIcon } from "lucide-react";
 import { cn } from "cn";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
 import { GameReviews } from "@/components/profile/game-reviews";
@@ -157,13 +157,13 @@ export function Profile({
               <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
               En curso
             </TabsTrigger>
+            <TabsTrigger value="reviews">
+              <BookOpen className="size-3.5 text-ember-text" aria-hidden="true" />
+              Diario
+            </TabsTrigger>
             <TabsTrigger value="history">
               <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
               Historial
-            </TabsTrigger>
-            <TabsTrigger value="reviews">
-              <Star className="size-3.5 text-ember-text" aria-hidden="true" />
-              Reseñas
             </TabsTrigger>
           </TabsList>
         </div>

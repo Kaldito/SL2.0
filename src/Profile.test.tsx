@@ -49,7 +49,7 @@ test("sin juego secundario sólo muestra el principal", async () => {
   expect(screen.queryByRole("group", { name: "Secundario" })).toBeNull();
 });
 
-test("la pestaña Historial muestra las acciones de Descubrir con el nombre del juego y oculta las de Biblioteca", async () => {
+test("la pestaña Historial agrupa Rituales del Oráculo, permite ver pasos y alternar a Cronología", async () => {
   mockIPC((cmd) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };
     if (cmd === "get_actions")
@@ -64,6 +64,18 @@ test("la pestaña Historial muestra las acciones de Descubrir con el nombre del 
   render(<Profile games={games} picks={[]} completedHours={10} />);
   fireEvent.click(await screen.findByRole("tab", { name: "Historial" }));
 
+  // Por defecto agrupa la sesión en un Ritual con el desenlace al frente y oculta las acciones de Biblioteca.
+  const ritualList = await screen.findByRole("list", { name: "Rituales del Oráculo" });
+  expect(ritualList.textContent).toContain("Elegiste como principal Portal");
+  expect(ritualList.textContent).not.toContain("Portal 2");
+
+  // Desplegar los pasos del ritual muestra el minuto a minuto de la sesión.
+  fireEvent.click(screen.getByRole("button", { name: /Ver los 3 pasos/ }));
+  const steps = within(screen.getByRole("list", { name: "Pasos del ritual" })).getAllByRole("listitem");
+  expect(steps).toHaveLength(3);
+
+  // Cambiar a Cronología muestra todas las acciones de Descubrir en orden.
+  fireEvent.click(screen.getByRole("button", { name: "Cronología" }));
   const items = (await screen.findByRole("list", { name: "Historial de Descubrir" })).querySelectorAll("li");
   expect([...items].map((li) => li.querySelector("span")!.textContent)).toEqual([
     "Elegiste como principal Portal",
@@ -129,7 +141,7 @@ test("Spotlight Shift actualiza el fondo ambiental al enfocar el secundario, la 
   expect(onOpenLibrary).toHaveBeenCalledTimes(1);
 });
 
-test("la pestaña Reseñas muestra los juegos calificados, del mejor al peor, con su reseña", async () => {
+test("la pestaña Diario y su vista Veredictos muestran los juegos agrupados del mejor al peor y permiten inspeccionar su reseña", async () => {
   mockIPC((cmd) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
     if (cmd === "get_actions") return [];
@@ -145,13 +157,16 @@ test("la pestaña Reseñas muestra los juegos calificados, del mejor al peor, co
       completedHours={10}
     />,
   );
-  fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Calificaciones" }));
-  const items = within(await screen.findByRole("list", { name: "Reseñas" })).getAllByRole("listitem");
-  expect(items).toHaveLength(2);
-  expect(items[0].textContent).toMatch(/Portal 2Mejor que el primero$/);
-  expect(items[1].textContent).toMatch(/Portal$/);
-  expect(within(items[0]).getByRole("img", { name: "4.5 estrellas de 5" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Veredictos" }));
+
+  const tiers = screen.getAllByRole("region").filter((r) => /estrellas/.test(r.getAttribute("aria-label") ?? ""));
+  expect(tiers.map((t) => t.getAttribute("aria-label"))).toEqual(["4.5 estrellas", "3 estrellas"]);
+  expect(within(tiers[0]).getByRole("img", { name: "4.5 estrellas de 5" })).toBeTruthy();
+
+  // Al pulsar el póster se despliega in-situ su ficha con la reseña completa.
+  fireEvent.click(screen.getByRole("button", { name: "Portal 2 — 4.5 estrellas" }));
+  expect(await screen.findByText("Mejor que el primero")).toBeTruthy();
 });
 
 /** Portal, terminado tres veces: sin fecha, el 9 de junio de 2019 y el 5 de marzo de 2024. */
@@ -174,25 +189,34 @@ const finishedOnce: Pick = {
   history: [{ ...time, id: 4, rating: 3, finished_at: noon("2024-03-20") }],
 };
 
-test("el Diario agrupa por mes cada vez que terminó un juego y deja al final las que no tienen fecha", async () => {
+test("el Diario agrupa por mes cada vez que terminó un juego, filtra por histograma y deja al final las sin fecha", async () => {
   mockIPC((cmd) => (cmd === "get_profile" ? { name: "Gordon", avatar: "" } : []));
   render(<Profile games={games} picks={[finishedThrice, finishedOnce]} completedHours={10} />);
-  fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
 
   const months = screen.getAllByRole("region").filter((r) => /2019|2024|Sin fecha/.test(r.getAttribute("aria-label")!));
   expect(months.map((m) => m.getAttribute("aria-label"))).toEqual(["marzo de 2024", "junio de 2019", "Sin fecha"]);
-  expect(within(months[0]).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    expect.stringMatching(/^20.*Portal 2$/),
-    expect.stringMatching(/^5.*PortalVuelta III$/),
-  ]);
+  const marchItems = within(months[0]).getAllByRole("listitem");
+  expect(marchItems[0].textContent).toContain("20");
+  expect(marchItems[0].textContent).toContain("Portal 2");
+  expect(marchItems[1].textContent).toContain("5");
+  expect(marchItems[1].textContent).toContain("Portal");
+  expect(marchItems[1].textContent).toContain("Vuelta III");
   expect(months[1].textContent).toContain("Clásico");
+
+  // Filtrar por el histograma Ember (5 estrellas) deja solo la entrada de 2019.
+  fireEvent.click(screen.getByRole("button", { name: /5 estrellas: 1 entrada/ }));
+  expect(screen.queryByRole("region", { name: "marzo de 2024" })).toBeNull();
+  expect(screen.getByRole("region", { name: "junio de 2019" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Limpiar" }));
+
   // Sin `onPicksChange` (perfil ajeno) no se puede editar ni agregar.
   expect(screen.queryByRole("button", { name: /Editar/ })).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: "Calificaciones" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Veredictos" }));
   expect(screen.queryByRole("button", { name: /Agregar otra vez/ })).toBeNull();
 });
 
-test("desde Reseñas edita, borra y agrega una vez que terminó un juego", async () => {
+test("desde Diario y Veredictos edita, borra y agrega una vez que terminó un juego", async () => {
   const calls: unknown[] = [];
   mockIPC((cmd, args) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
@@ -211,7 +235,7 @@ test("desde Reseñas edita, borra y agrega una vez que terminó un juego", async
       onPicksChange={onPicksChange}
     />,
   );
-  fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
 
   // Portal 2 sólo tiene una: no se puede borrar.
   fireEvent.click(screen.getByRole("button", { name: "Editar Portal 2" }));
@@ -233,7 +257,7 @@ test("desde Reseñas edita, borra y agrega una vez que terminó un juego", async
   await vi.waitFor(() => expect(calls.at(-1)).toEqual(["delete_playthrough", { appid: 400, id: 1 }]));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  fireEvent.click(screen.getByRole("tab", { name: "Calificaciones" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Veredictos" }));
   fireEvent.click(await screen.findByRole("button", { name: "Agregar otra vez que terminaste Portal" }));
   const add = await screen.findByRole("button", { name: "Agregar" });
   fireEvent.click(screen.getByRole("radio", { name: "4.5 estrellas" }));

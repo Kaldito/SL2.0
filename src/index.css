@@ -2141,6 +2141,22 @@
   animation: library-landing-afterglow 1900ms var(--ease-out-expo) forwards;
 }
 
+/* Despliegue cinematográfico in-situ en Diario, Veredictos y Rituales */
+@keyframes diary-scene-open {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.diary-scene-enter {
+  animation: diary-scene-open 240ms var(--ease-out-expo) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .consecration-monolith,
   .consecration-stage[data-charging="true"] .consecration-monolith,
@@ -2162,7 +2178,8 @@
   .monolith-foil-bezel,
   .star-node-pop,
   .consecration-eclipse-enter,
-  .library-afterglow {
+  .library-afterglow,
+  .diary-scene-enter {
     animation: none;
   }
 }
