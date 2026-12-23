@@ -1,13 +1,14 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Trophy, X } from "lucide-react";
+import { Target, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { PosterArtwork } from "@/components/library/game-artwork";
 import { Button } from "@/components/ui/button";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { playSessionGoalReached, playSessionWake } from "@/lib/ceremony-audio";
 import { hours, num } from "@/lib/games";
-import { type EndedSession, FINISH_KEY } from "@/lib/sessions";
+import { goalSummary } from "@/lib/goals";
+import { FINISH_KEY, type ToastSession } from "@/lib/sessions";
 
 /** Espera breve para que el usuario lea de dónde partía antes de inyectar lo jugado hoy. */
 const FILL_DELAY = 680;
@@ -69,7 +70,7 @@ function useFill(from: number, to: number) {
  * «La Estela de Sesión»: aviso sin bordes al cerrar el juego principal o secundario, en su propia ventana transparente
  * (`session_toast` en Rust). La barra parte del progreso que llevaba el juego y se llena con lo jugado.
  */
-export function SessionToast({ session: s }: { session: EndedSession }) {
+export function SessionToast({ session: s }: { session: ToastSession }) {
   const goal = s.goal_hours * 60;
   const percentOf = (minutes: number) => (goal > 0 ? Math.min(100, (minutes / goal) * 100) : 100);
   const before = percentOf(s.minutes);
@@ -113,6 +114,7 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
     return () => clearTimeout(timer);
   }, [leaving]);
 
+  const today = goalSummary(s.playtime);
   const deltaStart = Math.min(before, percent);
   const deltaWidth = Math.max(0, percent - deltaStart);
   const sessionText = `+${s.session < 60 ? `${s.session} min` : hours(s.session)}${
@@ -239,6 +241,13 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
             >
               {sessionText}
             </span>
+
+            {today && (
+              <span className="session-wake-rise-3 mt-0.5 flex items-center gap-1 type-caption text-muted-foreground tabular-nums">
+                <Target className="size-3 shrink-0" aria-hidden="true" />
+                {today.day} · {today.week}
+              </span>
+            )}
           </button>
 
           {/* Barra/estela de forja con cabezal incandescente y micro-brasas */}

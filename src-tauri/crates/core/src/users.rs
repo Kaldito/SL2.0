@@ -5,7 +5,11 @@
 use reqwest::{RequestBuilder, Response, StatusCode, Url, header::CONTENT_TYPE};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
-use crate::{Error, Result, library::Game};
+use crate::{
+    Error, Result,
+    library::Game,
+    playtime::{Goal, Played, Remote},
+};
 
 #[derive(Serialize, Deserialize)]
 pub struct User {
@@ -252,6 +256,27 @@ pub struct LoggedAction {
 /// Las últimas acciones de este usuario, de la más reciente a la más vieja.
 pub async fn actions(server: &str, token: &str) -> Result<Option<Vec<LoggedAction>>> {
     send(reqwest::Client::new().get(format!("{server}/actions")), token).await
+}
+
+/// Las metas de este usuario y lo que ha jugado cada día.
+pub async fn playtime(server: &str, token: &str) -> Result<Option<Remote>> {
+    send(reqwest::Client::new().get(format!("{server}/playtime")), token).await
+}
+
+#[derive(Serialize)]
+struct Sync<'a> {
+    device: &'a str,
+    played: &'a [Played],
+}
+
+/// Manda el total que jugó en este equipo cada día a cada juego. Responde como `playtime`.
+pub async fn sync_playtime(server: &str, token: &str, device: &str, played: &[Played]) -> Result<Option<Remote>> {
+    send(reqwest::Client::new().put(format!("{server}/playtime")).json(&Sync { device, played }), token).await
+}
+
+/// Pone la meta que vale desde `goal.day`. Responde como `playtime`.
+pub async fn set_goal(server: &str, token: &str, goal: &Goal) -> Result<Option<Remote>> {
+    send(reqwest::Client::new().put(format!("{server}/goal")).json(goal), token).await
 }
 
 /// Lo que el usuario comparte con los demás: su biblioteca (con la de la familia) y sus horas para contar un juego como completado.

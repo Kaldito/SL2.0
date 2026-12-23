@@ -5,6 +5,7 @@ pub mod art;
 pub mod auth;
 pub mod autostart;
 pub mod library;
+pub mod playtime;
 pub mod profile;
 pub mod reviews;
 pub mod sessions;

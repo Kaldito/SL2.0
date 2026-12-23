@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { SessionToast } from "@/components/session-toast";
+import { today } from "@/lib/goals";
 import { type EndedSession, FINISH_KEY, slotsOf } from "@/lib/sessions";
 
 const session = (minutes: number, played: number): EndedSession => ({
@@ -46,6 +47,19 @@ test("al llegar a la meta ofrece calificarlo; si ya la había pasado sólo dice 
   render(<SessionToast session={session(700, 25)} />);
   expect(screen.getByText("+25 min")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "¿Lo terminaste?" })).toBeNull();
+});
+
+test("con una meta puesta dice cómo van el día y la semana; sin ella no", () => {
+  closes();
+  const playtime = {
+    goals: [{ day: "2026-01-01", minutes: 60, days: 4 }],
+    played: [{ day: today(), appid: 400, seconds: 45 * 60 }],
+  };
+  const { unmount } = render(<SessionToast session={{ ...session(240, 45), playtime }} />);
+  expect(screen.getByText("Hoy 45 min de 1 h · Semana 0 de 4")).toBeTruthy();
+  unmount();
+  render(<SessionToast session={{ ...session(240, 45), playtime: null }} />);
+  expect(screen.queryByText(/Semana/)).toBeNull();
 });
 
 test("distingue el slot secundario y permite cerrar sin abrir la app", async () => {

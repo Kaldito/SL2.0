@@ -13,7 +13,7 @@ use windows_sys::Win32::{
 /// Las más cortas no cuentan: cierres por error, reinicios o un lanzador que se cierra al abrir el juego.
 const MIN_SESSION: Duration = Duration::from_secs(5 * 60);
 /// Lo más que suma una consulta: si el equipo se suspende con el juego abierto, ese tiempo no se jugó.
-const MAX_STEP: Duration = Duration::from_secs(10);
+pub(crate) const MAX_STEP: Duration = Duration::from_secs(10);
 
 /// Un juego principal o secundario con su progreso, como lo calcula la app (`progressOf` en src/lib/picks.ts).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +74,12 @@ impl Tracker {
         }
         ended
     }
+
+    /// El juego abierto según la última consulta. Si lo están los dos cuenta el principal, que va primero: así el tiempo de
+    /// la meta diaria no se suma dos veces.
+    pub fn playing(&self) -> Option<u32> {
+        self.slots.iter().map(|s| s.appid).find(|appid| self.playing.contains_key(appid))
+    }
 }
 
 /// Si el juego está abierto, según el cliente de Steam de este equipo.
@@ -133,6 +139,19 @@ mod tests {
             t.tick(STEP, |id| id == 620);
         }
         assert_eq!(t.tick(STEP, |_| false), []);
+    }
+
+    #[test]
+    fn con_los_dos_abiertos_juega_solo_al_principal() {
+        let mut t = Tracker::default();
+        t.track(vec![portal(0, 10.0), Slot { appid: 620, slot: "secondary".into(), ..portal(0, 10.0) }]);
+        assert_eq!(t.playing(), None);
+        t.tick(STEP, |_| true);
+        assert_eq!(t.playing(), Some(400));
+        t.tick(STEP, |id| id == 620);
+        assert_eq!(t.playing(), Some(620));
+        t.track(vec![portal(0, 10.0)]);
+        assert_eq!(t.playing(), None);
     }
 
     #[test]

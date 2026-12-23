@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BookOpen, Flame, History as HistoryIcon } from "lucide-react";
+import { BookOpen, Flame, History as HistoryIcon, Target } from "lucide-react";
 import { cn } from "cn";
 import { type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
+import { GoalPanel } from "@/components/profile/goal-panel";
 import { GameReviews } from "@/components/profile/game-reviews";
 import { LibraryTrail } from "@/components/profile/library-trail";
 import { ProfileHero, type SteamProfile } from "@/components/profile/profile-hero";
@@ -11,6 +12,7 @@ import { type LoggedAction, VisualChronicle } from "@/components/profile/visual-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { emitBrandPulse } from "@/lib/brand-pulse";
 import type { Game } from "@/lib/games";
+import type { Playtime } from "@/lib/goals";
 import { type Pick, resolveSlot } from "@/lib/picks";
 
 // La coreografía de ignición de entrada se reproduce una sola vez por sesión al abrir la app.
@@ -28,6 +30,10 @@ type ProfileProps = {
   onOpenUsers?: () => void;
   /** Sin esto (perfil ajeno) no se pueden mover los juegos entre principal y secundario. */
   onPicksChange?: (next: Pick[] | null) => void;
+  /** Tus metas de juego y lo que jugaste cada día; `null` si no te has unido. No se comparten: en un perfil ajeno no van. */
+  playtime?: Playtime | null;
+  playtimeError?: string;
+  onPlaytimeChange?: (next: Playtime | null) => void;
 };
 
 /**
@@ -46,6 +52,9 @@ export function Profile({
   onOpenLibrary,
   onOpenUsers,
   onPicksChange,
+  playtime,
+  playtimeError,
+  onPlaytimeChange,
 }: ProfileProps) {
   const [ignite] = useState(() => !other && !hasPlayedIgnition);
   const [profile, setProfile] = useState<SteamProfile>();
@@ -173,6 +182,18 @@ export function Profile({
             />
             En curso
           </TabsTrigger>
+          {!other && (
+            <TabsTrigger
+              value="goal"
+              className="group/tab px-0.5 pb-1.5 pt-0.5 type-label text-muted-foreground hover:text-foreground data-active:text-foreground after:rounded-full after:bg-primary-text group-data-horizontal/tabs:after:bottom-0"
+            >
+              <Target
+                className="size-3.5 text-current opacity-65 transition-colors group-hover/tab:opacity-90 group-data-active/tab:text-primary-text group-data-active/tab:opacity-100"
+                aria-hidden="true"
+              />
+              Meta
+            </TabsTrigger>
+          )}
           <TabsTrigger
             value="reviews"
             className="group/tab px-0.5 pb-1.5 pt-0.5 type-label text-muted-foreground hover:text-foreground data-active:text-foreground after:rounded-full after:bg-ember group-data-horizontal/tabs:after:bottom-0"
@@ -222,6 +243,19 @@ export function Profile({
             onSpotlightReset={handleSpotlightReset}
           />
         </TabsContent>
+
+        {!other && (
+          <TabsContent value="goal">
+            <GoalPanel
+              games={games}
+              // Sin unirse no se le pregunta al servidor.
+              playtime={picks === null ? null : playtime}
+              error={playtimeError}
+              onChange={onPlaytimeChange}
+              onOpenUsers={onOpenUsers}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value="history">
           <VisualChronicle
