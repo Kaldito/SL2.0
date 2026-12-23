@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.11.1",
+    "items": [
+      {
+        "title": "Tu meta semanal pide los días que elegiste",
+        "body": "Si pones la meta con la semana empezada, la app ya no baja el número de días: si eliges 3, son 3. Sólo pide menos cuando ya no quedan tantos días en la semana.",
+        "view": "profile"
+      }
+    ]
+  },
+  {
     "version": "1.11.0",
     "items": [
       {
