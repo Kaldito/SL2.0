@@ -8,12 +8,13 @@ use steamlibrary_core::{
     library::{self, Game},
     profile::{self, Profile},
     reviews,
+    sessions::{self, Ended, Slot, Tracker},
     users::{self, LoggedAction, Pick, Shared, SharedProfile, User, Verdict},
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{
-    AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::PageLoadEvent,
@@ -28,6 +29,16 @@ use tokio::sync::Mutex;
 /// Mutex de tokio para no soltarlo mientras se renueva: así sólo hay una ventana "steam" a la vez.
 #[derive(Default)]
 struct SteamSession(Mutex<Option<Session>>);
+
+/// Los juegos principal y secundario, para saber cuándo se cierran. Aquí y no en el frontend: siguen con la app en la bandeja.
+#[derive(Default)]
+struct PlaySessions(std::sync::Mutex<Tracker>);
+
+impl PlaySessions {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Tracker> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
 
 const STORE: &str = "https://store.steampowered.com/";
 /// Tiene su propia cookie de sesión: la de la tienda no vale ahí.
@@ -152,6 +163,7 @@ async fn logout(app: AppHandle, session: State<'_, SteamSession>) -> Result<(), 
     // El lock se queda hasta el final: así una renovación no vuelve a leer las cookies a medio borrar.
     let mut current = session.0.lock().await;
     *current = None;
+    app.state::<PlaySessions>().lock().track(Vec::new());
     let w = app.get_webview_window("main").ok_or("no se encontró la ventana principal")?;
     for c in w.cookies().map_err(|e| e.to_string())? {
         if c.domain().is_some_and(|d| d.ends_with("steampowered.com") || d.ends_with("steamcommunity.com")) {
@@ -460,6 +472,71 @@ async fn open_privacy(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// La app manda el juego principal y el secundario con su progreso cada vez que cambian.
+#[tauri::command]
+fn track_slots(sessions: State<'_, PlaySessions>, slots: Vec<Slot>) {
+    sessions.lock().track(slots);
+}
+
+/// Consulta los juegos abiertos mientras viva el proceso. Al cerrarse uno, avisa a la app (si tiene ventana) y muestra el aviso.
+async fn watch_games(app: AppHandle) {
+    let mut last = Instant::now();
+    loop {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let elapsed = last.elapsed();
+        last = Instant::now();
+        let ended = app.state::<PlaySessions>().lock().tick(elapsed, sessions::is_running);
+        for e in ended {
+            log::info!("sesión de {} terminada: {} min", e.game.appid, e.session);
+            let _ = app.emit("session-ended", &e);
+            if let Err(e) = session_toast(&app, &e) {
+                log::warn!("no se pudo mostrar el aviso de la sesión: {e}");
+            }
+        }
+    }
+}
+
+/// El aviso de fin de sesión: una ventana transparente en la esquina del escritorio que no roba el foco (`SessionToast`).
+fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std::error::Error>> {
+    const SIZE: (f64, f64) = (400.0, 190.0);
+    let monitor = app.primary_monitor()?.ok_or("no hay monitor principal")?;
+    // Sin la barra de tareas.
+    let (area, scale) = (monitor.work_area(), monitor.scale_factor());
+    let right = (f64::from(area.position.x) + f64::from(area.size.width)) / scale;
+    let bottom = (f64::from(area.position.y) + f64::from(area.size.height)) / scale;
+    let window = WebviewWindowBuilder::new(app, "session", WebviewUrl::App("index.html".into()))
+        .title("SL2.0")
+        .initialization_script(format!("window.__SESSION__ = {}", serde_json::to_string(ended)?))
+        .inner_size(SIZE.0, SIZE.1)
+        .position(right - SIZE.0, bottom - SIZE.1)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .build()?;
+    // Se cierra solo (`close_session_toast`); esto es por si el frontend no carga, que taparía la esquina sin verse.
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let _ = window.destroy();
+    });
+    Ok(())
+}
+
+/// Cierra el aviso de fin de sesión y, con `open`, abre la app.
+#[tauri::command]
+fn close_session_toast(app: AppHandle, open: bool) {
+    if open {
+        open_main(&app);
+    }
+    if let Some(w) = app.get_webview_window("session") {
+        let _ = w.destroy();
+    }
+}
+
 /// Si hay una versión publicada más nueva, pregunta y la instala. En Windows el instalador cierra la app.
 async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
     let Some(update) = app.updater()?.check().await? else {
@@ -589,10 +666,12 @@ pub fn run() {
             log::info!("SL2.0 {} starting", app.package_info().version);
             tray(app)?;
             open_main(app.handle());
+            tauri::async_runtime::spawn(watch_games(app.handle().clone()));
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
+        .manage(PlaySessions::default())
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy, track_slots, close_session_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

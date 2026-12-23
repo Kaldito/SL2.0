@@ -60,6 +60,8 @@ export function Discover({
   picksError,
   onPicksChange,
   onAmbientAppChange,
+  finishing,
+  onFinishingHandled,
 }: {
   games: Game[];
   completedHours: number;
@@ -67,6 +69,9 @@ export function Discover({
   picksError?: string;
   onPicksChange?: (next: Pick[] | null) => void;
   onAmbientAppChange?: (appid: number | null) => void;
+  /** Abre de entrada la calificación de este juego, si sigue siendo el principal o el secundario. */
+  finishing?: number;
+  onFinishingHandled?: () => void;
 }) {
   // `null`: todavía no se unió al servidor, que es donde se guardan. `undefined`: cargando.
   const [localPicks, setLocalPicks] = useState<Pick[] | null>();
@@ -168,6 +173,14 @@ export function Discover({
 
   const main = inSlot("main");
   const secondary = inSlot("secondary");
+
+  useEffect(() => {
+    if (!finishing || !picks) return;
+    if (main?.appid === finishing) setEclipse({ slot: "main", game: main });
+    else if (secondary?.appid === finishing) setEclipse({ slot: "secondary", game: secondary });
+    onFinishingHandled?.();
+  }, [finishing, main, onFinishingHandled, picks, secondary]);
+
   const slot: Slot | undefined = !main ? "main" : !secondary && wantSecondary ? "secondary" : undefined;
 
   const pool = useMemo(

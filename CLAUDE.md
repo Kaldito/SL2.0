@@ -64,6 +64,7 @@ Todavía no hay linter configurado.
   - No volver al login por QR con `platform_type=3` (MobileApp): Steam lo tomó como phishing y restringió la cuenta.
   - La ventana `steam` carga contenido remoto: no agregarla a `capabilities/`.
   - Cerrar la ventana no termina el proceso: la destruye (libera WebView2) y deja el icono en la bandeja; `open_main` la vuelve a crear. Por eso `main` puede no existir, y el estado del frontend se pierde al cerrar.
+  - Fin de sesión: `watch_games` consulta cada 2 s en el registro de Windows (`sessions.rs` del core) si el principal o el secundario están abiertos; la app le manda cuáles son con `track_slots`. Al cerrarse uno tras 5 minutos o más, abre la ventana transparente `session` (`SessionToast`), que no toma el foco. Carga el mismo `index.html` y `main.tsx` la distingue por `window.__SESSION__`.
   - `single-instance` debe seguir siendo el **primer** plugin registrado.
   - `tauri-plugin-mcp-bridge` sólo se registra en debug y en `127.0.0.1` (su WebSocket no tiene auth); no quitar esas restricciones.
   - Logs con `tauri-plugin-log` a archivo (dir de logs, rotación), stdout y webview. Usar `log::info!` etc.

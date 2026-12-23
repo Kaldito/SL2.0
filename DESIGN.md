@@ -401,6 +401,10 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
      - **Acerca de SL2.0**: aviso legal de no afiliación con Valve ni con Steam.
 5. **`AuthScreen`** (`src/components/auth-screen.tsx`)
    - Escenario cinematográfico frameless (con zona arrastrable + `WindowControls` + toggle de tema arriba), resplandor dual Cobalt/Ember, `BrandMark` escultórico, tarjeta `Card glass` con doble brillo especular y estados claros (`Iniciar sesión con Steam`, `loggingIn` con callout `"Recordarme"`, `busy`, errores `destructive-soft`).
+6. **`SessionToast`** (`src/components/session-toast.tsx`)
+   - Aviso al cerrar el juego principal o secundario, en su propia ventana en la esquina inferior derecha del escritorio. Tarjeta opaca (`bg-popover`, `rounded-2xl`): el cristal no puede difuminar lo que hay detrás de la ventana.
+   - Portada 2:3, tiempo jugado y anillo **Ember** (principal) o **Ice Teal** (secundario): lo que ya llevaba, apagado, y el tramo de la sesión llenándose en `1600ms`. Al llegar a la meta brilla entero, con `Trophy` y el botón `¿Lo terminaste?`.
+   - Se cierra solo a los 8 s (15 s al llegar a la meta), salvo con el cursor encima. Con movimiento reducido aparece ya lleno.
 
 ---
 

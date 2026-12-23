@@ -277,3 +277,16 @@ test("sólo comparte el perfil si se activa en Ajustes, y al apagarlo lo borra d
   await waitFor(() => expect(shared).toEqual([null, { completed_hours: 10, games: library }]), { timeout: 3000 });
   expect(localStorage.getItem("shareProfile")).toBe("true");
 });
+
+test("abre la calificación del juego que pidió el aviso de fin de sesión", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 600 }];
+    if (cmd === "get_picks") return [{ appid: 400, status: "main" }];
+  });
+  localStorage.setItem("finishGame", "400");
+
+  render(<App />);
+  expect((await screen.findByRole("dialog")).textContent).toContain("Portal");
+  expect(localStorage.getItem("finishGame")).toBeNull();
+});

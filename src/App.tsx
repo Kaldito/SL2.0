@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppShell, type AppView } from "@/components/app-shell";
 import { AuthScreen } from "@/components/auth-screen";
@@ -15,6 +16,7 @@ import { Discover } from "@/Discover";
 import { Library } from "@/Library";
 import { Profile } from "@/Profile";
 import type { Game } from "@/lib/games";
+import { type EndedSession, FINISH_KEY, slotsOf } from "@/lib/sessions";
 
 // Horas mínimas para contar un juego como completado; se cambia en Ajustes.
 function savedCompletedHours() {
@@ -35,6 +37,8 @@ function App() {
   // main.tsx ya puso la clase `dark` guardada antes del primer render.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const [news, setNews] = useState<Release[]>([]);
+  // El juego que el aviso de fin de sesión pidió calificar: lo deja en `localStorage`, haya o no una ventana abierta.
+  const [finishing, setFinishing] = useState(() => Number(localStorage.getItem(FINISH_KEY)));
   // Si entró con la sesión guardada: sin `seenVersion` eso significa que viene de una versión sin el aviso de novedades.
   const restored = useRef(false);
 
@@ -54,6 +58,38 @@ function App() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [games, joined, shareProfile, completedHours]);
+
+  // Rust vigila cuándo se cierran el principal y el secundario; sin juegos o elegidos cargados conserva los que ya tenía.
+  useEffect(() => {
+    if (!games || picks === undefined) return;
+    const slots = slotsOf(games, picks, completedHours);
+    invoke("track_slots", { slots }).catch((e) => console.warn("sesiones de juego:", e));
+  }, [games, picks, completedHours]);
+
+  // Suma la sesión que acaba de terminar: Steam tarda en contarla y la biblioteca sólo se pide al abrir.
+  useEffect(() => {
+    const unlisten = listen<EndedSession>("session-ended", ({ payload }) =>
+      setGames((all) =>
+        all?.map((g) => (g.appid === payload.appid ? { ...g, playtime: g.playtime + payload.session } : g)),
+      ),
+    );
+    unlisten.catch((e) => console.warn("fin de sesión:", e));
+    return () => void unlisten.then((stop) => stop()).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === FINISH_KEY && e.newValue) setFinishing(Number(e.newValue));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!finishing || !picks) return;
+    localStorage.removeItem(FINISH_KEY);
+    setView("discover");
+  }, [finishing, picks]);
 
   // La primera vez que abre una versión nueva le muestra sus novedades. Quien acaba de instalar la app no las ve.
   useEffect(() => {
@@ -95,6 +131,10 @@ function App() {
 
   const openDiscover = useCallback(() => {
     setView("discover");
+  }, []);
+
+  const clearFinishing = useCallback(() => {
+    setFinishing(0);
   }, []);
 
   const openLibrary = useCallback(() => {
@@ -224,6 +264,8 @@ function App() {
               picksError={picksError}
               onPicksChange={setPicks}
               onAmbientAppChange={setAmbientApp}
+              finishing={finishing}
+              onFinishingHandled={clearFinishing}
             />
           </div>
         )}

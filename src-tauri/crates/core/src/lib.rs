@@ -6,6 +6,7 @@ pub mod auth;
 pub mod library;
 pub mod profile;
 pub mod reviews;
+pub mod sessions;
 pub mod users;
 
 use serde::{Deserialize, de::DeserializeOwned};
