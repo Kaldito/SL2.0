@@ -3,6 +3,7 @@
 pub mod achievements;
 pub mod art;
 pub mod auth;
+pub mod autostart;
 pub mod library;
 pub mod profile;
 pub mod reviews;

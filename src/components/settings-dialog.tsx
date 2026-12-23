@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink, LogOut, Moon, Sparkles, Sun, Trophy, Volume2 } from "lucide-react";
 import { cn } from "cn";
@@ -18,6 +19,34 @@ type SettingsDialogProps = {
   onLogout: () => void;
 };
 
+/** Interruptor de una fila de Ajustes; va dentro del `<label>` que lo nombra. */
+function SwitchInput({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
+          checked && "border-primary/40 bg-primary",
+        )}
+      >
+        <span
+          className={cn(
+            "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
+            checked ? "translate-x-4.5" : "translate-x-0.5",
+          )}
+        />
+      </span>
+    </>
+  );
+}
+
 /** Modal flotante de preferencias en Liquid Glass (estilo Ajustes de macOS / visionOS, accesible con Ctrl+,). */
 export function SettingsDialog({
   open,
@@ -31,6 +60,20 @@ export function SettingsDialog({
   onLogout,
 }: SettingsDialogProps) {
   const ceremonySound = useCeremonySound();
+  const [autostart, setAutostart] = useState(false);
+
+  // Se lee de Windows cada vez que se abre: también se puede apagar desde el Administrador de tareas.
+  useEffect(() => {
+    if (!open) return;
+    invoke<boolean>("get_autostart")
+      .then(setAutostart)
+      .catch((e) => console.warn("inicio con Windows:", e));
+  }, [open]);
+
+  const changeAutostart = (enabled: boolean) =>
+    invoke("set_autostart", { enabled })
+      .then(() => setAutostart(enabled))
+      .catch((e) => console.warn("inicio con Windows:", e));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -86,6 +129,17 @@ export function SettingsDialog({
           </section>
 
           <section className="flex flex-col gap-2">
+            <p className="px-1 type-eyebrow text-subtle-foreground">Sistema</p>
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border bg-card/70 px-4 py-3">
+              <div>
+                <p className="type-label text-foreground">Abrir al encender la PC</p>
+                <p className="type-caption text-muted-foreground">SL2.0 se abre sola cuando inicias sesión en Windows.</p>
+              </div>
+              <SwitchInput checked={autostart} onChange={changeAutostart} />
+            </label>
+          </section>
+
+          <section className="flex flex-col gap-2">
             <p className="px-1 type-eyebrow text-subtle-foreground">Progreso y Descubrir</p>
             <div className="divide-y divide-border rounded-xl border border-border bg-card/70">
               <div className="flex items-center justify-between gap-4 px-4 py-3">
@@ -125,30 +179,13 @@ export function SettingsDialog({
                     </p>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
+                <SwitchInput
                   checked={ceremonySound}
-                  onChange={(e) => {
-                    const next = e.target.checked;
+                  onChange={(next) => {
                     setCeremonySoundEnabled(next);
                     if (next) playStarChime(4.5, true);
                   }}
-                  className="peer sr-only"
                 />
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
-                    ceremonySound && "border-primary/40 bg-primary",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
-                      ceremonySound ? "translate-x-4.5" : "translate-x-0.5",
-                    )}
-                  />
-                </span>
               </label>
 
               {import.meta.env.DEV && (
@@ -202,26 +239,7 @@ export function SettingsDialog({
                     elegidos, tus calificaciones y reseñas y tu historial. Al apagarlo se borra tu biblioteca del servidor.
                   </p>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={shareProfile}
-                  onChange={(e) => onShareProfileChange(e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
-                    shareProfile && "border-primary/40 bg-primary",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
-                      shareProfile ? "translate-x-4.5" : "translate-x-0.5",
-                    )}
-                  />
-                </span>
+                <SwitchInput checked={shareProfile} onChange={onShareProfileChange} />
               </label>
               <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <div>

@@ -5,6 +5,7 @@ use steamlibrary_core::{
     achievements::{self, Achievement},
     art::{self, Art},
     auth::{self, Session},
+    autostart,
     library::{self, Game},
     profile::{self, Profile},
     reviews,
@@ -472,6 +473,30 @@ async fn open_privacy(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// El nombre de la app en el inicio de Windows. El desinstalador borra la entrada que se llame como `productName`.
+/// En debug va aparte, para no cambiar la de la app instalada.
+fn autostart_name(app: &AppHandle) -> String {
+    let name = &app.package_info().name;
+    if cfg!(debug_assertions) { format!("{name}-dev") } else { name.clone() }
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> bool {
+    autostart::is_enabled(&autostart_name(&app))
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let name = autostart_name(&app);
+    if enabled {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        autostart::enable(&name, &exe)
+    } else {
+        autostart::disable(&name)
+    }
+    .map_err(|e| e.to_string())
+}
+
 /// La app manda el juego principal y el secundario con su progreso cada vez que cambian.
 #[tauri::command]
 fn track_slots(sessions: State<'_, PlaySessions>, slots: Vec<Slot>) {
@@ -724,7 +749,7 @@ pub fn run() {
         })
         .manage(SteamSession::default())
         .manage(PlaySessions::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy, track_slots, close_session_toast, #[cfg(debug_assertions)] preview_session_toast])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, close_session_toast, #[cfg(debug_assertions)] preview_session_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {
