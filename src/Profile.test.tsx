@@ -84,6 +84,22 @@ test("la pestaña Historial agrupa Rituales del Oráculo, permite ver pasos y al
   ]);
 });
 
+test("un ritual cuenta una tirada por sugerencia, aunque pedir otra también guarde el descarte", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_actions")
+      return [
+        { action: "play_main", appid: 400, created_at: 1_700_000_100 },
+        { action: "suggest", appid: 400, created_at: 1_700_000_050 },
+        { action: "skip", appid: 620, created_at: 1_700_000_050 },
+        { action: "suggest", appid: 620, created_at: 1_700_000_000 },
+      ];
+  });
+  render(<Profile games={games} picks={[]} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Historial" }));
+  expect(await screen.findByText("2 tiradas")).toBeTruthy();
+});
+
 test("sin unirse al servidor, el historial invita a unirse", async () => {
   mockIPC((cmd) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };

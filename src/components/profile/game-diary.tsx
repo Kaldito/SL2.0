@@ -451,7 +451,7 @@ function DiaryExpandedScene({
         {/* Arco de todas las vueltas si lo terminó más de una vez */}
         {history.length > 1 && (
           <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/45 p-3">
-            <p className="type-eyebrow text-subtle-foreground">Evolución de tus vueltas</p>
+            <p className="type-eyebrow text-subtle-foreground">Evolución por vuelta</p>
             <div className="flex flex-wrap items-center gap-2">
               {history.map((h, i) => {
                 const isCurrent = h.id === entry.id;

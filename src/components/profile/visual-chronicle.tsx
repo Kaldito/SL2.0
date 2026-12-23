@@ -95,7 +95,7 @@ type RitualGroup = {
   id: string;
   lead: LoggedAction;
   steps: LoggedAction[];
-  skippedCount: number;
+  rollCount: number;
   vetoedCount: number;
   trailAppIds: number[];
 };
@@ -134,12 +134,12 @@ function groupIntoRituals(actions: LoggedAction[]): RitualGroup[] {
       steps.find((s) => s.action === "complete" || s.action === "play_main" || s.action === "play_secondary") ??
       steps[0];
 
-    let skippedCount = 0;
+    // Cada tirada guarda un `suggest`; el `skip` que la precede es el mismo clic y no cuenta aparte.
+    const rollCount = steps.filter((s) => s.action === "suggest").length;
     let vetoedCount = 0;
     const trailSet = new Set<number>();
     for (const s of steps) {
       if (s === lead) continue;
-      if (s.action === "skip" || s.action === "suggest") skippedCount += 1;
       if (s.action === "ban" || s.action === "drop") vetoedCount += 1;
       if (s.appid !== null && s.appid !== lead.appid) trailSet.add(s.appid);
     }
@@ -148,7 +148,7 @@ function groupIntoRituals(actions: LoggedAction[]): RitualGroup[] {
       id: `${lead.created_at}-${lead.action}-${lead.appid ?? "none"}-${idx}`,
       lead,
       steps,
-      skippedCount,
+      rollCount,
       vetoedCount,
       trailAppIds: [...trailSet].slice(0, 5),
     };
@@ -359,7 +359,7 @@ export function VisualChronicle({
 
           <ol aria-label="Rituales del Oráculo" className="relative flex flex-col gap-2.5">
             {rituals.map((ritual, i) => {
-              const { lead, steps, skippedCount, vetoedCount, trailAppIds } = ritual;
+              const { lead, steps, rollCount, vetoedCount, trailAppIds } = ritual;
               const meta = ACTION_META[lead.action];
               const Icon = meta.icon;
               const leadName = nameOf(lead.appid);
@@ -458,9 +458,9 @@ export function VisualChronicle({
                                   </div>
                                 )}
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  {skippedCount > 0 && (
+                                  {rollCount > 0 && (
                                     <Badge variant="secondary">
-                                      {num(skippedCount)} {skippedCount === 1 ? "tirada" : "tiradas"}
+                                      {num(rollCount)} {rollCount === 1 ? "tirada" : "tiradas"}
                                     </Badge>
                                   )}
                                   {vetoedCount > 0 && (
