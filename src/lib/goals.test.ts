@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { duration, goalSummary, mondayOf, type Playtime, today, weekOf } from "@/lib/goals";
+import { addDays, duration, goalStreak, goalSummary, mondayOf, type Playtime, today, weekOf } from "@/lib/goals";
 
 // 2026-12-21 es lunes.
 const MONDAY = "2026-12-21";
@@ -67,4 +67,27 @@ test("resume el día y la semana", () => {
   expect(goalSummary(playing([60, 60, 60]), day(24))).toEqual({ day: "Hoy es extra", week: "Semana cumplida" });
   expect(goalSummary(null)).toBeUndefined();
   expect([0, 59, 60, 3600, 75 * 60 + 59].map(duration)).toEqual(["0 min", "0 min", "1 min", "1 h", "1 h 15 min"]);
+});
+
+test("calcula la racha de semanas cumplidas sin romperla mientras la semana siga abierta", () => {
+  const metWeek = (monday: string) => [
+    { day: monday, appid: 400, seconds: 3600 },
+    { day: addDays(monday, 1), appid: 400, seconds: 3600 },
+  ];
+  const p: Playtime = {
+    goals: [{ day: "2026-11-30", minutes: 60, days: 2 }],
+    played: [
+      ...metWeek("2026-11-30"), // semana 1 cumplida
+      // 2026-12-07 fallada
+      ...metWeek("2026-12-14"), // semana 3 cumplida
+    ],
+  };
+  // Miércoles 23: la semana actual sigue abierta, así que mantiene la racha de 1 semana.
+  expect(goalStreak(p, "2026-12-23")).toEqual({ current: 1, best: 1 });
+  // Si cumple esta semana, sube a 2.
+  p.played.push(...metWeek("2026-12-21"));
+  expect(goalStreak(p, "2026-12-23")).toEqual({ current: 2, best: 2 });
+  // Si a la siguiente semana ya no alcanzan los días, se reinicia `current` pero conserva `best`.
+  expect(goalStreak(p, "2027-01-03")).toEqual({ current: 0, best: 2 });
+  expect(goalStreak(null)).toEqual({ current: 0, best: 0 });
 });

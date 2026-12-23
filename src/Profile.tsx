@@ -57,6 +57,7 @@ export function Profile({
   onPlaytimeChange,
 }: ProfileProps) {
   const [ignite] = useState(() => !other && !hasPlayedIgnition);
+  const [tab, setTab] = useState("playing");
   const [profile, setProfile] = useState<SteamProfile>();
   const [error, setError] = useState<string>();
   const [actions, setActions] = useState<LoggedAction[] | null>();
@@ -161,12 +162,15 @@ export function Profile({
         main={main}
         completedHours={completedHours}
         other={Boolean(other)}
+        playtime={other || picks === null ? undefined : playtime}
+        goalActive={tab === "goal"}
+        onOpenGoal={() => setTab("goal")}
         ignite={ignite}
         spotlightTone={activeTone}
       />
 
       {/* Navegación editorial anclada al contenido para separar identidad de vistas */}
-      <Tabs defaultValue="playing" className="gap-4">
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList
           variant="line"
           className="profile-stage-enter gap-5 p-0"

@@ -83,6 +83,24 @@ export function duration(seconds: number) {
   return h === 0 ? `${m} min` : m === 0 ? `${num(h)} h` : `${num(h)} h ${m} min`;
 }
 
+/** Racha actual y mejor racha de semanas consecutivas cumplidas. */
+export function goalStreak(playtime: Playtime | null | undefined, now = today()): { current: number; best: number } {
+  if (!playtime || playtime.goals.length === 0) return { current: 0, best: 0 };
+  const currentMonday = mondayOf(now);
+  let current = 0;
+  let best = 0;
+  for (let monday = mondayOf(playtime.goals[0].day); monday <= currentMonday; monday = addDays(monday, 7)) {
+    const { state } = weekOf(playtime, monday, now);
+    if (state === "met") {
+      current += 1;
+      if (current > best) best = current;
+    } else if (monday < currentMonday || state !== "open") {
+      current = 0;
+    }
+  }
+  return { current, best };
+}
+
 /** Cómo van hoy y la semana, en corto, o `undefined` si hoy no hay meta. */
 export function goalSummary(playtime: Playtime | null | undefined, now = today()) {
   if (!playtime) return undefined;

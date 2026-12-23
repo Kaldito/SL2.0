@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { GoalHeroCapsule } from "@/components/profile/goal-hero-capsule";
 import { GoalPanel } from "@/components/profile/goal-panel";
 import type { Playtime } from "@/lib/goals";
 
@@ -96,4 +97,14 @@ test("sin unirse invita a hacerlo", () => {
   render(<GoalPanel games={games} playtime={null} onOpenUsers={onOpenUsers} />);
   fireEvent.click(screen.getByRole("button", { name: "Ir a Usuarios" }));
   expect(onOpenUsers).toHaveBeenCalled();
+});
+
+test("la cápsula del header resume hoy, la semana y la racha, y abre la pestaña Meta", () => {
+  const onOpenGoal = vi.fn();
+  render(<GoalHeroCapsule playtime={playtime} onOpenGoal={onOpenGoal} />);
+  const button = screen.getByRole("button", {
+    name: "Ver detalle de meta: Hoy 20 min de 1 h, Semana 1 de 4, Racha de 0 semanas",
+  });
+  fireEvent.click(button);
+  expect(onOpenGoal).toHaveBeenCalled();
 });

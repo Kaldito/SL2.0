@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, ChevronLeft, ChevronRight, Coffee, Minus, Plus, Target, Users } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Coffee, Flame, Minus, Plus, Target, Users } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +21,7 @@ import {
   duration,
   type Goal,
   goalOn,
+  goalStreak,
   mondayOf,
   type Playtime,
   today,
@@ -375,6 +376,7 @@ export function GoalPanel({ games, playtime, error, onChange, onOpenUsers }: Goa
   const goal = goalOn(playtime.goals, now);
   const week = weekOf(playtime, mondayOf(now), now);
   const day = week.days.find((d) => d.day === now)!;
+  const streak = goalStreak(playtime, now);
 
   return (
     <div className="flex flex-col gap-4">
@@ -399,6 +401,29 @@ export function GoalPanel({ games, playtime, error, onChange, onOpenUsers }: Goa
               {weekMessage(week, now)}
               {week.target < goal.days &&
                 ` Como empezaste a media semana, son ${week.target} en lugar de ${goal.days}.`}
+            </p>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-2 border-border sm:w-44 sm:shrink-0 sm:border-l sm:pl-5">
+            <p className="type-eyebrow text-muted-foreground">Racha</p>
+            <p className="flex items-baseline gap-1.5 type-body text-muted-foreground tabular-nums">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 type-display",
+                  streak.current > 0 ? "text-ember-text" : "text-foreground",
+                )}
+              >
+                <Flame className={cn("size-5 shrink-0", streak.current > 0 ? "text-ember-text" : "text-subtle-foreground")} aria-hidden="true" />
+                {streak.current}
+              </span>
+              {streak.current === 1 ? "semana" : "semanas"}
+            </p>
+            <p className="type-caption text-muted-foreground tabular-nums">
+              {streak.best > streak.current
+                ? `Mejor racha: ${streak.best} ${streak.best === 1 ? "semana" : "semanas"}.`
+                : streak.current > 0
+                  ? "Tu mejor racha hasta ahora."
+                  : "Cumple tu semana para empezar."}
             </p>
           </div>
 
