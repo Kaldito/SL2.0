@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.10.0",
+    "items": [
+      {
+        "title": "Mira cuánto avanzaste al cerrar un juego",
+        "body": "Al cerrar tu juego principal o secundario tras jugar 5 minutos o más, aparece un aviso en el escritorio con lo que jugaste y cuánto avanzaste hacia tu meta. Si llegaste a ella, desde ahí mismo puedes calificarlo."
+      },
+      {
+        "title": "La app se queda en la bandeja",
+        "body": "Al cerrar la ventana, la app sigue abierta junto al reloj de Windows. Haz clic en su icono para volver a abrirla, o clic derecho para salir del todo. La ventana reaparece donde la dejaste y del mismo tamaño."
+      },
+      {
+        "title": "Ábrela al encender la PC",
+        "body": "En Ajustes, enciende «Abrir al encender la PC» para que la app arranque junto con Windows."
+      },
+      {
+        "title": "Logros separados por DLC",
+        "body": "En Perfil, la bóveda de logros muestra el avance del juego base y de cada DLC, y oculta los de DLC que no tienes. Si un DLC te lo presta tu familia, sus logros aparecen cuando consigues el primero.",
+        "view": "profile"
+      },
+      {
+        "title": "Vuelve a leer las novedades",
+        "body": "En Ajustes, pulsa «Ver novedades» para leer lo que trajo cada versión, desde la primera."
+      },
+      {
+        "title": "Portadas y detalles corregidos",
+        "body": "Los juegos nuevos que salían sin portada ya la muestran, la calificación pasa a una insignia sobre la portada y los anillos del Perfil enseñan sólo tu progreso real.",
+        "view": "library"
+      }
+    ]
+  },
+  {
     "version": "1.9.0",
     "items": [
       {
