@@ -13,7 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Award, Send, Sparkles, Star, ThumbsDown, ThumbsUp, Trophy, Users, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { FinishedDateField, PillRadio } from "@/components/finished-date-field";
-import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { HeroBannerArtwork, PosterArtwork, PosterBloomImage } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,6 @@ import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type ForgeHumHandle, playSealImpact, playStarChime, startForgeHum } from "@/lib/ceremony-audio";
 import { type Game, hours, num } from "@/lib/games";
 import { type FinishedWhen, hasRun, type Pick, type Playthrough, progressOf, resolveFinished, shortDay } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
 
 /** Lo más largo que acepta el servidor (`MAX_REVIEW` en server/src/index.ts). */
 export const MAX_REVIEW = 2000;
@@ -940,15 +939,7 @@ export function ConsecrationChamber({
           aria-hidden="true"
           className="poster-bloom pointer-events-none absolute -inset-1.5 z-0 overflow-hidden rounded-2xl blur-xl saturate-125"
         >
-          <img
-            src={steamPosterUrl(game.appid)}
-            alt=""
-            decoding="async"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-            className="h-full w-full scale-105 object-cover"
-          />
+          <PosterBloomImage appid={game.appid} />
         </div>
 
         <div

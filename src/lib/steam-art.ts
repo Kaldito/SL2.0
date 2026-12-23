@@ -1,5 +1,8 @@
+import { invoke } from "@tauri-apps/api/core";
+
 /**
  * URLs públicas del CDN de Steam para arte de juegos, derivadas sólo del `appid`.
+ * En los juegos nuevos no existen (la ruta lleva un hash): cuando fallan, `requestArt` le pide las reales a la tienda.
  * Todos los componentes aplican fallback progresivo cuando un título (software, playtest o juego antiguo)
  * no tiene póster 2:3 o banner panorámico.
  */
@@ -12,9 +15,35 @@ export const steamHeroUrl = (appid: number) => `${STEAM_CDN}/${appid}/library_he
 export const steamLogoUrl = (appid: number) => `${STEAM_CDN}/${appid}/logo.png`;
 
 /** Cadena ordenada de candidatos para portadas 2:3 y miniaturas horizontales. */
-export const posterCandidates = (appid: number) => [steamPosterUrl(appid), steamHeaderUrl(appid)];
-export const thumbnailCandidates = (appid: number) => [steamCapsuleUrl(appid), steamHeaderUrl(appid)];
-export const heroCandidates = (appid: number) => [steamHeroUrl(appid), steamHeaderUrl(appid)];
+export const posterCandidates = (appid: number) => candidates(appid, steamPosterUrl(appid), "poster");
+export const thumbnailCandidates = (appid: number) => candidates(appid, steamCapsuleUrl(appid), "capsule");
+export const heroCandidates = (appid: number) => candidates(appid, steamHeroUrl(appid), "hero");
+export const logoCandidates = (appid: number) => [steamLogoUrl(appid)];
+
+type Art = Record<"poster" | "header" | "capsule" | "hero", string | null>;
+
+const knownArt = new Map<number, Art>();
+const pendingArt = new Map<number, Promise<void>>();
+
+function candidates(appid: number, fixed: string, kind: keyof Art) {
+  const art = knownArt.get(appid);
+  return [fixed, art?.[kind], steamHeaderUrl(appid), art?.header].filter((url) => url != null);
+}
+
+/** Pide a la tienda el arte del juego, una vez por sesión; al resolverse, los candidatos ya lo incluyen. */
+export function requestArt(appid: number): Promise<void> {
+  if (knownArt.has(appid)) return Promise.resolve();
+  let pending = pendingArt.get(appid);
+  if (!pending) {
+    // shortcut: una petición por juego; juntarlas (`GetItems` acepta varios) si Steam empieza a limitarlas.
+    pending = invoke<Art>("get_art", { appid })
+      .then((art) => void knownArt.set(appid, art))
+      .catch((e) => console.warn(`sin arte de la tienda para ${appid}:`, e))
+      .finally(() => pendingArt.delete(appid));
+    pendingArt.set(appid, pending);
+  }
+  return pending;
+}
 
 /** Extrae 1–2 iniciales limpias para portadas de respaldo sin arte. */
 export function gameMonogram(name: string): string {

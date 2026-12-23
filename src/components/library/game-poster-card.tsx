@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
-import { PosterArtwork } from "./game-artwork";
+import { PosterArtwork, PosterBloomImage } from "./game-artwork";
 import type { LaunchOrigin } from "./game-quick-look-dialog";
 import { isGameCompleted, SLOT_LABELS } from "./library-types";
 
@@ -115,15 +114,7 @@ export const GamePosterCard = memo(function GamePosterCard({
           aria-hidden="true"
           className="poster-hover-bloom pointer-events-none absolute -inset-2 -z-10 overflow-hidden rounded-2xl blur-2xl saturate-150"
         >
-          <img
-            src={steamPosterUrl(game.appid)}
-            alt=""
-            decoding="async"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-            className="h-full w-full scale-105 object-cover"
-          />
+          <PosterBloomImage appid={game.appid} />
         </div>
       )}
 

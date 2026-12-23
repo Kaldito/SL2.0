@@ -1,13 +1,12 @@
 import { useCallback, useRef, useState, type PointerEvent } from "react";
 import { Ban, Flame, RotateCcw, Sparkles, Swords, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
-import { PosterArtwork, RowThumbnail } from "@/components/library/game-artwork";
+import { PosterArtwork, PosterBloomImage, RowThumbnail } from "@/components/library/game-artwork";
 import { StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
 import { isFinished, type Pick, type Slot } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
 import { MiniOracleDie3D, TwinMiniDice } from "./oracle-die";
 
 type CandidateStageProps = {
@@ -129,15 +128,7 @@ export function CandidateStage({
                 aria-hidden="true"
                 className="poster-bloom pointer-events-none absolute -inset-3 -z-10 overflow-hidden rounded-2xl blur-2xl saturate-150"
               >
-                <img
-                  src={steamPosterUrl(candidate.appid)}
-                  alt=""
-                  decoding="async"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                  className="h-full w-full scale-105 object-cover"
-                />
+                <PosterBloomImage appid={candidate.appid} />
               </div>
 
               <div

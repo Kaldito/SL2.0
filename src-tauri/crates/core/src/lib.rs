@@ -1,6 +1,7 @@
 //! Lógica de SL2.0, independiente de Tauri.
 
 pub mod achievements;
+pub mod art;
 pub mod auth;
 pub mod library;
 pub mod profile;

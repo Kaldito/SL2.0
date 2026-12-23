@@ -3,6 +3,7 @@
 use steamlibrary_core::{
     Error,
     achievements::{self, Achievement},
+    art::{self, Art},
     auth::{self, Session},
     library::{self, Game},
     profile::{self, Profile},
@@ -184,6 +185,12 @@ async fn get_profile(app: AppHandle, session: State<'_, SteamSession>) -> Result
 async fn get_achievements(app: AppHandle, session: State<'_, SteamSession>, appid: u32) -> Result<Vec<Achievement>, String> {
     let s = live_session(&app, &session).await?;
     achievements::fetch(&s, appid).await.map_err(|e| e.to_string())
+}
+
+/// Las imágenes de un juego en la tienda, para cuando la URL fija del CDN no existe.
+#[tauri::command]
+async fn get_art(appid: u32) -> Result<Art, String> {
+    art::fetch(appid).await.map_err(|e| e.to_string())
 }
 
 /// Abre la página de OpenID de Steam y, cuando el usuario confirma, lo registra en el servidor.
@@ -527,7 +534,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

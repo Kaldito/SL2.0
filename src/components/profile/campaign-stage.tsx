@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { ArrowDownUp, ArrowUpRight, Dices, Flame, Plus, Sparkles, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
-import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { HeroBannerArtwork, PosterArtwork, PosterBloomImage } from "@/components/library/game-artwork";
 import {
   AchievementVault,
   RelicRibbon,
@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
 import { type Pick, progressOf } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
 
 export type SpotlightTone = "ember" | "teal" | "cobalt";
 
@@ -229,15 +228,7 @@ function MainCinemaCard({
             aria-hidden="true"
             className="poster-bloom pointer-events-none absolute -inset-2.5 -z-10 overflow-hidden rounded-2xl blur-xl saturate-150"
           >
-            <img
-              src={steamPosterUrl(game.appid)}
-              alt=""
-              decoding="async"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-              className="h-full w-full scale-105 object-cover"
-            />
+            <PosterBloomImage appid={game.appid} />
           </div>
 
           <div
