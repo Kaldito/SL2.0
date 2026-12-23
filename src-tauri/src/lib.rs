@@ -21,6 +21,7 @@ use tauri::{
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use tokio::sync::Mutex;
 
 /// El token vive del lado de Rust: nunca llega al webview de la app.
@@ -498,6 +499,8 @@ fn open_main(app: &AppHandle) {
         drop(opening);
         match built {
             Ok(window) => {
+                // Nace oculta (`"visible": false`) y se muestra cuando el plugin ya la puso en su lugar, para que no se vea el salto.
+                let _ = window.show();
                 let _ = window.set_focus();
             }
             Err(e) => log::error!("no se pudo abrir la ventana principal: {e}"),
@@ -531,6 +534,9 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
         .build(app)?;
     Ok(())
 }
+
+/// Lo que se recuerda de la ventana principal entre aperturas.
+const WINDOW_STATE: StateFlags = StateFlags::POSITION.union(StateFlags::SIZE).union(StateFlags::MAXIMIZED);
 
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let level = if cfg!(debug_assertions) {
@@ -573,6 +579,12 @@ pub fn run() {
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(WINDOW_STATE)
+                .with_filter(|label| label == "main")
+                .build(),
+        )
         .setup(|app| {
             log::info!("SL2.0 {} starting", app.package_info().version);
             tray(app)?;
@@ -583,11 +595,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_app, event| {
+        .run(|app, event| {
             // Sin código: se cerró la última ventana. La ventana se destruye (y con ella WebView2, que es lo que gasta memoria)
             // y sólo queda el proceso de Rust con el icono de la bandeja. "Salir" y el actualizador sí traen código.
             if let RunEvent::ExitRequested { code: None, api, .. } = event {
                 api.prevent_exit();
+                // El plugin sólo escribe a disco al salir, y apagar el equipo con la app en la bandeja no pasa por ahí.
+                if let Err(e) = app.save_window_state(WINDOW_STATE) {
+                    log::warn!("no se pudo guardar la posición de la ventana: {e}");
+                }
             }
         });
 }
