@@ -45,13 +45,6 @@ function rarityLabel(a: Achievement): string {
   return `${num(a.percent)} % de jugadores`;
 }
 
-/** Calcula el porcentaje de logros conseguidos (0–100) o `null` si el juego no tiene logros cargados. */
-export function achievementRatio(achievements?: Achievement[] | null): number | null {
-  if (!achievements?.length) return null;
-  const unlocked = achievements.filter((a) => a.unlocked).length;
-  return (unlocked / achievements.length) * 100;
-}
-
 /**
  * Cinta Magnética de Reliquias incrustada en la base de cada tarjeta de campaña:
  * - Efecto lupa tipo Dock al deslizar el cursor sobre los iconos reales.

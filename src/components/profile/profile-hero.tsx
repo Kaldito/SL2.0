@@ -136,7 +136,7 @@ export function ProfileHero({
   const animUnplayed = Math.round(useCountUp(stats.unplayedCount, ignite, 540));
 
   const ringPct = stats.mainProgress !== null ? stats.mainProgress : stats.libraryCompletionPct;
-  const ringOffset = RING_CIRCUMFERENCE * (1 - Math.max(0.06, ringPct / 100));
+  const ringOffset = RING_CIRCUMFERENCE * (1 - ringPct / 100);
   const ringAccentClass =
     spotlightTone === "teal"
       ? "stroke-teal"
