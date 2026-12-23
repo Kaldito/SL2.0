@@ -9,6 +9,7 @@ import { NowPlayingCapsule } from "@/components/now-playing-capsule";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { WhatsNewDialog } from "@/components/whats-new-dialog";
 import { usePicks } from "@/hooks/use-picks";
+import { usePlaytime } from "@/hooks/use-playtime";
 import { setAmbientApp } from "@/lib/ambient-store";
 import { allReleases, type Release, releasesSince } from "@/lib/changelog";
 import { Users } from "@/Users";
@@ -45,6 +46,7 @@ function App() {
   const { picks, error: picksError, setPicks, refresh: refreshPicks } = usePicks(Boolean(games));
   // `picks` es `null` mientras no se una al servidor.
   const joined = Boolean(picks);
+  const { playtime, error: playtimeError, setPlaytime } = usePlaytime(joined);
   const hasMainPick = Boolean(picks?.some((p) => p.status === "main"));
   const hasSecondaryPick = Boolean(picks?.some((p) => p.status === "secondary"));
 
@@ -219,6 +221,7 @@ function App() {
             games={games}
             picks={picks}
             completedHours={completedHours}
+            playtime={playtime}
             hidden={view === "discover" || view === "profile"}
             onOpenDiscover={openDiscover}
           />
@@ -235,6 +238,9 @@ function App() {
               onOpenLibrary={openLibrary}
               onOpenUsers={openUsers}
               onPicksChange={setPicks}
+              playtime={playtime}
+              playtimeError={playtimeError}
+              onPlaytimeChange={setPlaytime}
             />
           </div>
         )}

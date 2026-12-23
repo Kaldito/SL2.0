@@ -1,18 +1,21 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Trophy, X } from "lucide-react";
+import { Target, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { PosterArtwork } from "@/components/library/game-artwork";
 import { Button } from "@/components/ui/button";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { playSessionGoalReached, playSessionWake } from "@/lib/ceremony-audio";
 import { hours, num } from "@/lib/games";
-import { type EndedSession, FINISH_KEY } from "@/lib/sessions";
+import { goalSummary } from "@/lib/goals";
+import { FINISH_KEY, type ToastSession } from "@/lib/sessions";
 
 /** Espera breve para que el usuario lea de dónde partía antes de inyectar lo jugado hoy. */
 const FILL_DELAY = 680;
 const FILL_TIME = 1650;
 const EXIT_TIME = 360;
+/** Lo que queda en pantalla al quitarle el cursor: ya se leyó. */
+const LEAVE_TIME = 1500;
 
 /** Micro-brasas / destellos que se desprenden del cabezal mientras avanza el progreso. */
 const SPARKS: ReadonlyArray<{ dx: string; dy: string; delay: string; dur: string; size: string }> = [
@@ -67,19 +70,21 @@ function useFill(from: number, to: number) {
  * «La Estela de Sesión»: aviso sin bordes al cerrar el juego principal o secundario, en su propia ventana transparente
  * (`session_toast` en Rust). La barra parte del progreso que llevaba el juego y se llena con lo jugado.
  */
-export function SessionToast({ session: s }: { session: EndedSession }) {
+export function SessionToast({ session: s }: { session: ToastSession }) {
   const goal = s.goal_hours * 60;
   const percentOf = (minutes: number) => (goal > 0 ? Math.min(100, (minutes / goal) * 100) : 100);
   const before = percentOf(s.minutes);
   const after = percentOf(s.minutes + s.session);
   const reached = before < 100 && after >= 100;
   const main = s.slot === "main";
-  const ttl = reached ? 15_000 : 8_000;
 
   const { value: percent, filling, settled } = useFill(before, after);
   const done = percent >= 100;
   const [hovered, setHovered] = useState(false);
+  const [seen, setSeen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Con la barra aún llenándose no se acorta: el cursor pudo estar ahí por casualidad cuando salió el aviso.
+  const ttl = seen && settled ? LEAVE_TIME : reached ? 15_000 : 8_000;
 
   const posterRef = useRef<HTMLDivElement>(null);
   const tilt = useSpatialTilt(posterRef, { maxTiltX: 10, maxTiltY: 12 });
@@ -109,6 +114,7 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
     return () => clearTimeout(timer);
   }, [leaving]);
 
+  const today = goalSummary(s.playtime);
   const deltaStart = Math.min(before, percent);
   const deltaWidth = Math.max(0, percent - deltaStart);
   const sessionText = `+${s.session < 60 ? `${s.session} min` : hours(s.session)}${
@@ -123,7 +129,10 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
       <section
         aria-label={`Sesión de ${s.name}`}
         onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        onMouseLeave={() => {
+          setHovered(false);
+          setSeen(true);
+        }}
         className={cn(
           "group/wake pointer-events-auto relative flex w-full max-w-[440px] items-center gap-4 px-5 py-4 text-foreground",
           leaving && "session-wake-leaving",
@@ -232,6 +241,13 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
             >
               {sessionText}
             </span>
+
+            {today && (
+              <span className="session-wake-rise-3 mt-0.5 flex items-center gap-1 type-caption text-muted-foreground tabular-nums">
+                <Target className="size-3 shrink-0" aria-hidden="true" />
+                {today.day} · {today.week}
+              </span>
+            )}
           </button>
 
           {/* Barra/estela de forja con cabezal incandescente y micro-brasas */}

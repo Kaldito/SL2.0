@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Sparkles, Trophy, UserRound } from "lucide-react";
 import { cn } from "cn";
+import { GoalHeroCapsule } from "@/components/profile/goal-hero-capsule";
 import { type Game, hours, num } from "@/lib/games";
+import type { Playtime } from "@/lib/goals";
 import { isFinished, type Pick, progressOf } from "@/lib/picks";
 
 export type SteamProfile = { name: string; avatar: string };
@@ -63,6 +65,9 @@ type ProfileHeroProps = {
   completedHours: number;
   /** Es el perfil de otro usuario: en lugar del saludo muestra con cuántas horas cuenta sus juegos como completados. */
   other?: boolean;
+  playtime?: Playtime | null;
+  goalActive?: boolean;
+  onOpenGoal?: () => void;
   ignite: boolean;
   spotlightTone: "ember" | "teal" | "cobalt";
 };
@@ -80,6 +85,9 @@ export function ProfileHero({
   main,
   completedHours,
   other,
+  playtime,
+  goalActive,
+  onOpenGoal,
   ignite,
   spotlightTone,
 }: ProfileHeroProps) {
@@ -143,7 +151,8 @@ export function ProfileHero({
   } as CSSProperties;
 
   return (
-    <header className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+    <header className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-5">
+      <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-5">
       {/* Medallón orbital Liquid Glass del avatar */}
       <div className="profile-medallion-enter relative flex size-20 shrink-0 items-center justify-center">
         {/* Halo ambiental respiratorio sincronizado con el foco actual */}
@@ -280,6 +289,9 @@ export function ProfileHero({
           </div>
         )}
       </div>
+      </div>
+
+      {!other && <GoalHeroCapsule playtime={playtime} active={goalActive} onOpenGoal={onOpenGoal} />}
     </header>
   );
 }

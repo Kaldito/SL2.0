@@ -32,6 +32,8 @@ export default {
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
     if (req.method === "GET" && url.pathname === "/actions") return history(req, env);
     if ((req.method === "PUT" || req.method === "DELETE") && url.pathname === "/profile") return share(req, env);
+    if ((req.method === "GET" || req.method === "PUT") && url.pathname === "/playtime") return playtime(req, env);
+    if (req.method === "PUT" && url.pathname === "/goal") return setGoal(req, env);
     const other = url.pathname.match(/^\/users\/(\d{17})$/);
     if (req.method === "GET" && other) return sharedProfile(req, env, other[1]);
     return new Response("no encontrado", { status: 404 });
@@ -398,6 +400,92 @@ async function history(req: Request, env: Env) {
 
 const historyOf = (env: Env, steamid: string) =>
   env.DB.prepare("SELECT action, appid, created_at FROM actions WHERE steam_id = ?1 ORDER BY id DESC LIMIT 200").bind(steamid);
+
+const DAY_MS = 86_400_000;
+
+/** Un día que existe (`AAAA-MM-DD`), de `maxAge` días de antigüedad como mucho. Es el del usuario: puede ir uno adelante de UTC. */
+function isDay(day: unknown, maxAge = Infinity): day is string {
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const time = Date.parse(day);
+  // Al volver a escribirlo, un 31 de febrero sale como marzo.
+  return time <= Date.now() + DAY_MS && time >= Date.now() - maxAge * DAY_MS && new Date(time).toISOString().startsWith(day);
+}
+
+/** Cuántos totales se aceptan por petición (`MAX_SENT` en crates/core/src/playtime.rs de la app). */
+const MAX_PLAYED = 100;
+
+type Played = { day: string; appid: number; seconds: number };
+
+const isPlayed = (p: Partial<Played> | null): p is Played =>
+  p != null && isDay(p.day) && isAppid(p.appid) && Number.isInteger(p.seconds) && p.seconds! >= 0 && p.seconds! <= 86_400;
+
+/** Las metas del usuario, de la más vieja a la más nueva, y lo que jugó cada día por juego y equipo. */
+async function playtimeOf(env: Env, steamid: string) {
+  // shortcut: manda todo el historial (unas dos filas por día); si llega a pesar, pedirlo por año.
+  const [goals, played] = await env.DB.batch([
+    env.DB.prepare("SELECT day, minutes, days FROM goals WHERE steam_id = ?1 ORDER BY day").bind(steamid),
+    env.DB.prepare("SELECT device, day, appid, seconds FROM play_days WHERE steam_id = ?1 ORDER BY day").bind(steamid),
+  ]);
+  return Response.json({ goals: goals.results, played: played.results });
+}
+
+/**
+ * `GET /playtime`: las metas y lo jugado cada día. `PUT` con `{ device, played: [{ day, appid, seconds }] }` guarda el total de
+ * ese equipo en cada día y juego (nunca baja: repetirlo o que llegue en desorden no cambia nada) y responde igual.
+ */
+async function playtime(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  if (req.method === "PUT") {
+    const limited = await throttle(env, steamid);
+    if (limited) return limited;
+    const body = await req.json<{ device?: unknown; played?: unknown }>().catch(() => null);
+    const device = body?.device;
+    const played = body?.played;
+    if (
+      typeof device !== "string" ||
+      !/^[0-9a-f]{16}$/.test(device) ||
+      !Array.isArray(played) ||
+      played.length > MAX_PLAYED ||
+      !played.every(isPlayed)
+    ) {
+      return new Response("tiempo jugado inválido", { status: 400 });
+    }
+    // Una sola consulta: D1 limita cuántas se hacen por petición. El WHERE evita que SQLite tome el ON por el de un JOIN.
+    await env.DB.prepare(
+      `INSERT INTO play_days (steam_id, day, appid, device, seconds)
+       SELECT ?1, value ->> 'day', value ->> 'appid', ?2, value ->> 'seconds' FROM json_each(?3) WHERE true
+       ON CONFLICT (steam_id, day, appid, device) DO UPDATE SET seconds = MAX(seconds, excluded.seconds)`,
+    )
+      .bind(steamid, device, JSON.stringify(played))
+      .run();
+  }
+  return playtimeOf(env, steamid);
+}
+
+/**
+ * `PUT /goal` con `{ day, minutes, days }`: la meta que vale desde `day`, que es hoy para el usuario (0 minutos la quita).
+ * Responde como `/playtime`.
+ */
+async function setGoal(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const body = await req.json<{ day?: unknown; minutes?: unknown; days?: unknown }>().catch(() => null);
+  const between = (n: unknown, min: number, max: number) => Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
+  // Dos días de margen, por las zonas horarias: no se cambian las metas de días pasados.
+  if (!isDay(body?.day, 2) || !between(body.minutes, 0, 1440) || !between(body.days, 1, 7)) {
+    return new Response("meta inválida", { status: 400 });
+  }
+  await env.DB.prepare(
+    `INSERT INTO goals (steam_id, day, minutes, days) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (steam_id, day) DO UPDATE SET minutes = excluded.minutes, days = excluded.days`,
+  )
+    .bind(steamid, body.day, body.minutes, body.days)
+    .run();
+  return playtimeOf(env, steamid);
+}
 
 /** Un juego de la biblioteca como lo manda la app (`Game` en src/lib/games.ts); `playtime` en minutos. */
 type Game = { appid: number; name: string; owned: boolean; playtime: number };

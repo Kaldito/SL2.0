@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { SessionToast } from "@/components/session-toast";
+import { today } from "@/lib/goals";
 import { type EndedSession, FINISH_KEY, slotsOf } from "@/lib/sessions";
 
 const session = (minutes: number, played: number): EndedSession => ({
@@ -11,6 +12,10 @@ const session = (minutes: number, played: number): EndedSession => ({
   minutes,
   goal_hours: 10,
   session: played,
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function closes() {
@@ -44,6 +49,19 @@ test("al llegar a la meta ofrece calificarlo; si ya la había pasado sólo dice 
   expect(screen.queryByRole("button", { name: "¿Lo terminaste?" })).toBeNull();
 });
 
+test("con una meta puesta dice cómo van el día y la semana; sin ella no", () => {
+  closes();
+  const playtime = {
+    goals: [{ day: "2026-01-01", minutes: 60, days: 4 }],
+    played: [{ day: today(), appid: 400, seconds: 45 * 60 }],
+  };
+  const { unmount } = render(<SessionToast session={{ ...session(240, 45), playtime }} />);
+  expect(screen.getByText("Hoy 45 min de 1 h · Semana 0 de 4")).toBeTruthy();
+  unmount();
+  render(<SessionToast session={{ ...session(240, 45), playtime: null }} />);
+  expect(screen.queryByText(/Semana/)).toBeNull();
+});
+
 test("distingue el slot secundario y permite cerrar sin abrir la app", async () => {
   const calls = closes();
   render(
@@ -62,6 +80,20 @@ test("distingue el slot secundario y permite cerrar sin abrir la app", async () 
   expect(screen.getByText("+1 h · 20 % → 30 %")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   await waitFor(() => expect(calls).toEqual([{ open: false }]));
+});
+
+test("con el cursor encima no se cierra y al quitarlo se va enseguida", async () => {
+  vi.useFakeTimers();
+  const calls = closes();
+  render(<SessionToast session={session(700, 25)} />);
+  const toast = screen.getByRole("region", { name: "Sesión de Portal" });
+  fireEvent.mouseEnter(toast);
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(calls).toEqual([]);
+  fireEvent.mouseLeave(toast);
+  await act(() => vi.advanceTimersByTimeAsync(1_500));
+  await act(() => vi.advanceTimersByTimeAsync(360));
+  expect(calls).toEqual([{ open: false }]);
 });
 
 test("sigue al principal y al secundario con el progreso de su vuelta", () => {

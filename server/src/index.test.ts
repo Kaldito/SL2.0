@@ -282,3 +282,55 @@ test("el perfil de otro usuario sólo se ve si lo comparte", async () => {
   expect(writes).toHaveLength(0);
   expect((await call("GET", "/users/123")).status).toBe(404);
 });
+
+test("la meta exige minutos y días posibles, desde hoy", async () => {
+  const { call, bound, writes } = await worker(99);
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const goal = { day: day(0), minutes: 60, days: 4 };
+  for (const body of [
+    { ...goal, minutes: -1 },
+    { ...goal, minutes: 1441 },
+    { ...goal, minutes: 1.5 },
+    { ...goal, days: 0 },
+    { ...goal, days: 8 },
+    { ...goal, day: "hoy" },
+    { ...goal, day: day(-4) },
+    { ...goal, day: day(3) },
+    null,
+  ]) {
+    expect((await call("PUT", "/goal", JSON.stringify(body))).status).toBe(400);
+  }
+  const before = bound.length;
+  expect((await call("PUT", "/goal", JSON.stringify(goal))).status).toBe(200);
+  expect(bound.slice(before + 1)).toEqual([[ME, goal.day, 60, 4], [ME], [ME]]);
+  expect((await call("PUT", "/goal", JSON.stringify({ ...goal, minutes: 0 }))).status).toBe(200);
+  expect(writes).toHaveLength(11);
+});
+
+test("lo jugado cada día se guarda por equipo y rechaza lo inválido", async () => {
+  const { call, bound, writes } = await worker(99);
+  const device = "0123456789abcdef";
+  const played = { day: "2026-12-01", appid: 400, seconds: 90 };
+  for (const body of [
+    { device: "mi-pc", played: [played] },
+    { device, played: played },
+    { device, played: [{ ...played, day: "2026-02-31" }] },
+    { device, played: [{ ...played, day: "2999-01-01" }] },
+    { device, played: [{ ...played, appid: 0 }] },
+    { device, played: [{ ...played, seconds: 86_401 }] },
+    { device, played: [{ ...played, seconds: -1 }] },
+    { device, played: [null] },
+    { device, played: Array(101).fill(played) },
+    null,
+  ]) {
+    expect((await call("PUT", "/playtime", JSON.stringify(body))).status).toBe(400);
+  }
+  const before = bound.length;
+  expect((await call("PUT", "/playtime", JSON.stringify({ device, played: [played] }))).status).toBe(200);
+  expect(bound.slice(before + 1)).toEqual([[ME, device, JSON.stringify([played])], [ME], [ME]]);
+
+  const spent = writes.length;
+  const res = await call("GET", "/playtime");
+  expect(Object.keys((await res.json()) as object)).toEqual(["goals", "played"]);
+  expect(writes).toHaveLength(spent);
+});

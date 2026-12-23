@@ -128,6 +128,29 @@ CREATE TABLE IF NOT EXISTS actions (
 );
 CREATE INDEX IF NOT EXISTS actions_by_user ON actions (steam_id, id);
 
+-- Las metas de juego del usuario. Cada una vale desde su día hasta la siguiente: cambiarla no toca los días anteriores.
+CREATE TABLE IF NOT EXISTS goals (
+  steam_id TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  -- AAAA-MM-DD en la hora local del usuario. El día va de 4 a. m. a 4 a. m. (lo calcula la app).
+  day      TEXT NOT NULL,
+  -- Minutos al día; 0 si quitó la meta.
+  minutes  INTEGER NOT NULL,
+  -- Cuántos días de la semana (de lunes a domingo) quiere cumplirla.
+  days     INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, day)
+);
+
+-- Cuánto jugó cada día a los juegos que tenía como principal o secundario, mientras tiene una meta. Un total por equipo
+-- (`device`, un número al azar que inventa la app): así reenviarlo no lo suma dos veces.
+CREATE TABLE IF NOT EXISTS play_days (
+  steam_id TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  day      TEXT NOT NULL,
+  appid    INTEGER NOT NULL,
+  device   TEXT NOT NULL,
+  seconds  INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, day, appid, device)
+);
+
 -- El perfil que el usuario comparte con los demás (lo activa en Ajustes). Sin fila, no lo comparte y nadie ve
 -- su biblioteca, sus juegos elegidos ni su historial.
 CREATE TABLE IF NOT EXISTS shared_profiles (

@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import { allReleases } from "@/lib/changelog";
+import { today } from "@/lib/goals";
 import App from "./App";
 
 /** La app abre en Perfil: estos tests trabajan sobre Biblioteca. */
@@ -305,4 +307,25 @@ test("Ajustes abre las novedades de todas las versiones, no sólo las nuevas", a
   const dialog = await screen.findByRole("dialog", { name: "Novedades de SL2.0" });
   for (const { version } of allReleases) expect(within(dialog).getByText(`Versión ${version}`)).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ajustes" })).toBeNull());
+});
+
+test("con una meta de juego la cápsula dice cómo va hoy, y se pone al día mientras juegas", async () => {
+  const playtime = (seconds: number) => ({
+    goals: [{ day: "2026-01-01", minutes: 60, days: 4 }],
+    played: [{ day: today(), appid: 400, seconds }],
+  });
+  mockIPC(
+    (cmd) => {
+      if (cmd === "restore_session") return true;
+      if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 60 }];
+      if (cmd === "get_picks") return [{ appid: 400, status: "main" }];
+      if (cmd === "get_playtime") return playtime(20 * 60);
+    },
+    { shouldMockEvents: true },
+  );
+  render(<App />);
+  await openLibrary();
+  expect(await screen.findByText("Hoy 20 min de 1 h")).toBeTruthy();
+  await act(() => emit("playtime", playtime(3600)));
+  expect(await screen.findByText("Meta de hoy cumplida")).toBeTruthy();
 });

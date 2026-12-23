@@ -1,13 +1,15 @@
 import { memo, useMemo } from "react";
-import { ArrowUpRight, Flame, Sparkles, Trophy } from "lucide-react";
+import { ArrowUpRight, Flame, Sparkles, Target, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
+import { goalSummary, type Playtime } from "@/lib/goals";
 import { type Pick, progressOf, resolveSlot } from "@/lib/picks";
 
 type NowPlayingCapsuleProps = {
   games: Game[];
   picks: Pick[] | null | undefined;
   completedHours: number;
+  playtime?: Playtime | null;
   hidden?: boolean;
   onOpenDiscover: () => void;
 };
@@ -43,6 +45,19 @@ function EmberProgressRing({ progress, completed }: { progress: number; complete
   );
 }
 
+/** Cómo va la meta de juego de hoy. */
+function TodayGoal({ text }: { text: string }) {
+  return (
+    <>
+      <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
+      <span className="inline-flex shrink-0 items-center gap-1.5 type-caption text-muted-foreground tabular-nums">
+        <Target className="size-3.5 text-primary-text" aria-hidden="true" />
+        {text}
+      </span>
+    </>
+  );
+}
+
 /**
  * Cápsula dinámica flotante inferior (Apple Music × Steam Deck):
  * muestra el juego principal y secundario activos, y se repliega suavemente cuando ya estás en Descubrir.
@@ -51,11 +66,14 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
   games,
   picks,
   completedHours,
+  playtime,
   hidden = false,
   onOpenDiscover,
 }: NowPlayingCapsuleProps) {
   const main = useMemo(() => resolveSlot(games, picks, "main"), [games, picks]);
   const secondary = useMemo(() => resolveSlot(games, picks, "secondary"), [games, picks]);
+
+  const today = goalSummary(playtime)?.day;
 
   const wrapperClass = cn(
     "pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 transition-[transform,opacity] duration-260 ease-[var(--ease-out-expo)]",
@@ -76,7 +94,7 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
           tabIndex={hidden ? -1 : 0}
           onClick={onOpenDiscover}
           className={cn(
-            "group flex max-w-[min(92vw,34rem)] items-center gap-3 rounded-4xl liquid-glass-ember py-1.5 pr-3.5 pl-2 text-left transition-[transform,box-shadow,border-color] duration-160 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/65",
+            "group flex max-w-[min(92vw,42rem)] items-center gap-3 rounded-4xl liquid-glass-ember py-1.5 pr-3.5 pl-2 text-left transition-[transform,box-shadow,border-color] duration-160 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/65",
             hidden ? "pointer-events-none" : "pointer-events-auto",
           )}
         >
@@ -105,6 +123,8 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
             </>
           )}
 
+          {today && <TodayGoal text={today} />}
+
           <ArrowUpRight className="ml-0.5 size-4 shrink-0 text-muted-foreground transition-[color,transform] duration-120 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ember-text" />
         </button>
       </div>
@@ -119,7 +139,7 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
           tabIndex={hidden ? -1 : 0}
           onClick={onOpenDiscover}
           className={cn(
-            "group flex max-w-[min(92vw,28rem)] items-center gap-3 rounded-4xl liquid-glass border-teal/30 py-2 pr-3.5 pl-3 text-left transition-[transform,box-shadow] duration-160 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/65",
+            "group flex max-w-[min(92vw,36rem)] items-center gap-3 rounded-4xl liquid-glass border-teal/30 py-2 pr-3.5 pl-3 text-left transition-[transform,box-shadow] duration-160 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/65",
             hidden ? "pointer-events-none" : "pointer-events-auto",
           )}
         >
@@ -134,6 +154,7 @@ export const NowPlayingCapsule = memo(function NowPlayingCapsule({
             </div>
             <p className="truncate type-label text-foreground">{secondary.name}</p>
           </div>
+          {today && <TodayGoal text={today} />}
           <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-[color,transform] duration-120 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-text" />
         </button>
       </div>

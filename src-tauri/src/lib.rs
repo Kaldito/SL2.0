@@ -7,12 +7,16 @@ use steamlibrary_core::{
     auth::{self, Session},
     autostart,
     library::{self, Game},
+    playtime::{self, Goal, Log, Playtime, Remote},
     profile::{self, Profile},
     reviews,
     sessions::{self, Ended, Slot, Tracker},
     users::{self, LoggedAction, Pick, Shared, SharedProfile, User, Verdict},
 };
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
@@ -40,6 +44,55 @@ impl PlaySessions {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
+
+/// Lo jugado cada día, para la meta. Aquí y no en el frontend, como `PlaySessions`.
+struct PlayDays {
+    path: PathBuf,
+    days: std::sync::Mutex<Days>,
+    /// Para que las peticiones vayan de una en una y la respuesta de una vieja no pise la de otra más nueva.
+    refreshing: Mutex<()>,
+}
+
+struct Days {
+    log: Log,
+    /// De quién son los juegos que se vigilan.
+    owner: Option<String>,
+    /// Lo último que respondió el servidor y para quién: el aviso de fin de sesión no espera a la red.
+    remote: Option<(String, Remote)>,
+}
+
+impl PlayDays {
+    fn load(path: PathBuf) -> Self {
+        let days = Days { log: Log::load(&path), owner: None, remote: None };
+        Self { path, days: days.into(), refreshing: Mutex::default() }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Days> {
+        self.days.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save(&self) {
+        if let Err(e) = self.lock().log.save(&self.path) {
+            log::warn!("no se pudo guardar lo jugado cada día: {e}");
+        }
+    }
+
+    /// Las metas y lo jugado en los últimos 7 días, con lo que se sabe sin preguntarle al servidor.
+    fn last_week(&self) -> Option<Playtime> {
+        let days = self.lock();
+        let (owner, remote) = days.remote.as_ref().filter(|(of, _)| Some(of) == days.owner.as_ref())?;
+        let mut all = days.log.merge(owner, remote);
+        let from = playtime::day_of(playtime::now() - Duration::from_secs(7 * 24 * 60 * 60));
+        all.played.retain(|p| p.day >= from);
+        Some(all)
+    }
+}
+
+/// Dónde se anota lo jugado cada día. En debug va aparte, como `SERVER_TOKEN`.
+const PLAY_DAYS: &str = if cfg!(debug_assertions) { "play-days-dev.json" } else { "play-days.json" };
+/// Cada cuánto se guarda en disco y se manda al servidor mientras se juega; al cerrar el juego se hacen las dos cosas.
+const SAVE_EVERY: Duration = Duration::from_secs(60);
+const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
 
 const STORE: &str = "https://store.steampowered.com/";
 /// Tiene su propia cookie de sesión: la de la tienda no vale ahí.
@@ -436,6 +489,51 @@ async fn get_actions(app: AppHandle, session: State<'_, SteamSession>) -> Result
     forget_rejected(&app, users::actions(SERVER, &token).await)
 }
 
+/// Manda al servidor lo que falte de lo jugado (sólo los días con una meta puesta) y devuelve las metas y lo jugado cada día.
+/// `None` si este usuario de Steam todavía no se unió.
+async fn refresh_playtime(app: &AppHandle) -> Result<Option<Playtime>, String> {
+    let Some(token) = server_token(app, &app.state::<SteamSession>()).await? else { return Ok(None) };
+    let me = token.split('.').next().unwrap_or_default();
+    let state = app.state::<PlayDays>();
+    let _one = state.refreshing.lock().await;
+    let Some(mut remote) = forget_rejected(app, users::playtime(SERVER, &token).await)? else { return Ok(None) };
+    let today = playtime::day_of(playtime::now());
+    let (device, pending) = {
+        let log = &mut state.lock().log;
+        log.forget_without_goal(me, &remote, &today);
+        (log.device().to_owned(), log.pending(me, &remote))
+    };
+    if !pending.is_empty() {
+        let synced = users::sync_playtime(SERVER, &token, &device, &pending).await;
+        let Some(updated) = forget_rejected(app, synced)? else { return Ok(None) };
+        remote = updated;
+        state.lock().log.forget(me, &pending, &today);
+    }
+    state.save();
+    let mut days = state.lock();
+    let all = days.log.merge(me, &remote);
+    days.remote = Some((me.to_owned(), remote));
+    Ok(Some(all))
+}
+
+/// Las metas y lo jugado cada día. `None` si este usuario de Steam todavía no se unió.
+#[tauri::command]
+async fn get_playtime(app: AppHandle) -> Result<Option<Playtime>, String> {
+    refresh_playtime(&app).await
+}
+
+/// Cambia la meta desde hoy: minutos al día (0 la quita) y días por semana. Devuelve lo mismo que `get_playtime`.
+#[tauri::command]
+async fn set_goal(app: AppHandle, session: State<'_, SteamSession>, minutes: u32, days: u32) -> Result<Option<Playtime>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    let goal = Goal { day: playtime::day_of(playtime::now()), minutes, days };
+    if forget_rejected(&app, users::set_goal(SERVER, &token, &goal).await)?.is_none() {
+        return Ok(None);
+    }
+    // Lo que ya jugó hoy cuenta para la meta nueva: falta mandarlo.
+    refresh_playtime(&app).await
+}
+
 /// Comparte el perfil con los demás usuarios, o deja de compartirlo con `None`. Sin unirse no hace nada.
 #[tauri::command]
 async fn share_profile(app: AppHandle, session: State<'_, SteamSession>, shared: Option<Shared>) -> Result<(), String> {
@@ -499,18 +597,54 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
 
 /// La app manda el juego principal y el secundario con su progreso cada vez que cambian.
 #[tauri::command]
-fn track_slots(sessions: State<'_, PlaySessions>, slots: Vec<Slot>) {
+fn track_slots(app: AppHandle, sessions: State<'_, PlaySessions>, play_days: State<'_, PlayDays>, slots: Vec<Slot>) {
+    // Sólo quien se unió tiene juegos elegidos: son de la cuenta del token, que empieza con su steamid.
+    let token = app.path().app_data_dir().ok().and_then(|dir| std::fs::read_to_string(dir.join(SERVER_TOKEN)).ok());
+    play_days.lock().owner = token.and_then(|t| t.split('.').next().map(str::to_owned));
     sessions.lock().track(slots);
 }
 
-/// Consulta los juegos abiertos mientras viva el proceso. Al cerrarse uno, avisa a la app (si tiene ventana) y muestra el aviso.
+/// Consulta los juegos abiertos mientras viva el proceso y anota lo jugado cada día. Al cerrarse uno, avisa a la app (si
+/// tiene ventana) y muestra el aviso.
 async fn watch_games(app: AppHandle) {
     let mut last = Instant::now();
+    let (mut saved, mut synced) = (last, last);
+    let mut was_playing = false;
     loop {
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        // Son lecturas del registro, baratas: seguido, para que el aviso salga en cuanto Steam da el juego por cerrado.
+        tokio::time::sleep(Duration::from_millis(250)).await;
         let elapsed = last.elapsed();
         last = Instant::now();
-        let ended = app.state::<PlaySessions>().lock().tick(elapsed, sessions::is_running);
+        let (ended, playing) = {
+            let sessions = app.state::<PlaySessions>();
+            let mut tracker = sessions.lock();
+            (tracker.tick(elapsed, sessions::is_running), tracker.playing())
+        };
+        let play_days = app.state::<PlayDays>();
+        if let Some(appid) = playing {
+            let Days { log, owner, .. } = &mut *play_days.lock();
+            if let Some(owner) = owner {
+                log.add(owner, &playtime::day_of(playtime::now()), appid, elapsed);
+            }
+        }
+        let stopped = was_playing && playing.is_none();
+        was_playing = playing.is_some();
+        if stopped || (was_playing && saved.elapsed() >= SAVE_EVERY) {
+            saved = last;
+            play_days.save();
+        }
+        if stopped || (was_playing && synced.elapsed() >= SYNC_EVERY) {
+            synced = last;
+            // Aparte: la red no debe frenar las consultas ni el aviso.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                match refresh_playtime(&app).await {
+                    Ok(Some(all)) => drop(app.emit("playtime", &all)),
+                    Ok(None) => {}
+                    Err(e) => log::warn!("no se pudo mandar lo jugado cada día: {e}"),
+                }
+            });
+        }
         for e in ended {
             log::info!("sesión de {} terminada: {} min", e.game.appid, e.session);
             let _ = app.emit("session-ended", &e);
@@ -519,6 +653,14 @@ async fn watch_games(app: AppHandle) {
             }
         }
     }
+}
+
+/// Lo que recibe la ventana del aviso (`ToastSession` en src/lib/sessions.ts).
+#[derive(serde::Serialize)]
+struct Toast<'a> {
+    #[serde(flatten)]
+    ended: &'a Ended,
+    playtime: Option<Playtime>,
 }
 
 /// El aviso de fin de sesión: una ventana transparente centrada en el borde inferior del escritorio («La Estela de Sesión»)
@@ -542,9 +684,10 @@ async fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std
     let width = f64::from(area.size.width) / scale;
     let bottom = (f64::from(area.position.y) + f64::from(area.size.height)) / scale;
     let x = left + (width - SIZE.0) / 2.0;
+    let toast = Toast { ended, playtime: app.state::<PlayDays>().last_week() };
     let window = WebviewWindowBuilder::new(app, "session", WebviewUrl::App("index.html".into()))
         .title("SL2.0")
-        .initialization_script(format!("window.__SESSION__ = {}", serde_json::to_string(ended)?))
+        .initialization_script(format!("window.__SESSION__ = {}", serde_json::to_string(&toast)?))
         .inner_size(SIZE.0, SIZE.1)
         .position(x, bottom - SIZE.1)
         .decorations(false)
@@ -743,16 +886,20 @@ pub fn run() {
         .setup(|app| {
             log::info!("SL2.0 {} starting", app.package_info().version);
             tray(app)?;
+            app.manage(PlayDays::load(app.path().app_data_dir()?.join(PLAY_DAYS)));
             open_main(app.handle());
             tauri::async_runtime::spawn(watch_games(app.handle().clone()));
             Ok(())
         })
         .manage(SteamSession::default())
         .manage(PlaySessions::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, close_session_toast, #[cfg(debug_assertions)] preview_session_toast])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, close_session_toast, #[cfg(debug_assertions)] preview_session_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {
+            if let RunEvent::ExitRequested { .. } = event {
+                app.state::<PlayDays>().save();
+            }
             // Sin código: se cerró la última ventana. La ventana se destruye (y con ella WebView2, que es lo que gasta memoria)
             // y sólo queda el proceso de Rust con el icono de la bandeja. "Salir" y el actualizador sí traen código.
             if let RunEvent::ExitRequested { code: None, api, .. } = event {
