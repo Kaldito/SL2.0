@@ -149,7 +149,7 @@ export function LibraryTrail({
           );
 
           const sharedClass = cn(
-            "profile-trail-item group/card relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-glass-rim [box-shadow:var(--poster-shadow)] transition-[transform,opacity,border-color,box-shadow] duration-260 ease-[var(--ease-out-expo)]",
+            "profile-trail-item group/card relative aspect-[3/4] w-full overflow-hidden rounded-xl border border-glass-rim [box-shadow:var(--poster-shadow)] transition-[transform,opacity,border-color,box-shadow] duration-260 ease-[var(--ease-out-expo)]",
             "group-hover/trail:opacity-65 hover:!opacity-100 hover:-translate-y-1.5 hover:scale-[1.03] hover:[box-shadow:var(--poster-shadow-hover)]",
             isTrophies ? "hover:border-ember/45" : "hover:border-border-strong",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70",

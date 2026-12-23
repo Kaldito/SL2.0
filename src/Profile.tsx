@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BookOpen, Flame, History as HistoryIcon } from "lucide-react";
 import { cn } from "cn";
-import { AchievementsPanel, type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
+import { type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
 import { GameReviews } from "@/components/profile/game-reviews";
 import { LibraryTrail } from "@/components/profile/library-trail";
@@ -129,7 +129,7 @@ export function Profile({
   }, [main, secondary, onPicksChange]);
 
   return (
-    <div className={cn("relative mx-auto flex max-w-4xl flex-col gap-8", ignite && "profile-ignite")}>
+    <div className={cn("relative mx-auto flex max-w-5xl flex-col", ignite && "profile-ignite")}>
       {/* Aura contextual reactiva al Spotlight Shift (Ember <-> Ice Teal <-> Cobalt) */}
       <div
         aria-hidden="true"
@@ -144,42 +144,37 @@ export function Profile({
         }}
       />
 
-      {/* Plano A: Monolito de Identidad + Editorial Metric Strip */}
-      <ProfileHero
-        profile={other?.profile ?? profile}
-        error={error}
-        games={games}
-        picks={picks}
-        main={main}
-        completedHours={completedHours}
-        other={Boolean(other)}
-        ignite={ignite}
-        spotlightTone={activeTone}
-      />
+      {/* Navegación interna fusionada en la cabecera del Monolito de Identidad para vista Zero-Scroll */}
+      <Tabs defaultValue="playing" className="gap-5">
+        <ProfileHero
+          profile={other?.profile ?? profile}
+          error={error}
+          games={games}
+          picks={picks}
+          main={main}
+          completedHours={completedHours}
+          other={Boolean(other)}
+          ignite={ignite}
+          spotlightTone={activeTone}
+          actions={
+            <TabsList variant="glass">
+              <TabsTrigger value="playing">
+                <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
+                En curso
+              </TabsTrigger>
+              <TabsTrigger value="reviews">
+                <BookOpen className="size-3.5 text-ember-text" aria-hidden="true" />
+                Diario
+              </TabsTrigger>
+              <TabsTrigger value="history">
+                <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
+                Historial
+              </TabsTrigger>
+            </TabsList>
+          }
+        />
 
-      {/* Navegación interna en cápsula Liquid Glass */}
-      <Tabs defaultValue="playing" className="gap-6">
-        <div
-          className="profile-stage-enter flex items-center justify-between gap-4"
-          style={{ "--stage-delay": "180ms" } as CSSProperties}
-        >
-          <TabsList variant="glass">
-            <TabsTrigger value="playing">
-              <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
-              En curso
-            </TabsTrigger>
-            <TabsTrigger value="reviews">
-              <BookOpen className="size-3.5 text-ember-text" aria-hidden="true" />
-              Diario
-            </TabsTrigger>
-            <TabsTrigger value="history">
-              <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
-              Historial
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <TabsContent value="playing" className="flex flex-col gap-7">
+        <TabsContent value="playing" className="flex flex-col gap-5">
           <CampaignStage
             main={main}
             secondary={secondary}
@@ -194,8 +189,6 @@ export function Profile({
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />
-
-          <AchievementsPanel main={main} secondary={secondary} achievements={achievements} />
 
           <LibraryTrail
             games={games}

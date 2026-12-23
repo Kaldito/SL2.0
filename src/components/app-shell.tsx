@@ -319,15 +319,18 @@ export function AppShell({
       <div ref={scrollRef} data-scroll-container className="relative h-full w-full overflow-y-auto">
         <main
           className={cn(
-            "relative mx-auto w-full px-6 pt-24 pb-28 lg:px-10",
-            view === "discover" ? "max-w-4xl" : view === "library" ? "max-w-6xl" : "max-w-5xl",
+            "relative mx-auto w-full px-6 lg:px-10",
+            view === "profile" ? "max-w-5xl pt-20 pb-22" : "pt-24 pb-28",
+            view === "discover" && "max-w-4xl",
+            view === "library" && "max-w-6xl",
+            view === "users" && "max-w-5xl",
           )}
         >
           <ScrollRestorer scrollRef={scrollRef} view={view} libraryScrollTopRef={libraryScrollTopRef} />
           {children}
 
           {/* Los términos de la Steam Web API piden que no parezca que Valve respalda la app. */}
-          <p className="mt-14 text-center type-caption text-subtle-foreground">
+          <p className={cn("text-center type-caption text-subtle-foreground", view === "profile" ? "mt-6" : "mt-14")}>
             SL2.0 no está afiliada con Valve ni con Steam.
           </p>
         </main>

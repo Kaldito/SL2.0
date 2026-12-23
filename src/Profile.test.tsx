@@ -343,13 +343,13 @@ test("intercambia principal y secundario, y pasa a secundario el principal si es
   await vi.waitFor(() => expect(calls).toEqual([{ appid: 400, status: "secondary" }]));
 });
 
-test("muestra los logros conseguidos y por conseguir, despliega el resto y cambia al secundario", async () => {
-  const achievement = (id: string, unlocked: boolean) => ({
+test("incrusta la Cinta de Reliquias en cada tarjeta y despliega la Bóveda In-Situ con filtros y Espectro", async () => {
+  const achievement = (id: string, unlocked: boolean, percent = 12.5) => ({
     id,
     name: `Logro ${id}`,
     description: unlocked ? "Hecho" : "",
     icon: `https://icons.example/${id}.jpg`,
-    percent: 12.5,
+    percent,
     unlocked,
     unlocked_at: unlocked ? 1_700_000_000 : null,
   });
@@ -357,7 +357,7 @@ test("muestra los logros conseguidos y por conseguir, despliega el resto y cambi
     if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
     if (cmd === "get_achievements") {
       if ((args as { appid: number }).appid === 620) throw new Error("sin red");
-      return [achievement("a", true), ...Array.from({ length: 40 }, (_, i) => achievement(`p${i}`, false))];
+      return [achievement("a", true, 3.2), ...Array.from({ length: 40 }, (_, i) => achievement(`p${i}`, false, 20 + i))];
     }
   });
   render(
@@ -371,15 +371,54 @@ test("muestra los logros conseguidos y por conseguir, despliega el resto y cambi
     />,
   );
 
-  const panel = await screen.findByRole("group", { name: "Logros" });
-  expect(screen.getByRole("group", { name: "Principal" }).textContent).toContain("1/41 logros");
-  expect(within(within(panel).getByRole("list", { name: "Conseguidos" })).getAllByRole("img")).toHaveLength(1);
-  const pending = within(panel).getByRole("list", { name: "Por conseguir" });
-  expect(within(pending).getAllByRole("img")).toHaveLength(29);
-  expect(within(pending).getAllByRole("img")[0].getAttribute("aria-label")).toContain("Logro oculto");
-  fireEvent.click(within(pending).getByRole("button", { name: /Ver 11 más/ }));
-  expect(within(pending).getAllByRole("img")).toHaveLength(40);
+  // La cinta vive incrustada dentro de Principal y el error de Portal 2 dentro de Secundario.
+  const main = screen.getByRole("group", { name: "Principal" });
+  expect(await within(main).findByText("1/41 · 2 %")).toBeTruthy();
+  const secondary = screen.getByRole("group", { name: "Secundario" });
+  expect((await within(secondary).findByRole("alert")).textContent).toContain("Portal 2");
 
-  fireEvent.click(await within(panel).findByRole("tab", { name: "Portal 2" }));
-  expect((await within(panel).findByRole("alert")).textContent).toContain("Portal 2");
+  // Al pulsar el pill +40 se expande la Bóveda In-Situ reemplazando el díptico.
+  fireEvent.click(within(main).getByRole("button", { name: /Abrir bóveda de logros de Portal/ }));
+  const vault = await screen.findByRole("region", { name: "Bóveda de logros de Portal" });
+  expect(within(vault).getByRole("list", { name: "Lista de logros" }).querySelectorAll("li")).toHaveLength(41);
+
+  // Filtrar por "Por conseguir" deja los 40 pendientes y muestra "Logro oculto" al inspeccionar.
+  fireEvent.click(within(vault).getByRole("button", { name: /Por conseguir/ }));
+  const pendingItems = within(vault).getByRole("list", { name: "Lista de logros" }).querySelectorAll("li");
+  expect(pendingItems).toHaveLength(40);
+  expect(within(vault).getByLabelText("Detalle del logro").textContent).toContain("Logro oculto");
+
+  // Cambiar a "Todos" + modo "Espectro" agrupa los míticos (< 5 %).
+  fireEvent.click(within(vault).getByRole("button", { name: /Todos/ }));
+  fireEvent.click(within(vault).getByRole("button", { name: /Espectro/ }));
+  expect(within(vault).getByRole("list", { name: /Míticos/ }).querySelectorAll("li")).toHaveLength(1);
+
+  // Volver repliega la bóveda y restaura el díptico.
+  fireEvent.click(within(vault).getByRole("button", { name: "Volver al escenario" }));
+  expect(screen.getByRole("group", { name: "Principal" })).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Secundario" })).toBeTruthy();
+});
+
+test("cuando un juego tiene 0 logros conseguidos muestra los próximos objetivos más alcanzables", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_achievements") {
+      return [
+        { id: "hard", name: "Difícil", description: "", icon: "https://icons.example/h.jpg", percent: 2.1, unlocked: false, unlocked_at: null },
+        { id: "easy", name: "Fácil", description: "Empieza", icon: "https://icons.example/e.jpg", percent: 88.4, unlocked: false, unlocked_at: null },
+      ];
+    }
+  });
+  render(
+    <Profile
+      games={games}
+      picks={[{ appid: 400, status: "main" }]}
+      completedHours={10}
+    />,
+  );
+
+  const main = screen.getByRole("group", { name: "Principal" });
+  expect(await within(main).findByText(/Próximos objetivos/)).toBeTruthy();
+  const buttons = within(within(main).getByRole("list", { name: "Próximos logros de Portal" })).getAllByRole("button");
+  expect(buttons[0].getAttribute("aria-label")).toContain("Fácil");
 });

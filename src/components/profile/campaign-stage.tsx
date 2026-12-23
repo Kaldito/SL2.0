@@ -1,8 +1,14 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { ArrowDownUp, ArrowUpRight, Dices, Flame, Plus, Sparkles, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
-import { AchievementsLine, type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
+import {
+  AchievementVault,
+  RelicRibbon,
+  achievementRatio,
+  type Achievement,
+  type AchievementsByGame,
+} from "@/components/profile/achievements-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +20,8 @@ export type SpotlightTone = "ember" | "teal" | "cobalt";
 
 const GAUGE_RADIUS = 25;
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS;
+const INNER_GAUGE_RADIUS = 19;
+const INNER_GAUGE_CIRCUMFERENCE = 2 * Math.PI * INNER_GAUGE_RADIUS;
 
 /** Posiciones y ritmos deterministas para las micro-brasas ambientales (cero jitter entre renders). */
 const EMBER_MOTES: readonly {
@@ -56,6 +64,7 @@ function MainCinemaCard({
   onOpenDiscover,
   onSwap,
   swapping,
+  onOpenVault,
   onSpotlightChange,
 }: {
   game: Game;
@@ -66,6 +75,7 @@ function MainCinemaCard({
   onOpenDiscover?: () => void;
   onSwap?: () => void;
   swapping?: boolean;
+  onOpenVault: (initialId?: string) => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +87,8 @@ function MainCinemaCard({
   const { progress, remainingMinutes } = calcProgress(game.playtime, completedHours);
   const trophyReady = progress === 100;
   const gaugeOffset = GAUGE_CIRCUMFERENCE * (1 - progress / 100);
+  const achPct = achievementRatio(achievements);
+  const innerGaugeOffset = achPct !== null ? INNER_GAUGE_CIRCUMFERENCE * (1 - achPct / 100) : null;
 
   const handleStageMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
     const el = stageRef.current;
@@ -197,20 +209,21 @@ function MainCinemaCard({
         )}
       />
 
-      {/* Contenido editorial + Portada 3D + Progreso */}
-      <div
-        className={cn(
-          "relative flex h-full flex-col justify-between gap-6 sm:flex-row sm:items-center",
-          compact ? "p-6" : "p-6 sm:p-7",
-        )}
-      >
-        {/* Portada 2:3 real con física espacial 3D */}
+      {/* Contenido editorial + Portada 3D + Progreso + Cinta de Reliquias */}
+      <div className="relative flex h-full flex-col justify-between">
         <div
           className={cn(
-            "profile-poster-land relative mx-auto shrink-0 transition-[scale] duration-300 ease-[var(--ease-out-expo)] group-hover/main:scale-[1.02] sm:mx-0",
-            compact ? "w-32 sm:w-34" : "w-36 sm:w-40",
+            "flex flex-1 flex-col justify-between gap-5 sm:flex-row sm:items-center",
+            compact ? "p-5" : "p-5 sm:p-6",
           )}
         >
+          {/* Portada 2:3 real con física espacial 3D */}
+          <div
+            className={cn(
+              "profile-poster-land relative mx-auto shrink-0 transition-[scale] duration-300 ease-[var(--ease-out-expo)] group-hover/main:scale-[1.02] sm:mx-0",
+              compact ? "w-28 sm:w-30" : "w-32 sm:w-36",
+            )}
+          >
           {/* Bloom cromático detrás de la portada */}
           <div
             aria-hidden="true"
@@ -258,10 +271,10 @@ function MainCinemaCard({
           </div>
         </div>
 
-        {/* Columna derecha: campaña, arco circular SVG y barra de progreso */}
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
+        {/* Columna derecha: campaña, doble anillo orbital SVG y barra de progreso */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="ember">
                   <Flame data-icon="inline-start" />
@@ -286,7 +299,7 @@ function MainCinemaCard({
               </p>
             </div>
 
-            {/* Indicador radial circular SVG del progreso */}
+            {/* Indicador orbital concéntrico SVG: exterior = horas, interior = % de logros */}
             <div
               aria-hidden="true"
               className="relative hidden size-15 shrink-0 items-center justify-center rounded-4xl border border-ember/25 bg-background/45 backdrop-blur-md sm:flex"
@@ -308,6 +321,33 @@ function MainCinemaCard({
                     } as CSSProperties
                   }
                 />
+                {innerGaugeOffset !== null && (
+                  <>
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r={INNER_GAUGE_RADIUS}
+                      fill="none"
+                      strokeWidth="2"
+                      className="stroke-muted/70"
+                    />
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r={INNER_GAUGE_RADIUS}
+                      fill="none"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      className="profile-ring-arc stroke-ember-text/75"
+                      style={
+                        {
+                          "--ring-circumference": INNER_GAUGE_CIRCUMFERENCE.toFixed(2),
+                          "--ring-offset": innerGaugeOffset.toFixed(2),
+                        } as CSSProperties
+                      }
+                    />
+                  </>
+                )}
               </svg>
               <span className="absolute inset-0 flex items-center justify-center font-mono text-[11px] font-semibold text-ember-text tabular-nums">
                 {trophyReady ? <Trophy className="size-4 text-ember-text" /> : `${progress}%`}
@@ -323,15 +363,13 @@ function MainCinemaCard({
               </span>
               <span className="font-medium text-ember-text">{progress} %</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-4xl bg-muted/90">
+            <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted/90">
               <div
                 className="profile-bar-fill h-full rounded-4xl bg-ember"
                 style={{ width: `${progress}%` }}
               />
             </div>
           </div>
-
-          <AchievementsLine achievements={achievements} tone="ember" />
 
           {(onOpenDiscover || onSwap) && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -350,6 +388,15 @@ function MainCinemaCard({
             </div>
           )}
         </div>
+        </div>
+
+        <RelicRibbon
+          game={game}
+          achievements={achievements}
+          tone="ember"
+          variant="main"
+          onOpenVault={onOpenVault}
+        />
       </div>
     </Card>
   );
@@ -363,12 +410,14 @@ function SecondarySatelliteCard({
   game,
   completedHours,
   achievements,
+  onOpenVault,
   onSpotlightChange,
   onSpotlightReset,
 }: {
   game: Game;
   completedHours: number;
   achievements?: Achievement[] | null;
+  onOpenVault: (initialId?: string) => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
 }) {
@@ -406,58 +455,67 @@ function SecondarySatelliteCard({
         }}
       />
 
-      <div className="relative flex h-full flex-col justify-between gap-4 p-5 sm:p-6">
-        <div className="flex items-start gap-4">
-          <div className="relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl [box-shadow:0_0_0_1.5px_oklch(0.755_0.125_178/0.45),var(--poster-shadow)] transition-[transform,scale] duration-300 ease-[var(--ease-out-expo)] group-hover/sat:scale-[1.03]">
-            <PosterArtwork appid={game.appid} name={game.name} />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-xl [box-shadow:inset_0_1px_0_oklch(1_0_0/22%)]"
-            />
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="teal">
-                <span className="size-1.5 rounded-4xl bg-teal" aria-hidden="true" />
-                Secundario
-              </Badge>
-              {trophyReady && (
-                <Badge variant="completed">
-                  <Trophy data-icon="inline-start" />
-                  Listo para trofeo
-                </Badge>
-              )}
+      <div className="relative flex h-full flex-col justify-between">
+        <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+          <div className="flex items-start gap-3.5">
+            <div className="relative aspect-[2/3] w-18 shrink-0 overflow-hidden rounded-xl [box-shadow:0_0_0_1.5px_oklch(0.755_0.125_178/0.45),var(--poster-shadow)] transition-[transform,scale] duration-300 ease-[var(--ease-out-expo)] group-hover/sat:scale-[1.03]">
+              <PosterArtwork appid={game.appid} name={game.name} />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-xl [box-shadow:inset_0_1px_0_oklch(1_0_0/22%)]"
+              />
             </div>
 
-            <h2 className="line-clamp-2 type-title text-foreground">{game.name}</h2>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="teal">
+                  <span className="size-1.5 rounded-4xl bg-teal" aria-hidden="true" />
+                  Secundario
+                </Badge>
+                {trophyReady && (
+                  <Badge variant="completed">
+                    <Trophy data-icon="inline-start" />
+                    Listo para trofeo
+                  </Badge>
+                )}
+              </div>
 
-            <p className="type-caption text-muted-foreground tabular-nums">
-              {trophyReady
-                ? "Listo para completar"
-                : game.playtime === 0
-                  ? "Partida paralela sin empezar"
-                  : `Faltan ${hours(remainingMinutes)}`}
-            </p>
+              <h2 className="line-clamp-2 type-title text-foreground">{game.name}</h2>
+
+              <p className="type-caption text-muted-foreground tabular-nums">
+                {trophyReady
+                  ? "Listo para completar"
+                  : game.playtime === 0
+                    ? "Partida paralela sin empezar"
+                    : `Faltan ${hours(remainingMinutes)}`}
+              </p>
+            </div>
+          </div>
+
+          {/* Progreso del secundario */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 type-caption tabular-nums">
+              <span className="text-muted-foreground">
+                {hours(game.playtime)} / {num(completedHours)} h
+              </span>
+              <span className="font-medium text-teal-text">{progress} %</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted/90">
+              <div
+                className="profile-bar-fill h-full rounded-4xl bg-teal"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
           </div>
         </div>
 
-        {/* Progreso del secundario */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 type-caption tabular-nums">
-            <span className="text-muted-foreground">
-              {hours(game.playtime)} / {num(completedHours)} h
-            </span>
-            <span className="font-medium text-teal-text">{progress} %</span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted/90">
-            <div
-              className="profile-bar-fill h-full rounded-4xl bg-teal"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <AchievementsLine achievements={achievements} tone="teal" />
-        </div>
+        <RelicRibbon
+          game={game}
+          achievements={achievements}
+          tone="teal"
+          variant="secondary"
+          onOpenVault={onOpenVault}
+        />
       </div>
     </Card>
   );
@@ -599,11 +657,36 @@ export function CampaignStage({
   onSpotlightChange,
   onSpotlightReset,
 }: CampaignStageProps) {
+  const [vault, setVault] = useState<{ slot: "main" | "secondary"; initialId?: string } | null>(null);
+
+  useEffect(() => {
+    setVault(null);
+  }, [main?.appid, secondary?.appid]);
+
   // En una vuelta, las tarjetas muestran las horas y la meta de la vuelta en lugar de las totales.
   const staged = (g: Game) => {
     const { minutes, goalHours } = progressOf(g, picks?.find((p) => p.appid === g.appid), completedHours);
     return { game: { ...g, playtime: minutes }, completedHours: goalHours, achievements: achievements[g.appid] };
   };
+
+  const vaultGame = vault?.slot === "main" ? main : vault?.slot === "secondary" ? secondary : undefined;
+  const vaultList = vaultGame ? achievements[vaultGame.appid] : undefined;
+  if (vault && vaultGame && vaultList?.length) {
+    return (
+      <AchievementVault
+        game={vaultGame}
+        achievements={vaultList}
+        tone={vault.slot === "main" ? "ember" : "teal"}
+        slotLabel={vault.slot === "main" ? "Principal" : "Secundario"}
+        initialId={vault.initialId}
+        onClose={() => {
+          setVault(null);
+          onSpotlightReset?.();
+        }}
+      />
+    );
+  }
+
   if (!main) {
     return (
       <div className="flex flex-col gap-5">
@@ -617,6 +700,10 @@ export function CampaignStage({
         {secondary && (
           <SecondarySatelliteCard
             {...staged(secondary)}
+            onOpenVault={(initialId) => {
+              onSpotlightChange?.(secondary.appid, "teal");
+              setVault({ slot: "secondary", initialId });
+            }}
             onSpotlightChange={onSpotlightChange}
             onSpotlightReset={onSpotlightReset}
           />
@@ -626,8 +713,8 @@ export function CampaignStage({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className={cn("grid grid-cols-1 gap-5", secondary && "lg:grid-cols-[1.65fr_1fr]")}>
+    <div className="flex flex-col gap-3.5">
+      <div className={cn("grid grid-cols-1 gap-4", secondary && "lg:grid-cols-[1.65fr_1fr]")}>
         <MainCinemaCard
           {...staged(main)}
           compact={Boolean(secondary)}
@@ -635,12 +722,20 @@ export function CampaignStage({
           onOpenDiscover={onOpenDiscover}
           onSwap={onSwap}
           swapping={swapping}
+          onOpenVault={(initialId) => {
+            onSpotlightChange?.(main.appid, "ember");
+            setVault({ slot: "main", initialId });
+          }}
           onSpotlightChange={onSpotlightChange}
         />
 
         {secondary && (
           <SecondarySatelliteCard
             {...staged(secondary)}
+            onOpenVault={(initialId) => {
+              onSpotlightChange?.(secondary.appid, "teal");
+              setVault({ slot: "secondary", initialId });
+            }}
             onSpotlightChange={onSpotlightChange}
             onSpotlightReset={onSpotlightReset}
           />
@@ -651,7 +746,7 @@ export function CampaignStage({
       {!secondary && onOpenDiscover && (
         <div
           style={{ "--stage-delay": "310ms" } as CSSProperties}
-          className="profile-stage-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-teal/30 bg-teal-soft/35 px-5 py-3 backdrop-blur-md transition-colors duration-160 hover:border-teal/50"
+          className="profile-stage-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-teal/30 bg-teal-soft/35 px-5 py-2.5 backdrop-blur-md transition-colors duration-160 hover:border-teal/50"
         >
           <div className="flex items-center gap-2.5">
             <span className="size-2 shrink-0 rounded-4xl bg-teal" aria-hidden="true" />
