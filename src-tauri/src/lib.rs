@@ -32,8 +32,9 @@ const SERVER: &str = if cfg!(debug_assertions) {
     "https://sl2.sl2-server.workers.dev"
 };
 
-/// El token del servidor, en el directorio de datos de la app.
-const SERVER_TOKEN: &str = "server-token";
+/// El token del servidor, en el directorio de datos de la app. En debug va aparte: la app instalada usa el mismo directorio, y
+/// `wrangler dev` rechaza su token, con lo que se borraría.
+const SERVER_TOKEN: &str = if cfg!(debug_assertions) { "server-token-dev" } else { "server-token" };
 
 /// Lo exigen los términos de la Steam Web API, por los datos de Steam que guarda el servidor.
 const PRIVACY: &str = "https://github.com/Kaldito/SL2.0/blob/main/PRIVACY.md";
