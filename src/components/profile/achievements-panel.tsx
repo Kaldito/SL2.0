@@ -20,6 +20,10 @@ export type Achievement = {
   percent: number;
   unlocked: boolean;
   unlocked_at: number | null;
+  /** 0 es el juego base; los demás son DLC o actualizaciones, en el orden de Steam. */
+  group: number;
+  /** Vacío en el juego base. */
+  group_name: string;
 };
 
 /** Por appid; `null` si no se pudieron cargar. */
@@ -269,7 +273,7 @@ export function RelicRibbon({
 }
 
 type VaultFilter = "all" | "unlocked" | "rare" | "pending";
-type VaultMode = "gallery" | "spectrum";
+type VaultMode = "gallery" | "spectrum" | "dlc";
 
 const TIERS = [
   { id: "mythic", title: "Míticos · < 5 %" },
@@ -281,6 +285,14 @@ function tierOf(a: Achievement): (typeof TIERS)[number]["id"] {
   if (a.percent > 0 && a.percent < MYTHIC_THRESHOLD) return "mythic";
   if (a.percent > 0 && a.percent < RARE_THRESHOLD) return "rare";
   return "common";
+}
+
+/** El juego base y cada DLC con logros, en el orden de Steam. */
+function dlcGroups(achievements: Achievement[]) {
+  const names = new Map(achievements.map((a) => [a.group, a.group_name]));
+  return [...names]
+    .sort(([a], [b]) => a - b)
+    .map(([id, name]) => ({ id, title: id === 0 ? "Juego base" : name || "Contenido adicional" }));
 }
 
 /** Con `memo`, mover la selección sólo re-renderiza dos iconos y no los cientos de la galería. */
@@ -369,7 +381,8 @@ export function AchievementVault({
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState<VaultFilter>("all");
-  const [mode, setMode] = useState<VaultMode>("gallery");
+  const dlcs = useMemo(() => dlcGroups(achievements), [achievements]);
+  const [mode, setMode] = useState<VaultMode>(dlcs.length > 1 ? "dlc" : "gallery");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? achievements[0]?.id ?? null);
   const [expanded, setExpanded] = useState(false);
@@ -446,19 +459,21 @@ export function AchievementVault({
   }, [achievements, filter, query]);
 
   // El conteo es sobre todo el juego: con el filtro «Conseguidos» siempre daría 100 %.
-  const spectrumGroups = useMemo(
-    () =>
-      TIERS.map((tier) => {
-        const all = achievements.filter((a) => tierOf(a) === tier.id);
+  const sections = useMemo(() => {
+    const groups: readonly { id: string | number; title: string }[] = mode === "dlc" ? dlcs : TIERS;
+    const groupOf = mode === "dlc" ? (a: Achievement) => a.group : tierOf;
+    return groups
+      .map((group) => {
+        const all = achievements.filter((a) => groupOf(a) === group.id);
         return {
-          ...tier,
-          items: filtered.filter((a) => tierOf(a) === tier.id),
+          ...group,
+          items: filtered.filter((a) => groupOf(a) === group.id),
           total: all.length,
           unlocked: all.filter((a) => a.unlocked).length,
         };
-      }).filter((g) => g.items.length > 0),
-    [achievements, filtered],
-  );
+      })
+      .filter((g) => g.items.length > 0);
+  }, [achievements, dlcs, filtered, mode]);
 
   const inspected = useMemo(
     () => filtered.find((a) => a.id === selectedId) ?? filtered[0] ?? achievements[0],
@@ -527,9 +542,22 @@ export function AchievementVault({
             </div>
           </div>
 
-          {/* Barra de progreso compacta + Toggle Galería / Espectro */}
+          {/* Barra de progreso compacta + Toggle Por DLC / Galería / Espectro */}
           <div className="flex items-center gap-2.5">
             <div className="inline-flex items-center rounded-4xl border border-glass-rim bg-glass-surface p-0.5">
+              {dlcs.length > 1 && (
+                <button
+                  type="button"
+                  aria-pressed={mode === "dlc"}
+                  onClick={() => setMode("dlc")}
+                  className={cn(
+                    "cursor-pointer rounded-4xl px-2.5 py-1 type-caption font-medium transition-colors duration-140",
+                    mode === "dlc" ? "bg-glass-lens text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Por DLC
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={mode === "gallery"}
@@ -638,7 +666,7 @@ export function AchievementVault({
               </ul>
             ) : (
               <div className="space-y-3.5">
-                {spectrumGroups.map((group) => (
+                {sections.map((group) => (
                   <section key={group.id} aria-label={group.title} className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <h3
