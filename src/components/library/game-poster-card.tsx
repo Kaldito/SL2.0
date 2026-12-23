@@ -246,9 +246,19 @@ export const GamePosterCard = memo(function GamePosterCard({
             </div>
           )}
 
-          <span className="poster-pill-lite inline-flex items-center gap-1.5 rounded-4xl px-2.5 py-0.5 type-caption font-medium tabular-nums">
-            {completed && <Trophy className="size-3 shrink-0 text-ember" aria-hidden="true" />}
-            {completed && pick?.rating != null && <span className="text-ember">★ {num(pick.rating)}</span>}
+          <span
+            className={cn(
+              "poster-pill-lite inline-flex items-center rounded-4xl py-0.5 type-caption font-medium whitespace-nowrap tabular-nums",
+              compact ? "gap-1 px-2" : "gap-1.5 px-2.5",
+            )}
+          >
+            {/* La calificación ya implica completado: sustituye al trofeo para que todo quepa en una línea */}
+            {completed &&
+              (pick?.rating != null ? (
+                <span className="text-ember">★ {num(pick.rating)}</span>
+              ) : (
+                <Trophy className="size-3 shrink-0 text-ember" aria-hidden="true" />
+              ))}
             <span>{hours(game.playtime)}</span>
           </span>
         </div>
