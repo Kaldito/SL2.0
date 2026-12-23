@@ -18,14 +18,14 @@ type WhatsNewDialogProps = {
   onOpenView: (view: AppView) => void;
 };
 
-/** Modal de novedades que aparece la primera vez que se abre una versión nueva. */
+/** Modal de novedades: aparece la primera vez que se abre una versión nueva y, con todas, desde Ajustes. */
 export function WhatsNewDialog({ releases, onClose, onOpenView }: WhatsNewDialogProps) {
   return (
     <Dialog open={releases.length > 0} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Novedades de SL2.0</DialogTitle>
-          <DialogDescription>Esto es lo nuevo desde la última vez que abriste la app.</DialogDescription>
+          <DialogDescription>Puedes volver a leerlas cuando quieras desde Ajustes.</DialogDescription>
         </DialogHeader>
 
         <div className="flex max-h-[60vh] flex-col gap-5 overflow-y-auto">

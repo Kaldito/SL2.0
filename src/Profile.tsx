@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BookOpen, Flame, History as HistoryIcon } from "lucide-react";
 import { cn } from "cn";
@@ -129,7 +129,7 @@ export function Profile({
   }, [main, secondary, onPicksChange]);
 
   return (
-    <div className={cn("relative mx-auto flex max-w-5xl flex-col", ignite && "profile-ignite")}>
+    <div className={cn("relative mx-auto flex max-w-5xl flex-col gap-6", ignite && "profile-ignite")}>
       {/* Aura contextual reactiva al Spotlight Shift (Ember <-> Ice Teal <-> Cobalt) */}
       <div
         aria-hidden="true"
@@ -144,35 +144,56 @@ export function Profile({
         }}
       />
 
-      {/* Navegación interna fusionada en la cabecera del Monolito de Identidad para vista Zero-Scroll */}
-      <Tabs defaultValue="playing" className="gap-5">
-        <ProfileHero
-          profile={other?.profile ?? profile}
-          error={error}
-          games={games}
-          picks={picks}
-          main={main}
-          completedHours={completedHours}
-          other={Boolean(other)}
-          ignite={ignite}
-          spotlightTone={activeTone}
-          actions={
-            <TabsList variant="glass">
-              <TabsTrigger value="playing">
-                <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
-                En curso
-              </TabsTrigger>
-              <TabsTrigger value="reviews">
-                <BookOpen className="size-3.5 text-ember-text" aria-hidden="true" />
-                Diario
-              </TabsTrigger>
-              <TabsTrigger value="history">
-                <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
-                Historial
-              </TabsTrigger>
-            </TabsList>
-          }
-        />
+      <ProfileHero
+        profile={other?.profile ?? profile}
+        error={error}
+        games={games}
+        picks={picks}
+        main={main}
+        completedHours={completedHours}
+        other={Boolean(other)}
+        ignite={ignite}
+        spotlightTone={activeTone}
+      />
+
+      {/* Navegación editorial anclada al contenido para separar identidad de vistas */}
+      <Tabs defaultValue="playing" className="gap-4">
+        <TabsList
+          variant="line"
+          className="profile-stage-enter gap-5 p-0"
+          style={{ "--stage-delay": "180ms" } as CSSProperties}
+        >
+          <TabsTrigger
+            value="playing"
+            className="group/tab px-0.5 pb-1.5 pt-0.5 type-label text-muted-foreground hover:text-foreground data-active:text-foreground after:rounded-full after:bg-ember group-data-horizontal/tabs:after:bottom-0"
+          >
+            <Flame
+              className="size-3.5 text-current opacity-65 transition-colors group-hover/tab:opacity-90 group-data-active/tab:text-ember-text group-data-active/tab:opacity-100"
+              aria-hidden="true"
+            />
+            En curso
+          </TabsTrigger>
+          <TabsTrigger
+            value="reviews"
+            className="group/tab px-0.5 pb-1.5 pt-0.5 type-label text-muted-foreground hover:text-foreground data-active:text-foreground after:rounded-full after:bg-ember group-data-horizontal/tabs:after:bottom-0"
+          >
+            <BookOpen
+              className="size-3.5 text-current opacity-65 transition-colors group-hover/tab:opacity-90 group-data-active/tab:text-ember-text group-data-active/tab:opacity-100"
+              aria-hidden="true"
+            />
+            Diario
+          </TabsTrigger>
+          <TabsTrigger
+            value="history"
+            className="group/tab px-0.5 pb-1.5 pt-0.5 type-label text-muted-foreground hover:text-foreground data-active:text-foreground after:rounded-full after:bg-primary-text group-data-horizontal/tabs:after:bottom-0"
+          >
+            <HistoryIcon
+              className="size-3.5 text-current opacity-65 transition-colors group-hover/tab:opacity-90 group-data-active/tab:text-primary-text group-data-active/tab:opacity-100"
+              aria-hidden="true"
+            />
+            Historial
+          </TabsTrigger>
+        </TabsList>
 
         <TabsContent value="playing" className="flex flex-col gap-5">
           <CampaignStage

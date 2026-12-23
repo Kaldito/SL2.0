@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { cn } from "cn";
 import {
   gameMonogram,
   heroCandidates,
+  logoCandidates,
   posterCandidates,
-  steamLogoUrl,
+  requestArt,
   thumbnailCandidates,
 } from "@/lib/steam-art";
 
@@ -20,7 +21,9 @@ function firstAvailableIndex(candidates: string[]) {
   return candidates.length;
 }
 
-function useFallbackSrc(candidates: string[]) {
+function useFallbackSrc(appid: number, candidatesOf: (appid: number) => string[]) {
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  const candidates = candidatesOf(appid);
   const key = candidates.join("|");
   const initialIndex = firstAvailableIndex(candidates);
   const initialSrc = initialIndex < candidates.length ? candidates[initialIndex] : null;
@@ -38,6 +41,19 @@ function useFallbackSrc(candidates: string[]) {
     state.key === key ? state.loaded : Boolean(effectiveSrc && loadedUrls.has(effectiveSrc));
 
   const imgRef = useRef<HTMLImageElement | null>(null);
+
+  // Falló la URL fija: se piden las de la tienda y, al llegar, se repinta con ellas entre los candidatos.
+  const fixedFailed = effectiveIndex > 0;
+  useEffect(() => {
+    if (!fixedFailed) return;
+    let live = true;
+    void requestArt(appid).then(() => {
+      if (live) refresh();
+    });
+    return () => {
+      live = false;
+    };
+  }, [appid, fixedFailed]);
 
   useEffect(() => {
     if (state.key !== key) {
@@ -85,14 +101,14 @@ function useFallbackSrc(candidates: string[]) {
     imgRef,
     src: effectiveSrc,
     loaded: effectiveLoaded,
-    isFallbackFormat: effectiveIndex > 0,
+    isFallbackFormat: !effectiveSrc || /\/header[^/]*$/.test(effectiveSrc),
     onError,
     onLoad,
   };
 }
 
 /**
- * Portada vertical 2:3 de Steam (`library_600x900.jpg` -> `header.jpg` -> portada editorial tipográfica).
+ * Portada vertical 2:3 de Steam (`library_600x900.jpg` -> la de la tienda -> `header.jpg` -> portada editorial tipográfica).
  * Mientras carga o si el juego no tiene póster vertical, muestra una composición coherente con el design system.
  */
 export const PosterArtwork = memo(function PosterArtwork({
@@ -104,8 +120,7 @@ export const PosterArtwork = memo(function PosterArtwork({
   name: string;
   className?: string;
 }) {
-  const candidates = useMemo(() => posterCandidates(appid), [appid]);
-  const { imgRef, src, loaded, isFallbackFormat, onError, onLoad } = useFallbackSrc(candidates);
+  const { imgRef, src, loaded, isFallbackFormat, onError, onLoad } = useFallbackSrc(appid, posterCandidates);
   const showFallback = !loaded || isFallbackFormat;
   const monogram = useMemo(() => (showFallback ? gameMonogram(name) : ""), [showFallback, name]);
 
@@ -148,6 +163,23 @@ export const PosterArtwork = memo(function PosterArtwork({
   );
 });
 
+/** La portada sin marco, para el resplandor difuminado que va detrás de `PosterArtwork`. */
+export function PosterBloomImage({ appid }: { appid: number }) {
+  const { imgRef, src, onError, onLoad } = useFallbackSrc(appid, posterCandidates);
+  if (!src) return null;
+  return (
+    <img
+      ref={imgRef}
+      src={src}
+      alt=""
+      decoding="async"
+      onLoad={onLoad}
+      onError={onError}
+      className="h-full w-full scale-105 object-cover"
+    />
+  );
+}
+
 /** Miniatura horizontal compacta para la vista de Lista editorial (`capsule_231x87.jpg` -> `header.jpg` -> monograma). */
 export const RowThumbnail = memo(function RowThumbnail({
   appid,
@@ -158,8 +190,7 @@ export const RowThumbnail = memo(function RowThumbnail({
   name: string;
   className?: string;
 }) {
-  const candidates = useMemo(() => thumbnailCandidates(appid), [appid]);
-  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(appid, thumbnailCandidates);
   const monogram = useMemo(() => (!loaded ? gameMonogram(name) : ""), [loaded, name]);
 
   return (
@@ -208,8 +239,7 @@ export const HeroBannerArtwork = memo(function HeroBannerArtwork({
   appid: number;
   className?: string;
 }) {
-  const candidates = useMemo(() => heroCandidates(appid), [appid]);
-  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(appid, heroCandidates);
 
   return (
     <div className={cn("relative h-full w-full overflow-hidden bg-poster-surface", className)}>
@@ -253,8 +283,7 @@ export const GameLogoArtwork = memo(function GameLogoArtwork({
   className?: string;
   onReadyChange?: (ready: boolean) => void;
 }) {
-  const candidates = useMemo(() => [steamLogoUrl(appid)], [appid]);
-  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(candidates);
+  const { imgRef, src, loaded, onError, onLoad } = useFallbackSrc(appid, logoCandidates);
   const ready = Boolean(src && loaded);
 
   useEffect(() => {

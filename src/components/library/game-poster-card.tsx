@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
-import { PosterArtwork } from "./game-artwork";
+import { PosterArtwork, PosterBloomImage } from "./game-artwork";
 import type { LaunchOrigin } from "./game-quick-look-dialog";
 import { isGameCompleted, SLOT_LABELS } from "./library-types";
 
@@ -115,15 +114,7 @@ export const GamePosterCard = memo(function GamePosterCard({
           aria-hidden="true"
           className="poster-hover-bloom pointer-events-none absolute -inset-2 -z-10 overflow-hidden rounded-2xl blur-2xl saturate-150"
         >
-          <img
-            src={steamPosterUrl(game.appid)}
-            alt=""
-            decoding="async"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-            className="h-full w-full scale-105 object-cover"
-          />
+          <PosterBloomImage appid={game.appid} />
         </div>
       )}
 
@@ -206,12 +197,29 @@ export const GamePosterCard = memo(function GamePosterCard({
             )}
           </div>
 
-          {!game.owned && (
-            <span className="poster-pill-lite inline-flex h-5 items-center gap-1 rounded-4xl px-2 text-[11px] font-medium">
-              <Users className="size-3 shrink-0" aria-hidden="true" />
-              {!compact && <span>Familia</span>}
-              {compact && <span className="sr-only">Familia</span>}
-            </span>
+          {(completed && pick?.rating != null || !game.owned) && (
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              {completed && pick?.rating != null && (
+                <span
+                  aria-label={`Calificación: ${num(pick.rating)} estrellas`}
+                  className={cn(
+                    "poster-pill-lite inline-flex h-5 items-center gap-0.5 rounded-4xl text-[11px] font-semibold tracking-tight whitespace-nowrap text-ember tabular-nums",
+                    compact ? "px-1.5" : "px-2",
+                    isFoilMasterpiece && "border-ember/40",
+                  )}
+                >
+                  <span aria-hidden="true">★</span>
+                  <span>{num(pick.rating)}</span>
+                </span>
+              )}
+              {!game.owned && (
+                <span className="poster-pill-lite inline-flex h-5 items-center gap-1 rounded-4xl px-2 text-[11px] font-medium">
+                  <Users className="size-3 shrink-0" aria-hidden="true" />
+                  {!compact && <span>Familia</span>}
+                  {compact && <span className="sr-only">Familia</span>}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -246,9 +254,13 @@ export const GamePosterCard = memo(function GamePosterCard({
             </div>
           )}
 
-          <span className="poster-pill-lite inline-flex items-center gap-1.5 rounded-4xl px-2.5 py-0.5 type-caption font-medium tabular-nums">
+          <span
+            className={cn(
+              "poster-pill-lite inline-flex items-center rounded-4xl py-0.5 type-caption font-medium whitespace-nowrap tabular-nums",
+              compact ? "gap-1 px-2" : "gap-1.5 px-2.5",
+            )}
+          >
             {completed && <Trophy className="size-3 shrink-0 text-ember" aria-hidden="true" />}
-            {completed && pick?.rating != null && <span className="text-ember">★ {num(pick.rating)}</span>}
             <span>{hours(game.playtime)}</span>
           </span>
         </div>

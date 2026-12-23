@@ -53,8 +53,7 @@ import {
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
 import { hasRun, isFinished, type Pick, progressOf, type Slot } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
-import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork, RowThumbnail } from "./game-artwork";
+import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork, PosterBloomImage, RowThumbnail } from "./game-artwork";
 import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
 
 /** Duración necesaria manteniendo pulsado para sellar el veto sin clics accidentales. */
@@ -604,15 +603,7 @@ export function GameQuickLookDialog({
                 aria-hidden="true"
                 className="poster-bloom pointer-events-none absolute -inset-1.5 z-0 overflow-hidden rounded-2xl blur-xl saturate-125"
               >
-                <img
-                  src={steamPosterUrl(game.appid)}
-                  alt=""
-                  decoding="async"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                  className="h-full w-full scale-105 object-cover"
-                />
+                <PosterBloomImage appid={game.appid} />
               </div>
 
               <div

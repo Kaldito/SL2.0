@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { useAmbientApp } from "@/lib/ambient-store";
-import { heroCandidates } from "@/lib/steam-art";
+import { heroCandidates, requestArt } from "@/lib/steam-art";
 
 type Layer = { id: number; src: string; active: boolean };
 
@@ -29,7 +29,7 @@ export const AmbientBackdrop = memo(function AmbientBackdrop({
     let raf1 = 0;
     let raf2 = 0;
     let cleanupTimer = 0;
-    const candidates = heroCandidates(appid);
+    let candidates = heroCandidates(appid);
 
     const tryLoad = (index: number) => {
       if (cancelled || index >= candidates.length) return;
@@ -58,7 +58,11 @@ export const AmbientBackdrop = memo(function AmbientBackdrop({
           setLayers((prev) => prev.filter((l) => l.id === id));
         }, 760);
       };
-      img.onerror = () => {
+      img.onerror = async () => {
+        if (index === 0) {
+          await requestArt(appid);
+          candidates = heroCandidates(appid);
+        }
         tryLoad(index + 1);
       };
       img.src = src;

@@ -1,10 +1,13 @@
 //! Lógica de SL2.0, independiente de Tauri.
 
 pub mod achievements;
+pub mod art;
 pub mod auth;
+pub mod autostart;
 pub mod library;
 pub mod profile;
 pub mod reviews;
+pub mod sessions;
 pub mod users;
 
 use serde::{Deserialize, de::DeserializeOwned};

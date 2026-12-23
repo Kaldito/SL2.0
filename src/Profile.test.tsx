@@ -352,6 +352,8 @@ test("incrusta la Cinta de Reliquias en cada tarjeta y despliega la Bóveda In-S
     percent,
     unlocked,
     unlocked_at: unlocked ? 1_700_000_000 : null,
+    group: id === "a" || id === "p0" ? 1 : 0,
+    group_name: id === "a" || id === "p0" ? "Mi DLC" : "",
   });
   mockIPC((cmd, args) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
@@ -384,6 +386,11 @@ test("incrusta la Cinta de Reliquias en cada tarjeta y despliega la Bóveda In-S
   // Al pulsar el pill +40 se expande la Bóveda In-Situ reemplazando el díptico.
   fireEvent.click(within(main).getByRole("button", { name: /Abrir bóveda de logros de Portal/ }));
   const vault = await screen.findByRole("region", { name: "Bóveda de logros de Portal" });
+  // Con DLC abre en «Por DLC»: el juego base y cada DLC, con su propio avance.
+  expect(within(vault).getByRole("region", { name: "Juego base" }).textContent).toContain("0 de 39 · 0 %");
+  expect(within(vault).getByRole("region", { name: "Mi DLC" }).textContent).toContain("1 de 2 · 50 %");
+
+  fireEvent.click(within(vault).getByRole("button", { name: "Galería" }));
   expect(within(vault).getByRole("list", { name: "Lista de logros" }).querySelectorAll("li")).toHaveLength(41);
 
   // Filtrar por "Por conseguir" deja los 40 pendientes y muestra "Logro oculto" al inspeccionar.
@@ -422,8 +429,8 @@ test("cuando un juego tiene 0 logros conseguidos muestra los próximos objetivos
     if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
     if (cmd === "get_achievements") {
       return [
-        { id: "hard", name: "Difícil", description: "", icon: "https://icons.example/h.jpg", percent: 2.1, unlocked: false, unlocked_at: null },
-        { id: "easy", name: "Fácil", description: "Empieza", icon: "https://icons.example/e.jpg", percent: 88.4, unlocked: false, unlocked_at: null },
+        { id: "hard", name: "Difícil", description: "", icon: "https://icons.example/h.jpg", percent: 2.1, unlocked: false, unlocked_at: null, group: 0, group_name: "" },
+        { id: "easy", name: "Fácil", description: "Empieza", icon: "https://icons.example/e.jpg", percent: 88.4, unlocked: false, unlocked_at: null, group: 0, group_name: "" },
       ];
     }
   });
@@ -439,4 +446,10 @@ test("cuando un juego tiene 0 logros conseguidos muestra los próximos objetivos
   expect(await within(main).findByText(/Próximos objetivos/)).toBeTruthy();
   const buttons = within(within(main).getByRole("list", { name: "Próximos logros de Portal" })).getAllByRole("button");
   expect(buttons[0].getAttribute("aria-label")).toContain("Fácil");
+
+  // Sin DLC no hay nada que agrupar: abre en Galería.
+  fireEvent.click(within(main).getByRole("button", { name: /Abrir bóveda de logros de Portal/ }));
+  const vault = await screen.findByRole("region", { name: "Bóveda de logros de Portal" });
+  expect(within(vault).queryByRole("button", { name: "Por DLC" })).toBeNull();
+  expect(within(vault).getByRole("list", { name: "Lista de logros" })).toBeTruthy();
 });

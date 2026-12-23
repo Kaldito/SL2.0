@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { ArrowDownUp, ArrowUpRight, Dices, Flame, Plus, Sparkles, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
-import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { HeroBannerArtwork, PosterArtwork, PosterBloomImage } from "@/components/library/game-artwork";
 import {
   AchievementVault,
   RelicRibbon,
-  achievementRatio,
   type Achievement,
   type AchievementsByGame,
 } from "@/components/profile/achievements-panel";
@@ -14,14 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
 import { type Pick, progressOf } from "@/lib/picks";
-import { steamPosterUrl } from "@/lib/steam-art";
 
 export type SpotlightTone = "ember" | "teal" | "cobalt";
 
 const GAUGE_RADIUS = 25;
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS;
-const INNER_GAUGE_RADIUS = 19;
-const INNER_GAUGE_CIRCUMFERENCE = 2 * Math.PI * INNER_GAUGE_RADIUS;
 
 /** Posiciones y ritmos deterministas para las micro-brasas ambientales (cero jitter entre renders). */
 const EMBER_MOTES: readonly {
@@ -87,8 +83,6 @@ function MainCinemaCard({
   const { progress, remainingMinutes } = calcProgress(game.playtime, completedHours);
   const trophyReady = progress === 100;
   const gaugeOffset = GAUGE_CIRCUMFERENCE * (1 - progress / 100);
-  const achPct = achievementRatio(achievements);
-  const innerGaugeOffset = achPct !== null ? INNER_GAUGE_CIRCUMFERENCE * (1 - achPct / 100) : null;
 
   const handleStageMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
     const el = stageRef.current;
@@ -229,15 +223,7 @@ function MainCinemaCard({
             aria-hidden="true"
             className="poster-bloom pointer-events-none absolute -inset-2.5 -z-10 overflow-hidden rounded-2xl blur-xl saturate-150"
           >
-            <img
-              src={steamPosterUrl(game.appid)}
-              alt=""
-              decoding="async"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-              className="h-full w-full scale-105 object-cover"
-            />
+            <PosterBloomImage appid={game.appid} />
           </div>
 
           <div
@@ -299,7 +285,7 @@ function MainCinemaCard({
               </p>
             </div>
 
-            {/* Indicador orbital concéntrico SVG: exterior = horas, interior = % de logros */}
+            {/* Indicador orbital SVG: horas hacia la meta */}
             <div
               aria-hidden="true"
               className="relative hidden size-15 shrink-0 items-center justify-center rounded-4xl border border-ember/25 bg-background/45 backdrop-blur-md sm:flex"
@@ -321,33 +307,6 @@ function MainCinemaCard({
                     } as CSSProperties
                   }
                 />
-                {innerGaugeOffset !== null && (
-                  <>
-                    <circle
-                      cx="30"
-                      cy="30"
-                      r={INNER_GAUGE_RADIUS}
-                      fill="none"
-                      strokeWidth="2"
-                      className="stroke-muted/70"
-                    />
-                    <circle
-                      cx="30"
-                      cy="30"
-                      r={INNER_GAUGE_RADIUS}
-                      fill="none"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      className="profile-ring-arc stroke-ember-text/75"
-                      style={
-                        {
-                          "--ring-circumference": INNER_GAUGE_CIRCUMFERENCE.toFixed(2),
-                          "--ring-offset": innerGaugeOffset.toFixed(2),
-                        } as CSSProperties
-                      }
-                    />
-                  </>
-                )}
               </svg>
               <span className="absolute inset-0 flex items-center justify-center font-mono text-[11px] font-semibold text-ember-text tabular-nums">
                 {trophyReady ? <Trophy className="size-4 text-ember-text" /> : `${progress}%`}

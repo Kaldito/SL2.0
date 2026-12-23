@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { allReleases } from "@/lib/changelog";
 import App from "./App";
 
 /** La app abre en Perfil: estos tests trabajan sobre Biblioteca. */
@@ -276,4 +277,32 @@ test("sólo comparte el perfil si se activa en Ajustes, y al apagarlo lo borra d
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("checkbox", { name: /Compartir mi perfil/ }));
   await waitFor(() => expect(shared).toEqual([null, { completed_hours: 10, games: library }]), { timeout: 3000 });
   expect(localStorage.getItem("shareProfile")).toBe("true");
+});
+
+test("abre la calificación del juego que pidió el aviso de fin de sesión", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [{ appid: 400, name: "Portal", owned: true, playtime: 600 }];
+    if (cmd === "get_picks") return [{ appid: 400, status: "main" }];
+  });
+  localStorage.setItem("finishGame", "400");
+
+  render(<App />);
+  expect((await screen.findByRole("dialog")).textContent).toContain("Portal");
+  expect(localStorage.getItem("finishGame")).toBeNull();
+});
+
+test("Ajustes abre las novedades de todas las versiones, no sólo las nuevas", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") return [];
+    if (cmd === "get_picks") return null;
+  });
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ajustes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ver novedades" }));
+  const dialog = await screen.findByRole("dialog", { name: "Novedades de SL2.0" });
+  for (const { version } of allReleases) expect(within(dialog).getByText(`Versión ${version}`)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ajustes" })).toBeNull());
 });

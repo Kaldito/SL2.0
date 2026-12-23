@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Flame, Sparkles, Trophy, UserRound } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Sparkles, Trophy, UserRound } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
 import { isFinished, type Pick, progressOf } from "@/lib/picks";
@@ -65,8 +65,6 @@ type ProfileHeroProps = {
   other?: boolean;
   ignite: boolean;
   spotlightTone: "ember" | "teal" | "cobalt";
-  /** Cápsula de pestañas u otras acciones fusionadas a la derecha del encabezado. */
-  actions?: ReactNode;
 };
 
 /**
@@ -84,7 +82,6 @@ export function ProfileHero({
   other,
   ignite,
   spotlightTone,
-  actions,
 }: ProfileHeroProps) {
   const greeting = useMemo(() => temporalGreeting(), []);
 
@@ -101,13 +98,11 @@ export function ProfileHero({
     }
 
     let totalPlaytime = 0;
-    let unplayedCount = 0;
     let countedGames = 0;
     for (const g of games) {
       totalPlaytime += g.playtime;
       if (sidelined.has(g.appid)) continue;
       countedGames += 1;
-      if (g.playtime === 0) unplayedCount += 1;
       if (targetMinutes > 0 && g.playtime >= targetMinutes && !unfinished.has(g.appid)) completedSet.add(g.appid);
     }
 
@@ -123,7 +118,6 @@ export function ProfileHero({
 
     return {
       totalPlaytime,
-      unplayedCount,
       completedCount,
       mainProgress,
       libraryCompletionPct,
@@ -133,10 +127,9 @@ export function ProfileHero({
   const animPlaytime = useCountUp(stats.totalPlaytime, ignite, 620);
   const animGames = Math.round(useCountUp(games.length, ignite, 520));
   const animCompleted = Math.round(useCountUp(stats.completedCount, ignite, 580));
-  const animUnplayed = Math.round(useCountUp(stats.unplayedCount, ignite, 540));
 
   const ringPct = stats.mainProgress !== null ? stats.mainProgress : stats.libraryCompletionPct;
-  const ringOffset = RING_CIRCUMFERENCE * (1 - Math.max(0.06, ringPct / 100));
+  const ringOffset = RING_CIRCUMFERENCE * (1 - ringPct / 100);
   const ringAccentClass =
     spotlightTone === "teal"
       ? "stroke-teal"
@@ -150,10 +143,9 @@ export function ProfileHero({
   } as CSSProperties;
 
   return (
-    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-      <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
-        {/* Medallón orbital Liquid Glass del avatar */}
-        <div className="profile-medallion-enter relative flex size-22 shrink-0 items-center justify-center">
+    <header className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+      {/* Medallón orbital Liquid Glass del avatar */}
+      <div className="profile-medallion-enter relative flex size-20 shrink-0 items-center justify-center">
         {/* Halo ambiental respiratorio sincronizado con el foco actual */}
         <span
           aria-hidden="true"
@@ -194,7 +186,7 @@ export function ProfileHero({
         </svg>
 
         {/* Encapsulado de cristal para el avatar de Steam */}
-        <div className="relative flex size-18 items-center justify-center overflow-hidden rounded-4xl border border-glass-rim bg-glass-surface p-1 [box-shadow:inset_0_1px_0_var(--glass-highlight),var(--poster-shadow)]">
+        <div className="relative flex size-16 items-center justify-center overflow-hidden rounded-4xl border border-glass-rim bg-glass-surface p-1 [box-shadow:inset_0_1px_0_var(--glass-highlight),var(--poster-shadow)]">
           {profile?.avatar ? (
             <img
               src={profile.avatar}
@@ -203,15 +195,15 @@ export function ProfileHero({
             />
           ) : (
             <span className="inline-flex size-full items-center justify-center rounded-4xl bg-muted text-muted-foreground">
-              <UserRound className="size-8" aria-hidden="true" />
+              <UserRound className="size-7" aria-hidden="true" />
             </span>
           )}
         </div>
       </div>
 
       {/* Identidad tipográfica + Editorial Metric Strip */}
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="min-w-0 space-y-0.5">
           <p
             className="profile-mask-reveal inline-flex items-center gap-1.5 type-eyebrow text-muted-foreground"
             style={{ "--reveal-delay": "90ms" } as CSSProperties}
@@ -244,11 +236,11 @@ export function ProfileHero({
           )}
         </div>
 
-        {/* Editorial Metric Strip: cifras grandes tabular-nums directo sobre el lienzo */}
+        {/* Editorial Metric Strip: 3 cifras esenciales en una sola línea sin separadores pesados */}
         {games.length > 0 && (
           <div
             aria-label="Resumen de tu biblioteca"
-            className="profile-mask-reveal flex flex-wrap items-center gap-x-5 gap-y-2 pt-0.5"
+            className="profile-mask-reveal flex flex-wrap items-center gap-x-3.5 gap-y-1 pt-0.5"
             style={{ "--reveal-delay": "220ms" } as CSSProperties}
           >
             <div className="flex items-baseline gap-1.5 tabular-nums">
@@ -256,7 +248,9 @@ export function ProfileHero({
               <span className="type-caption text-muted-foreground">jugadas</span>
             </div>
 
-            <span aria-hidden="true" className="h-4 w-px bg-border" />
+            <span aria-hidden="true" className="select-none text-subtle-foreground/50">
+              ·
+            </span>
 
             <div className="flex items-baseline gap-1.5 tabular-nums">
               <span className="type-title text-foreground">{num(animGames)}</span>
@@ -265,7 +259,9 @@ export function ProfileHero({
               </span>
             </div>
 
-            <span aria-hidden="true" className="h-4 w-px bg-border" />
+            <span aria-hidden="true" className="select-none text-subtle-foreground/50">
+              ·
+            </span>
 
             <div className="flex items-baseline gap-1.5 tabular-nums">
               <span
@@ -281,36 +277,9 @@ export function ProfileHero({
                 {stats.completedCount === 1 ? "completado" : "completados"}
               </span>
             </div>
-
-            <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:inline-block" />
-
-            {stats.mainProgress !== null ? (
-              <div className="hidden items-baseline gap-1.5 tabular-nums sm:flex">
-                <span className="inline-flex items-center gap-1 type-title text-ember-text">
-                  <Flame className="size-3.5 shrink-0" aria-hidden="true" />
-                  {stats.mainProgress} %
-                </span>
-                <span className="type-caption text-muted-foreground">en campaña</span>
-              </div>
-            ) : (
-              <div className="hidden items-baseline gap-1.5 tabular-nums sm:flex">
-                <span className="type-title text-primary-text">{num(animUnplayed)}</span>
-                <span className="type-caption text-muted-foreground">sin estrenar</span>
-              </div>
-            )}
           </div>
         )}
       </div>
-      </div>
-
-      {actions && (
-        <div
-          className="profile-stage-enter shrink-0 self-start lg:self-center"
-          style={{ "--stage-delay": "180ms" } as CSSProperties}
-        >
-          {actions}
-        </div>
-      )}
     </header>
   );
 }
