@@ -17,6 +17,14 @@ if (changelog[0]?.version !== version) {
 const dir = "src-tauri/target/release/bundle/nsis";
 const exe = `${productName}_${version}_x64-setup.exe`;
 
+// Con varias cuentas en gh, la activa puede no ser la dueña del repo. Se comprueba antes de compilar: sin permiso, gh sólo dice
+// al final que falta el scope "workflow".
+const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
+process.env.GH_TOKEN ??= gh("auth", "token", "--user", repo.split("/")[0]);
+if (gh("api", `repos/${repo}`, "--jq", ".permissions.push") !== "true") {
+  throw new Error(`La cuenta de gh no puede publicar en ${repo}.`);
+}
+
 // La llave privada vive fuera del repo; sin contraseña (se generó con `tauri signer generate --ci`).
 process.env.TAURI_SIGNING_PRIVATE_KEY ??= join(homedir(), ".tauri", "steamlibrary.key");
 process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ??= "";
