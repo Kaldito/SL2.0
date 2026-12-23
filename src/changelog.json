@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.11.0",
+    "items": [
+      {
+        "title": "Ponte una meta de juego",
+        "body": "En Perfil, abre «Meta» y elige cuánto quieres jugar al día y cuántos días a la semana. Cuenta lo que juegues a tu principal y a tu secundario, juntos, con la app abierta o en la bandeja. Si ya cumpliste tu semana, los demás días son extra. Necesitas haberte unido en Usuarios.",
+        "view": "profile"
+      },
+      {
+        "title": "Un calendario con lo que jugaste",
+        "body": "En «Meta», el calendario marca qué días y semanas cumpliste. Pulsa un día para ver cuánto jugaste a cada juego. El día termina a las 4 de la mañana, así que una noche larga cuenta completa.",
+        "view": "profile"
+      },
+      {
+        "title": "Racha de semanas",
+        "body": "Cada semana cumplida seguida suma a tu racha, que sale en el encabezado del Perfil. Si necesitas un descanso, quita la meta: las semanas completas sin meta no la rompen.",
+        "view": "profile"
+      },
+      {
+        "title": "Tu avance de hoy, a la vista",
+        "body": "La cápsula «Jugando ahora» y el aviso al cerrar un juego dicen cuánto llevas hoy de tu meta.",
+        "view": "library"
+      },
+      {
+        "title": "Un aviso de sesión más rápido",
+        "body": "El aviso al cerrar un juego aparece casi al instante y se va poco después de que le quitas el cursor."
+      }
+    ]
+  },
+  {
     "version": "1.10.0",
     "items": [
       {
