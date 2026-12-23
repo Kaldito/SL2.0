@@ -54,9 +54,11 @@ test("cambiar la meta no toca los días anteriores, y quitarla deja de exigir", 
   expect(goalSummary(p, day(24))).toBeUndefined();
 });
 
-test("una meta puesta a media semana pide sólo la parte que toca", () => {
-  const p = playing([], day(24)); // jueves: quedan 4 de 7 días
-  expect(weekOf(p, MONDAY, day(24))).toMatchObject({ target: 2, state: "open" });
+test("una meta puesta a media semana pide los días elegidos, o los que quedan si no caben", () => {
+  const p = playing([], day(23)); // miércoles: quedan 5 días
+  expect(weekOf(p, MONDAY, day(23))).toMatchObject({ target: 3, state: "open" });
+  expect(weekOf(playing([], day(25)), MONDAY, day(25)).target).toBe(3); // viernes
+  expect(weekOf(playing([], day(26)), MONDAY, day(26))).toMatchObject({ target: 2, state: "open" });
   expect(weekOf(playing([], day(27)), MONDAY, day(27)).target).toBe(1);
   expect(weekOf(p, "2026-12-14", day(24))).toMatchObject({ target: 0, state: "none" });
 });

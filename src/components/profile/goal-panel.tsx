@@ -400,7 +400,7 @@ export function GoalPanel({ games, playtime, error, onChange, onOpenUsers }: Goa
             <p className="type-caption text-muted-foreground">
               {weekMessage(week, now)}
               {week.target < goal.days &&
-                ` Como empezaste a media semana, son ${week.target} en lugar de ${goal.days}.`}
+                ` Pusiste la meta con la semana empezada: esta vez son ${week.target} en lugar de ${goal.days}.`}
             </p>
           </div>
 
