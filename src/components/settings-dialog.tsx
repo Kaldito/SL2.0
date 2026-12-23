@@ -77,13 +77,13 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[min(calc(100dvh-3rem),48rem)] flex-col gap-4 overflow-hidden sm:max-w-lg">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>Ajustes</DialogTitle>
           <DialogDescription>Personaliza la apariencia y las reglas de progreso de SL2.0.</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-5">
+        <div className="-mx-6 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-1">
           <section className="flex flex-col gap-2">
             <p className="px-1 type-eyebrow text-subtle-foreground">Apariencia</p>
             <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card/70 px-4 py-3">
@@ -272,7 +272,7 @@ export function SettingsDialog({
           </section>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5 type-caption text-subtle-foreground">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5 type-caption text-subtle-foreground">
           <div className="flex items-center gap-2.5">
             <BrandMark variant="badge" boot reactive={false} className="size-9" />
             <div className="flex flex-col">
