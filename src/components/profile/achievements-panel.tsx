@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowLeft, ArrowUpRight, Lock, Search, Sparkles, Trophy, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { ArrowLeft, ArrowUpRight, Lock, Maximize2, Minimize2, Search, Sparkles, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { type Game, num } from "@/lib/games";
 import { shortDay } from "@/lib/picks";
 
@@ -232,10 +234,87 @@ export function RelicRibbon({
 type VaultFilter = "all" | "unlocked" | "rare" | "pending";
 type VaultMode = "gallery" | "spectrum";
 
+const TIERS = [
+  { id: "mythic", title: "Míticos · < 5 %" },
+  { id: "rare", title: "Raros · 5 – 10 %" },
+  { id: "common", title: "Comunes · > 10 %" },
+] as const;
+
+function tierOf(a: Achievement): (typeof TIERS)[number]["id"] {
+  if (a.percent > 0 && a.percent < MYTHIC_THRESHOLD) return "mythic";
+  if (a.percent > 0 && a.percent < RARE_THRESHOLD) return "rare";
+  return "common";
+}
+
+/** Con `memo`, mover la selección sólo re-renderiza dos iconos y no los cientos de la galería. */
+const VaultIcon = memo(function VaultIcon({
+  achievement: a,
+  active,
+  tone,
+  onSelect,
+}: {
+  achievement: Achievement;
+  active: boolean;
+  tone: AchievementTone;
+  onSelect: (id: string) => void;
+}) {
+  const rare = isRareAchievement(a);
+  return (
+    <li>
+      <button
+        type="button"
+        aria-label={[a.name, describe(a), a.unlocked_at ? shortDay(a.unlocked_at) : undefined, rarityLabel(a)]
+          .filter(Boolean)
+          .join(". ")}
+        aria-pressed={active}
+        onPointerEnter={() => onSelect(a.id)}
+        onFocus={() => onSelect(a.id)}
+        onClick={() => onSelect(a.id)}
+        className={cn(
+          "isolate relative block size-11 cursor-pointer group-data-expanded/vault:size-14 rounded-none border bg-muted transition-[transform,border-color,box-shadow] duration-140 ease-[var(--ease-out-expo)] hover:scale-108 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none",
+          rare
+            ? cn(
+                "relic-rare",
+                active &&
+                  (tone === "ember"
+                    ? "[box-shadow:0_0_0_1px_var(--ember),0_0_16px_oklch(0.785_0.162_72/58%)]"
+                    : "[box-shadow:0_0_0_1px_var(--teal),0_0_16px_oklch(0.755_0.125_178/45%)]"),
+              )
+            : active
+              ? tone === "ember"
+                ? "border-ember [box-shadow:0_0_0_1px_var(--ember)]"
+                : "border-teal [box-shadow:0_0_0_1px_var(--teal)]"
+              : "border-glass-rim hover:border-border-strong",
+        )}
+      >
+        <span className="relative block size-full overflow-hidden">
+          <img
+            src={a.icon}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className={cn("size-full object-cover", !a.unlocked && "opacity-70 grayscale")}
+          />
+          {rare && <span aria-hidden="true" className="relic-rare-sheen" />}
+          {!a.unlocked && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0.5 bottom-0.5 inline-flex size-3.5 items-center justify-center rounded-sm bg-background/80 text-muted-foreground"
+            >
+              <Lock className="size-2.5" />
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+});
+
 /**
  * Bóveda In-Situ de Logros:
  * expande la tarjeta del juego a ancho completo dentro de `CampaignStage` con scroll interno contenido,
  * filtros instantáneos, modo «Espectro de Rareza» y un Inspector de Reliquia lateral fijo.
+ * «Expandir» la convierte en un modal con el mismo contenido y estado.
  */
 export function AchievementVault({
   game,
@@ -256,8 +335,41 @@ export function AchievementVault({
   const [mode, setMode] = useState<VaultMode>("gallery");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? achievements[0]?.id ?? null);
+  const [expanded, setExpanded] = useState(false);
+  /** Alto de la tarjeta al expandirla: reserva su hueco para que la página no salte detrás del modal. */
+  const [cardHeight, setCardHeight] = useState<number>();
+  /** Nodo con el contenido, que se mueve entre tarjeta y modal: volver a montar los iconos retrasaba la animación. */
+  const [host] = useState(() => {
+    const el = document.createElement("div");
+    el.className = "contents";
+    return el;
+  });
+  const placeHost = useCallback((slot: HTMLDivElement | null) => void slot?.appendChild(host), [host]);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  const toggleExpanded = (next: boolean) => {
+    const apply = () => {
+      flushSync(() => {
+        if (next) setCardHeight(cardRef.current?.offsetHeight);
+        setExpanded(next);
+      });
+      toggleRef.current?.focus({ preventScroll: true });
+      // Al mover el nodo la lista pierde su scroll: deja a la vista el logro que se estaba mirando.
+      const list = scrollRef.current;
+      const selected = list?.querySelector('[aria-pressed="true"]');
+      if (list && selected) {
+        list.scrollTop +=
+          selected.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+      }
+    };
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) apply();
+    else document.startViewTransition(apply);
+  };
 
   useEffect(() => {
+    if (expanded) return; // El modal atiende su propio Escape.
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -266,7 +378,7 @@ export function AchievementVault({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [expanded, onClose]);
 
   const counts = useMemo(() => {
     let unlocked = 0;
@@ -294,21 +406,20 @@ export function AchievementVault({
     });
   }, [achievements, filter, query]);
 
-  const spectrumGroups = useMemo(() => {
-    const mythic: Achievement[] = [];
-    const rare: Achievement[] = [];
-    const common: Achievement[] = [];
-    for (const a of filtered) {
-      if (a.percent > 0 && a.percent < MYTHIC_THRESHOLD) mythic.push(a);
-      else if (a.percent > 0 && a.percent < RARE_THRESHOLD) rare.push(a);
-      else common.push(a);
-    }
-    return [
-      { id: "mythic", title: "Míticos · < 5 %", items: mythic, highlight: true },
-      { id: "rare", title: "Raros · 5 – 10 %", items: rare, highlight: false },
-      { id: "common", title: "Comunes · > 10 %", items: common, highlight: false },
-    ].filter((g) => g.items.length > 0);
-  }, [filtered]);
+  // El conteo es sobre todo el juego: con el filtro «Conseguidos» siempre daría 100 %.
+  const spectrumGroups = useMemo(
+    () =>
+      TIERS.map((tier) => {
+        const all = achievements.filter((a) => tierOf(a) === tier.id);
+        return {
+          ...tier,
+          items: filtered.filter((a) => tierOf(a) === tier.id),
+          total: all.length,
+          unlocked: all.filter((a) => a.unlocked).length,
+        };
+      }).filter((g) => g.items.length > 0),
+    [achievements, filtered],
+  );
 
   const inspected = useMemo(
     () => filtered.find((a) => a.id === selectedId) ?? filtered[0] ?? achievements[0],
@@ -319,59 +430,9 @@ export function AchievementVault({
   const accentText = tone === "ember" ? "text-ember-text" : "text-teal-text";
   const accentBar = tone === "ember" ? "bg-ember" : "bg-teal";
 
-  const renderIconButton = (a: Achievement) => {
-    const active = inspected?.id === a.id;
-    const rare = isRareAchievement(a);
-    return (
-      <li key={a.id}>
-        <button
-          type="button"
-          aria-label={[a.name, describe(a), a.unlocked_at ? shortDay(a.unlocked_at) : undefined, rarityLabel(a)]
-            .filter(Boolean)
-            .join(". ")}
-          aria-pressed={active}
-          onPointerEnter={() => setSelectedId(a.id)}
-          onFocus={() => setSelectedId(a.id)}
-          onClick={() => setSelectedId(a.id)}
-          className={cn(
-            "isolate relative block size-11 cursor-pointer rounded-none border bg-muted transition-[transform,border-color,box-shadow] duration-140 ease-[var(--ease-out-expo)] hover:scale-108 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none",
-            rare
-              ? cn(
-                  "relic-rare",
-                  active &&
-                    (tone === "ember"
-                      ? "[box-shadow:0_0_0_1px_var(--ember),0_0_16px_oklch(0.785_0.162_72/58%)]"
-                      : "[box-shadow:0_0_0_1px_var(--teal),0_0_16px_oklch(0.755_0.125_178/45%)]"),
-                )
-              : active
-                ? tone === "ember"
-                  ? "border-ember [box-shadow:0_0_0_1px_var(--ember)]"
-                  : "border-teal [box-shadow:0_0_0_1px_var(--teal)]"
-                : "border-glass-rim hover:border-border-strong",
-          )}
-        >
-          <span className="relative block size-full overflow-hidden">
-            <img
-              src={a.icon}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className={cn("size-full object-cover", !a.unlocked && "opacity-70 grayscale")}
-            />
-            {rare && <span aria-hidden="true" className="relic-rare-sheen" />}
-            {!a.unlocked && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute right-0.5 bottom-0.5 inline-flex size-3.5 items-center justify-center rounded-sm bg-background/80 text-muted-foreground"
-              >
-                <Lock className="size-2.5" />
-              </span>
-            )}
-          </span>
-        </button>
-      </li>
-    );
-  };
+  const renderIcon = (a: Achievement) => (
+    <VaultIcon key={a.id} achievement={a} active={inspected?.id === a.id} tone={tone} onSelect={setSelectedId} />
+  );
 
   const filterPills: { id: VaultFilter; label: string; count: number }[] = [
     { id: "all", label: "Todos", count: counts.all },
@@ -380,15 +441,9 @@ export function AchievementVault({
     { id: "pending", label: "Por conseguir", count: counts.pending },
   ];
 
-  return (
-    <Card
-      role="region"
-      aria-label={`Bóveda de logros de ${game.name}`}
-      className={cn(
-        "relic-vault-enter relative overflow-hidden rounded-3xl py-0",
-        tone === "ember" ? "liquid-glass-ember" : "liquid-glass-teal",
-      )}
-    >
+  const label = `Bóveda de logros de ${game.name}`;
+  const content = (
+    <>
       {/* Fondo atmosférico difuminado del juego */}
       <div
         aria-hidden="true"
@@ -401,14 +456,16 @@ export function AchievementVault({
         <HeroBannerArtwork appid={game.appid} className="blur-[3px] saturate-130" />
       </div>
 
-      <div className="relative flex flex-col gap-3.5 p-5">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3.5 p-5">
         {/* Cabecera de la Bóveda */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <Button variant="outline" size="sm" onClick={onClose} aria-label="Volver al escenario">
-              <ArrowLeft data-icon="inline-start" />
-              Volver
-            </Button>
+            {!expanded && (
+              <Button variant="outline" size="sm" onClick={onClose} aria-label="Volver al escenario">
+                <ArrowLeft data-icon="inline-start" />
+                Volver
+              </Button>
+            )}
 
             <div className="relative aspect-[2/3] w-7 shrink-0 overflow-hidden rounded-md border border-glass-rim">
               <PosterArtwork appid={game.appid} name={game.name} />
@@ -458,6 +515,16 @@ export function AchievementVault({
                 Espectro
               </button>
             </div>
+            <Button
+              ref={toggleRef}
+              variant="outline"
+              size="icon-sm"
+              aria-label={expanded ? "Contraer bóveda" : "Expandir bóveda"}
+              title={expanded ? "Contraer (Esc)" : "Expandir"}
+              onClick={() => toggleExpanded(!expanded)}
+            >
+              {expanded ? <Minimize2 /> : <Maximize2 />}
+            </Button>
           </div>
         </div>
 
@@ -515,8 +582,12 @@ export function AchievementVault({
         </div>
 
         {/* Cuerpo dividido: Galería/Espectro con scroll interno contenido + Inspector de Reliquia */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_250px]">
-          <div className="h-[214px] overflow-y-auto rounded-2xl border border-glass-rim/65 bg-background/25 p-3">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[1fr_250px] group-data-expanded/vault:grid-cols-[1fr_250px] group-data-expanded/vault:grid-rows-[minmax(0,1fr)] lg:group-data-expanded/vault:grid-cols-[1fr_320px]">
+          {/* `will-change-transform`: capa propia; sin ella el scroll repinta la galería en cada frame. */}
+          <div
+            ref={scrollRef}
+            className="h-[214px] overflow-y-auto will-change-transform group-data-expanded/vault:h-full rounded-2xl border border-glass-rim/65 bg-background/25 p-3"
+          >
             {filtered.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
                 <p className="type-label text-foreground">Sin coincidencias</p>
@@ -524,7 +595,7 @@ export function AchievementVault({
               </div>
             ) : mode === "gallery" ? (
               <ul aria-label="Lista de logros" className="flex flex-wrap gap-2">
-                {filtered.map(renderIconButton)}
+                {filtered.map(renderIcon)}
               </ul>
             ) : (
               <div className="space-y-3.5">
@@ -534,17 +605,18 @@ export function AchievementVault({
                       <h3
                         className={cn(
                           "type-eyebrow",
-                          group.highlight ? accentText : "text-muted-foreground",
+                          group.id === "mythic" ? accentText : "text-muted-foreground",
                         )}
                       >
                         {group.title}
                       </h3>
                       <span className="font-mono text-[11px] text-subtle-foreground tabular-nums">
-                        {group.items.length}
+                        <span className="font-medium text-foreground">{group.unlocked}</span> de {group.total} ·{" "}
+                        {num((group.unlocked / group.total) * 100)} %
                       </span>
                     </div>
                     <ul aria-label={group.title} className="flex flex-wrap gap-2">
-                      {group.items.map(renderIconButton)}
+                      {group.items.map(renderIcon)}
                     </ul>
                   </section>
                 ))}
@@ -593,7 +665,7 @@ export function AchievementVault({
                   </div>
                 </div>
 
-                <p className="line-clamp-3 type-caption text-muted-foreground">
+                <p className="line-clamp-3 type-caption text-muted-foreground group-data-expanded/vault:line-clamp-none">
                   {describe(inspected) || "Logro desbloqueado en Steam."}
                 </p>
               </div>
@@ -622,6 +694,42 @@ export function AchievementVault({
           )}
         </div>
       </div>
-    </Card>
+    </>
+  );
+
+  return (
+    <>
+      {expanded ? (
+        <>
+          <div aria-hidden="true" style={{ height: cardHeight }} />
+          <Dialog open onOpenChange={(open) => !open && toggleExpanded(false)}>
+            <DialogContent
+              aria-label={label}
+              data-expanded=""
+              showCloseButton={false}
+              initialFocus={toggleRef}
+              finalFocus={toggleRef}
+              className="group/vault relic-vault-morph flex h-[calc(100vh-4rem)] max-w-[calc(100%-4rem)] flex-col gap-0 overflow-hidden rounded-3xl p-0 sm:max-w-[min(80rem,calc(100%-4rem))] data-open:animate-none"
+            >
+              <div ref={placeHost} className="contents" />
+            </DialogContent>
+          </Dialog>
+        </>
+      ) : (
+        <Card
+          ref={cardRef}
+          role="region"
+          aria-label={label}
+          className={cn(
+            "relic-vault-morph relative overflow-hidden rounded-3xl py-0",
+            cardHeight === undefined && "relic-vault-enter",
+            tone === "ember" ? "liquid-glass-ember" : "liquid-glass-teal",
+          )}
+        >
+          <div ref={placeHost} className="contents" />
+        </Card>
+      )}
+      {createPortal(content, host)}
+    </>
   );
 }

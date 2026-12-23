@@ -393,8 +393,22 @@ test("incrusta la Cinta de Reliquias en cada tarjeta y despliega la Bóveda In-S
   fireEvent.click(within(vault).getByRole("button", { name: /Espectro/ }));
   expect(within(vault).getByRole("list", { name: /Míticos/ }).querySelectorAll("li")).toHaveLength(1);
 
+  // Cada categoría dice cuántos tiene el usuario, sin que el filtro altere la cuenta.
+  expect(within(vault).getByRole("region", { name: /Míticos/ }).textContent).toContain("1 de 1 · 100 %");
+  fireEvent.click(within(vault).getByRole("button", { name: /Por conseguir/ }));
+  expect(within(vault).getByRole("region", { name: /Comunes/ }).textContent).toContain("0 de 40 · 0 %");
+
+  // Expandir abre el modal con el mismo filtro y modo; Escape sólo lo contrae, sin cerrar la bóveda.
+  fireEvent.click(within(vault).getByRole("button", { name: "Expandir bóveda" }));
+  const modal = await screen.findByRole("dialog", { name: "Bóveda de logros de Portal" });
+  expect(within(modal).getByRole("region", { name: /Comunes/ }).querySelectorAll("li")).toHaveLength(40);
+  fireEvent.keyDown(within(modal).getByRole("button", { name: "Contraer bóveda" }), { key: "Escape" });
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const card = screen.getByRole("region", { name: "Bóveda de logros de Portal" });
+  expect(document.activeElement).toBe(within(card).getByRole("button", { name: "Expandir bóveda" }));
+
   // Volver repliega la bóveda y restaura el díptico.
-  fireEvent.click(within(vault).getByRole("button", { name: "Volver al escenario" }));
+  fireEvent.click(within(card).getByRole("button", { name: "Volver al escenario" }));
   expect(screen.getByRole("group", { name: "Principal" })).toBeTruthy();
   expect(screen.getByRole("group", { name: "Secundario" })).toBeTruthy();
 });

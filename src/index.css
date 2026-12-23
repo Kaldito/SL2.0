@@ -2227,6 +2227,31 @@
   animation: relic-vault-open 280ms var(--ease-spring) both;
 }
 
+/* La tarjeta de la bóveda crece hasta ser modal (y vuelve): ambas comparten nombre de View Transition. */
+.relic-vault-morph {
+  view-transition-name: relic-vault;
+}
+
+::view-transition-group(relic-vault) {
+  overflow: clip;
+  border-radius: 24px;
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+
+/* A tamaño natural y ancladas arriba: el marco crece y descubre el contenido sin estirar el texto. */
+::view-transition-old(relic-vault),
+::view-transition-new(relic-vault) {
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+
+/* Se va antes de que el marco crezca, para no ver los dos contenidos encimados. */
+::view-transition-old(relic-vault) {
+  animation-duration: 90ms;
+}
+
 /* Aura radiante Ember Gold inconfundible para logros raros (< 10 %) */
 @keyframes relic-aura-pulse {
   0%, 100% {
