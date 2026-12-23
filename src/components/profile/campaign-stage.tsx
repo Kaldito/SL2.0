@@ -136,12 +136,12 @@ function MainCinemaCard({
       onPointerLeave={handleStageLeave}
       onFocus={() => onSpotlightChange?.(game.appid, "ember")}
       style={{ "--stage-delay": "200ms" } as CSSProperties}
-      className="profile-stage-enter profile-cinema-stage relative overflow-hidden rounded-3xl liquid-glass-ember py-0"
+      className="profile-stage-enter profile-cinema-stage group/main relative overflow-hidden rounded-3xl liquid-glass-ember py-0 transition-[transform,translate,border-color] duration-240 ease-[var(--ease-out-expo)] hover:-translate-y-0.5 hover:border-ember/55"
     >
       {/* Capa 1: Banner panorámico difuminado con paralaje al cursor */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden opacity-34"
+        className="pointer-events-none absolute inset-0 overflow-hidden opacity-34 transition-opacity duration-300 group-hover/main:opacity-48"
         style={{
           maskImage: "linear-gradient(110deg, black 0%, rgb(0 0 0 / 0.55) 48%, transparent 100%)",
           WebkitMaskImage: "linear-gradient(110deg, black 0%, rgb(0 0 0 / 0.55) 48%, transparent 100%)",
@@ -202,7 +202,12 @@ function MainCinemaCard({
         )}
       >
         {/* Portada 2:3 real con física espacial 3D */}
-        <div className={cn("profile-poster-land relative mx-auto shrink-0 sm:mx-0", compact ? "w-32 sm:w-34" : "w-36 sm:w-40")}>
+        <div
+          className={cn(
+            "profile-poster-land relative mx-auto shrink-0 transition-[scale] duration-300 ease-[var(--ease-out-expo)] group-hover/main:scale-[1.02] sm:mx-0",
+            compact ? "w-32 sm:w-34" : "w-36 sm:w-40",
+          )}
+        >
           {/* Bloom cromático detrás de la portada */}
           <div
             aria-hidden="true"
@@ -372,7 +377,7 @@ function SecondarySatelliteCard({
       onFocus={() => onSpotlightChange?.(game.appid, "teal")}
       onBlur={() => onSpotlightReset?.()}
       style={{ "--stage-delay": "290ms" } as CSSProperties}
-      className="profile-stage-enter group/sat relative overflow-hidden rounded-3xl liquid-glass-teal py-0 transition-[transform,border-color] duration-240 ease-[var(--ease-out-expo)] hover:-translate-y-0.5 hover:border-teal/55"
+      className="profile-stage-enter group/sat relative overflow-hidden rounded-3xl liquid-glass-teal py-0 transition-[transform,translate,border-color] duration-240 ease-[var(--ease-out-expo)] hover:-translate-y-0.5 hover:border-teal/55"
     >
       {/* Bruma panorámica difuminada en Teal */}
       <div
@@ -396,7 +401,7 @@ function SecondarySatelliteCard({
 
       <div className="relative flex h-full flex-col justify-between gap-4 p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <div className="relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl [box-shadow:0_0_0_1.5px_oklch(0.755_0.125_178/0.45),var(--poster-shadow)] transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover/sat:scale-[1.03]">
+          <div className="relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl [box-shadow:0_0_0_1.5px_oklch(0.755_0.125_178/0.45),var(--poster-shadow)] transition-[transform,scale] duration-300 ease-[var(--ease-out-expo)] group-hover/sat:scale-[1.03]">
             <PosterArtwork appid={game.appid} name={game.name} />
             <div
               aria-hidden="true"
