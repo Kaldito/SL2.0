@@ -342,3 +342,44 @@ test("intercambia principal y secundario, y pasa a secundario el principal si es
   fireEvent.click(await screen.findByRole("button", { name: "Pasar a secundario" }));
   await vi.waitFor(() => expect(calls).toEqual([{ appid: 400, status: "secondary" }]));
 });
+
+test("muestra los logros conseguidos y por conseguir, despliega el resto y cambia al secundario", async () => {
+  const achievement = (id: string, unlocked: boolean) => ({
+    id,
+    name: `Logro ${id}`,
+    description: unlocked ? "Hecho" : "",
+    icon: `https://icons.example/${id}.jpg`,
+    percent: 12.5,
+    unlocked,
+    unlocked_at: unlocked ? 1_700_000_000 : null,
+  });
+  mockIPC((cmd, args) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_achievements") {
+      if ((args as { appid: number }).appid === 620) throw new Error("sin red");
+      return [achievement("a", true), ...Array.from({ length: 40 }, (_, i) => achievement(`p${i}`, false))];
+    }
+  });
+  render(
+    <Profile
+      games={games}
+      picks={[
+        { appid: 400, status: "main" },
+        { appid: 620, status: "secondary" },
+      ]}
+      completedHours={10}
+    />,
+  );
+
+  const panel = await screen.findByRole("group", { name: "Logros" });
+  expect(screen.getByRole("group", { name: "Principal" }).textContent).toContain("1/41 logros");
+  expect(within(within(panel).getByRole("list", { name: "Conseguidos" })).getAllByRole("img")).toHaveLength(1);
+  const pending = within(panel).getByRole("list", { name: "Por conseguir" });
+  expect(within(pending).getAllByRole("img")).toHaveLength(29);
+  expect(within(pending).getAllByRole("img")[0].getAttribute("aria-label")).toContain("Logro oculto");
+  fireEvent.click(within(pending).getByRole("button", { name: /Ver 11 más/ }));
+  expect(within(pending).getAllByRole("img")).toHaveLength(40);
+
+  fireEvent.click(await within(panel).findByRole("tab", { name: "Portal 2" }));
+  expect((await within(panel).findByRole("alert")).textContent).toContain("Portal 2");
+});

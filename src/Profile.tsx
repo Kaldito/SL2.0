@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { invoke } from "@tauri-apps/api/core";
 import { BookOpen, Flame, History as HistoryIcon } from "lucide-react";
 import { cn } from "cn";
+import { AchievementsPanel, type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
 import { GameReviews } from "@/components/profile/game-reviews";
 import { LibraryTrail } from "@/components/profile/library-trail";
@@ -50,6 +51,7 @@ export function Profile({
   const [profile, setProfile] = useState<SteamProfile>();
   const [error, setError] = useState<string>();
   const [actions, setActions] = useState<LoggedAction[] | null>();
+  const [achievements, setAchievements] = useState<AchievementsByGame>({});
   const [spotlight, setSpotlight] = useState<{ appid: number; tone: SpotlightTone } | null>(null);
 
   const main = resolveSlot(games, picks, "main");
@@ -80,6 +82,15 @@ export function Profile({
       setError(String(e));
     });
   }, [other]);
+
+  useEffect(() => {
+    if (other) return;
+    for (const appid of [main?.appid, secondary?.appid]) {
+      if (appid === undefined) continue;
+      const store = (list: Achievement[] | null) => setAchievements((all) => ({ ...all, [appid]: list }));
+      invoke<Achievement[]>("get_achievements", { appid }).then(store, () => store(null));
+    }
+  }, [other, main?.appid, secondary?.appid]);
 
   const defaultAmbientAppId = main?.appid ?? secondary?.appid ?? topPlayed?.appid ?? null;
   const defaultTone: SpotlightTone = main ? "ember" : secondary ? "teal" : "cobalt";
@@ -175,6 +186,7 @@ export function Profile({
             games={games}
             picks={picks}
             completedHours={completedHours}
+            achievements={achievements}
             other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}
             onSwap={onPicksChange && !other ? swapSlots : undefined}
@@ -182,6 +194,8 @@ export function Profile({
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />
+
+          <AchievementsPanel main={main} secondary={secondary} achievements={achievements} />
 
           <LibraryTrail
             games={games}

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties, type Pointe
 import { ArrowDownUp, ArrowUpRight, Dices, Flame, Plus, Sparkles, Trophy, Users } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { AchievementsLine, type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -49,6 +50,7 @@ function calcProgress(playtime: number, completedHours: number) {
 function MainCinemaCard({
   game,
   completedHours,
+  achievements,
   compact,
   other,
   onOpenDiscover,
@@ -58,6 +60,7 @@ function MainCinemaCard({
 }: {
   game: Game;
   completedHours: number;
+  achievements?: Achievement[] | null;
   compact: boolean;
   other?: boolean;
   onOpenDiscover?: () => void;
@@ -328,6 +331,8 @@ function MainCinemaCard({
             </div>
           </div>
 
+          <AchievementsLine achievements={achievements} tone="ember" />
+
           {(onOpenDiscover || onSwap) && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {onOpenDiscover && (
@@ -357,11 +362,13 @@ function MainCinemaCard({
 function SecondarySatelliteCard({
   game,
   completedHours,
+  achievements,
   onSpotlightChange,
   onSpotlightReset,
 }: {
   game: Game;
   completedHours: number;
+  achievements?: Achievement[] | null;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
 }) {
@@ -449,6 +456,7 @@ function SecondarySatelliteCard({
               style={{ width: `${progress}%` }}
             />
           </div>
+          <AchievementsLine achievements={achievements} tone="teal" />
         </div>
       </div>
     </Card>
@@ -560,6 +568,8 @@ type CampaignStageProps = {
   /** Para el progreso de los que están en una vuelta con meta propia. */
   picks?: Pick[] | null;
   completedHours: number;
+  /** Los del principal y el secundario; vacío en el perfil de otro usuario. */
+  achievements: AchievementsByGame;
   /** Es el perfil de otro usuario: los textos van en tercera persona. */
   other?: boolean;
   onOpenDiscover?: () => void;
@@ -581,6 +591,7 @@ export function CampaignStage({
   games,
   picks,
   completedHours,
+  achievements,
   other,
   onOpenDiscover,
   onSwap,
@@ -591,7 +602,7 @@ export function CampaignStage({
   // En una vuelta, las tarjetas muestran las horas y la meta de la vuelta en lugar de las totales.
   const staged = (g: Game) => {
     const { minutes, goalHours } = progressOf(g, picks?.find((p) => p.appid === g.appid), completedHours);
-    return { game: { ...g, playtime: minutes }, completedHours: goalHours };
+    return { game: { ...g, playtime: minutes }, completedHours: goalHours, achievements: achievements[g.appid] };
   };
   if (!main) {
     return (
