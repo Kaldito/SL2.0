@@ -2,11 +2,12 @@
 
 use steamlibrary_core::{
     Error,
+    achievements::{self, Achievement},
     auth::{self, Session},
     library::{self, Game},
     profile::{self, Profile},
     reviews,
-    users::{self, LoggedAction, Pick, Shared, SharedProfile, User},
+    users::{self, LoggedAction, Pick, Shared, SharedProfile, User, Verdict},
 };
 use std::time::Duration;
 
@@ -32,8 +33,9 @@ const SERVER: &str = if cfg!(debug_assertions) {
     "https://sl2.sl2-server.workers.dev"
 };
 
-/// El token del servidor, en el directorio de datos de la app.
-const SERVER_TOKEN: &str = "server-token";
+/// El token del servidor, en el directorio de datos de la app. En debug va aparte: la app instalada usa el mismo directorio, y
+/// `wrangler dev` rechaza su token, con lo que se borraría.
+const SERVER_TOKEN: &str = if cfg!(debug_assertions) { "server-token-dev" } else { "server-token" };
 
 /// Lo exigen los términos de la Steam Web API, por los datos de Steam que guarda el servidor.
 const PRIVACY: &str = "https://github.com/Kaldito/SL2.0/blob/main/PRIVACY.md";
@@ -177,6 +179,13 @@ async fn get_profile(app: AppHandle, session: State<'_, SteamSession>) -> Result
     profile::fetch(&s).await.map_err(|e| e.to_string())
 }
 
+/// Los logros de un juego, conseguidos y pendientes. Vacío si no tiene.
+#[tauri::command]
+async fn get_achievements(app: AppHandle, session: State<'_, SteamSession>, appid: u32) -> Result<Vec<Achievement>, String> {
+    let s = live_session(&app, &session).await?;
+    achievements::fetch(&s, appid).await.map_err(|e| e.to_string())
+}
+
 /// Abre la página de OpenID de Steam y, cuando el usuario confirma, lo registra en el servidor.
 #[tauri::command]
 async fn register(app: AppHandle) -> Result<(), String> {
@@ -300,13 +309,37 @@ async fn rate_game(
     app: AppHandle,
     session: State<'_, SteamSession>,
     appid: u32,
-    rating: f64,
-    review: Option<String>,
+    verdict: Verdict,
     steam: bool,
     playtime: u32,
 ) -> Result<Option<Vec<Pick>>, String> {
     let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
-    forget_rejected(&app, users::rate(SERVER, &token, appid, rating, review.as_deref(), steam, playtime).await)
+    forget_rejected(&app, users::rate(SERVER, &token, appid, &verdict, steam, playtime).await)
+}
+
+/// Edita una de las veces que se terminó un juego o, sin `id`, agrega otra. Devuelve todos los elegidos.
+#[tauri::command]
+async fn save_playthrough(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    id: Option<i64>,
+    verdict: Verdict,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::save_playthrough(SERVER, &token, appid, id, &verdict).await)
+}
+
+/// Borra una de las veces que se terminó un juego, si no es la única. Devuelve todos los elegidos.
+#[tauri::command]
+async fn delete_playthrough(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    appid: u32,
+    id: i64,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::delete_playthrough(SERVER, &token, appid, id).await)
 }
 
 /// Empieza una vuelta de un juego principal o secundario con su propia meta de horas; `playtime`, las horas totales (en
@@ -381,7 +414,7 @@ async fn get_actions(app: AppHandle, session: State<'_, SteamSession>) -> Result
 #[tauri::command]
 async fn share_profile(app: AppHandle, session: State<'_, SteamSession>, shared: Option<Shared>) -> Result<(), String> {
     let Some(token) = server_token(&app, &session).await? else { return Ok(()) };
-    forget_rejected(&app, users::share(SERVER, &token, shared.as_ref()).await).map(|_| ())
+    forget_rejected(&app, users::share(SERVER, &token, shared).await).map(|_| ())
 }
 
 /// El perfil que compartió otro usuario. `None` si no lo comparte o si este usuario de Steam todavía no se unió.
@@ -494,7 +527,7 @@ pub fn run() {
             Ok(())
         })
         .manage(SteamSession::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

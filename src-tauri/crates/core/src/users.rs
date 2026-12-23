@@ -40,9 +40,13 @@ pub struct Pick {
 }
 
 /// Una vez que terminó el juego: su calificación y reseña, la meta de esa vuelta (`None` si no tenía una propia), los
-/// minutos que jugó y cuándo (segundos Unix).
+/// minutos que jugó y cuándo (segundos Unix). Con `undated` no recuerda cuándo: `finished_at` es sólo cuándo lo registró.
 #[derive(Serialize, Deserialize)]
 pub struct Playthrough {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default, deserialize_with = "flag")]
+    pub undated: bool,
     pub rating: f64,
     pub review: Option<String>,
     pub goal_hours: Option<f64>,
@@ -165,27 +169,51 @@ pub async fn set_replayable(server: &str, token: &str, appid: u32, replayable: b
     send(if replayable { client.put(url) } else { client.delete(url) }, token).await
 }
 
+/// Lo que el usuario dice de una vez que terminó un juego (el servidor lo valida). `finished_at` en segundos Unix; con
+/// `undated` no recuerda cuándo.
+#[derive(Serialize, Deserialize)]
+pub struct Verdict {
+    pub rating: f64,
+    pub review: Option<String>,
+    pub finished_at: Option<i64>,
+    pub undated: bool,
+}
+
 #[derive(Serialize)]
 struct Review<'a> {
-    rating: f64,
-    review: Option<&'a str>,
+    #[serde(flatten)]
+    verdict: &'a Verdict,
     steam: bool,
     playtime: u32,
 }
 
-/// Marca un juego como terminado con su calificación y una reseña opcional (el servidor las valida). `steam`: si también
-/// se publicó en Steam; `playtime`: sus horas totales en minutos, para guardar cuánto jugó. Devuelve todos los juegos elegidos.
+/// Marca un juego como terminado con su calificación y una reseña opcional. `steam`: si también se publicó en Steam; `playtime`: sus horas totales en minutos, para guardar cuánto jugó. Devuelve todos los juegos elegidos.
 pub async fn rate(
     server: &str,
     token: &str,
     appid: u32,
-    rating: f64,
-    review: Option<&str>,
+    verdict: &Verdict,
     steam: bool,
     playtime: u32,
 ) -> Result<Option<Vec<Pick>>> {
-    let body = Review { rating, review, steam, playtime };
+    let body = Review { verdict, steam, playtime };
     send(reqwest::Client::new().put(format!("{server}/picks/{appid}/review")).json(&body), token).await
+}
+
+/// Edita una de las veces que terminó un juego o, sin `id`, agrega otra. Devuelve todos los juegos elegidos.
+pub async fn save_playthrough(server: &str, token: &str, appid: u32, id: Option<i64>, verdict: &Verdict) -> Result<Option<Vec<Pick>>> {
+    let url = format!("{server}/picks/{appid}/playthroughs");
+    let client = reqwest::Client::new();
+    let req = match id {
+        Some(id) => client.put(format!("{url}/{id}")),
+        None => client.post(url),
+    };
+    send(req.json(verdict), token).await
+}
+
+/// Borra una de las veces que terminó un juego (el servidor no deja borrar la única). Devuelve todos los juegos elegidos.
+pub async fn delete_playthrough(server: &str, token: &str, appid: u32, id: i64) -> Result<Option<Vec<Pick>>> {
+    send(reqwest::Client::new().delete(format!("{server}/picks/{appid}/playthroughs/{id}")), token).await
 }
 
 #[derive(Serialize)]
@@ -233,12 +261,22 @@ pub struct Shared {
     pub games: Vec<Game>,
 }
 
+impl Shared {
+    /// Quita lo que no está en el aviso de privacidad: cuándo jugó cada juego no sale de su computadora.
+    fn for_server(mut self) -> Self {
+        for g in &mut self.games {
+            g.last_played = None;
+        }
+        self
+    }
+}
+
 /// Comparte el perfil con los demás usuarios, o deja de compartirlo con `None` (el servidor borra la biblioteca).
-pub async fn share(server: &str, token: &str, shared: Option<&Shared>) -> Result<Option<()>> {
+pub async fn share(server: &str, token: &str, shared: Option<Shared>) -> Result<Option<()>> {
     let url = format!("{server}/profile");
     let client = reqwest::Client::new();
     let req = match shared {
-        Some(s) => client.put(url).json(s),
+        Some(s) => client.put(url).json(&s.for_server()),
         None => client.delete(url),
     };
     Ok(authed(req, token).await?.map(|_| ()))
@@ -280,11 +318,30 @@ mod tests {
     }
 
     #[test]
+    fn al_compartir_no_manda_cuando_jugo() {
+        let shared: Shared = serde_json::from_str(
+            r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": true, "playtime": 60, "last_played": 1700000000}]}"#,
+        )
+        .unwrap();
+        assert_eq!(shared.games[0].last_played, Some(1700000000));
+        assert!(!serde_json::to_string(&shared.for_server()).unwrap().contains("last_played"));
+    }
+
+    #[test]
+    fn calificar_manda_la_fecha_junto_a_lo_demas() {
+        let verdict = Verdict { rating: 4.5, review: None, finished_at: Some(1560000000), undated: false };
+        assert_eq!(
+            serde_json::to_value(Review { verdict: &verdict, steam: false, playtime: 60 }).unwrap(),
+            serde_json::json!({"rating": 4.5, "review": null, "finished_at": 1560000000, "undated": false, "steam": false, "playtime": 60})
+        );
+    }
+
+    #[test]
     fn lee_el_perfil_compartido_tal_como_lo_manda_el_servidor() {
         let p: Option<SharedProfile> = serde_json::from_str(
             r#"{"completed_hours": 20, "games": [{"appid": 570, "name": "Dota 2", "owned": false, "playtime": 60}],
                 "picks": [{"appid": 570, "status": "main", "replay": 1, "goal_hours": 12.5, "start_playtime": 600, "started_at": 1,
-                           "history": "[{\"rating\":4.0,\"review\":null,\"goal_hours\":null,\"played\":90,\"started_at\":null,\"finished_at\":2}]"}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
+                           "history": "[{\"rating\":4.0,\"review\":null,\"goal_hours\":null,\"played\":90,\"started_at\":null,\"finished_at\":2},{\"id\":7,\"undated\":1,\"rating\":3,\"review\":null,\"goal_hours\":null,\"played\":null,\"started_at\":null,\"finished_at\":3}]"}, {"appid": 400, "status": "completed", "rating": 4.5, "review": "Sí", "steam": 1},
                           {"appid": 620, "status": "completed", "replayable": 1, "rating": 3, "review": null, "steam": 0},
                           {"appid": 730, "status": "unfinished", "replay": 0, "unfinished": 1, "rating": null, "review": null, "steam": null},
                           {"appid": 440, "status": "sidelined", "replay": 0, "unfinished": 0, "sidelined": 1, "rating": null, "review": null, "steam": null}],
@@ -304,6 +361,8 @@ mod tests {
         assert!(p.picks[2].replayable && !p.picks[1].replayable);
         assert_eq!((p.picks[0].goal_hours, p.picks[0].start_playtime), (Some(12.5), Some(600)));
         assert_eq!(p.picks[0].history[0].played, Some(90));
+        assert!(!p.picks[0].history[0].undated && p.picks[0].history[1].undated);
+        assert_eq!(p.picks[0].history[1].id, 7);
         assert!(p.picks[1].history.is_empty() && p.picks[1].goal_hours.is_none());
         assert!(serde_json::from_str::<Option<SharedProfile>>("null").unwrap().is_none());
     }

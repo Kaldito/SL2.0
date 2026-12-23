@@ -87,10 +87,11 @@ CREATE TABLE IF NOT EXISTS runs (
   PRIMARY KEY (steam_id, appid)
 );
 
--- Cada vez que el usuario terminó un juego, con la calificación y la reseña de esa vez; `reviews` guarda sólo la última.
+-- Cada vez que el usuario terminó un juego, con la calificación y la reseña de esa vez; `reviews` guarda sólo la última (por
+-- fecha; las que no tienen cuentan como las más viejas).
 -- Se borran con ella (al desmarcarlo o vetarlo). Como mucho `MAX_PLAYTHROUGHS` por juego (server/src/index.ts).
 CREATE TABLE IF NOT EXISTS playthroughs (
-  -- Da el orden.
+  -- Desempata el orden.
   id          INTEGER PRIMARY KEY,
   steam_id    TEXT NOT NULL,
   appid       INTEGER NOT NULL,
@@ -103,6 +104,9 @@ CREATE TABLE IF NOT EXISTS playthroughs (
   -- Segundos Unix; `started_at` es NULL si no tenía meta propia.
   started_at  INTEGER,
   finished_at INTEGER NOT NULL,
+  -- 1: el usuario no recuerda cuándo lo terminó y `finished_at` es sólo cuándo lo registró (no puede ser NULL: la app 1.8.0 no lo lee).
+  -- En una D1 que ya tenía la tabla: ALTER TABLE playthroughs ADD COLUMN undated INTEGER NOT NULL DEFAULT 0 CHECK (undated IN (0, 1));
+  undated     INTEGER NOT NULL DEFAULT 0 CHECK (undated IN (0, 1)),
   FOREIGN KEY (steam_id, appid) REFERENCES reviews (steam_id, appid) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS playthroughs_by_game ON playthroughs (steam_id, appid, id);

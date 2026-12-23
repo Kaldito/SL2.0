@@ -68,9 +68,10 @@ test("el token sólo vale con nuestra firma, sin cambios y antes de caducar", as
 
 /**
  * El Worker con una D1 en la que el usuario existe y un límite que deja escribir `allowed` veces.
- * `shared` es la fila de `shared_profiles` que devuelve la D1; `bound`, los parámetros de cada consulta.
+ * `shared` es la fila de `shared_profiles` que devuelve la D1; `bound`, los parámetros de cada consulta;
+ * `played`, cuántas veces terminó el juego.
  */
-async function worker(allowed: number, shared: { completed_hours: number; games: string } | null = null) {
+async function worker(allowed: number, shared: { completed_hours: number; games: string } | null = null, played = 1) {
   const token = await sign(ME, Math.floor(Date.now() / 1000) + 60, "secreto");
   const writes: string[] = [];
   const bound: unknown[][] = [];
@@ -79,7 +80,7 @@ async function worker(allowed: number, shared: { completed_hours: number; games:
       bind: (...args: unknown[]) => {
         bound.push(args);
         return {
-          first: async () => (sql.includes("shared_profiles") ? shared : 1),
+          first: async () => (sql.includes("shared_profiles") ? shared : sql.includes("count(*)") ? played : 1),
           run: async () => ({}),
           all: async () => ({ results: [{ action: "skip", appid: 570, created_at: 1 }] }),
         };
@@ -135,28 +136,66 @@ test("calificar exige de 0.5 a 5 en medias estrellas y una reseña opcional de h
   expect((await call("PUT", "/picks/0/review", JSON.stringify({ rating: 4 }))).status).toBe(400);
 
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 0.5 }))).status).toBe(200);
-  expect(bound.at(-5)).toEqual([ME, 570, 0.5, null, 0, expect.any(Number)]);
+  expect(bound.at(-6)).toEqual([ME, 570, 0.5, null, 0, expect.any(Number)]);
 
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4.5, review: "  Buenísimo  " }))).status).toBe(200);
   // El pick, la última reseña, esta vez en `playthroughs` (sin `playtime`, como las versiones viejas), cerrar la vuelta, el
-  // tope por juego y la lista.
-  expect(bound.slice(-6)).toEqual([
+  // tope por juego, la reseña vigente y la lista.
+  expect(bound.slice(-7)).toEqual([
     [ME, 570, expect.any(Number)],
     [ME, 570, 4.5, "Buenísimo", 0, expect.any(Number)],
-    [ME, 570, 4.5, "Buenísimo", null, expect.any(Number)],
+    [ME, 570, 4.5, "Buenísimo", null, expect.any(Number), 0],
     [ME, 570],
     [ME, 570, 20],
+    [ME, 570, expect.any(Number)],
     [ME],
   ]);
   // Una reseña en blanco no se guarda.
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 1, review: "   " }));
-  expect(bound.at(-5)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
+  expect(bound.at(-6)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, review: "Meh", steam: true, playtime: 600 }));
-  expect(bound.slice(-5, -3)).toEqual([
+  expect(bound.slice(-6, -4)).toEqual([
     [ME, 570, 2, "Meh", 1, expect.any(Number)],
-    [ME, 570, 2, "Meh", 600, expect.any(Number)],
+    [ME, 570, 2, "Meh", 600, expect.any(Number), 0],
   ]);
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, playtime: 1.5 }))).status).toBe(400);
+});
+
+test("calificar acepta cuándo lo terminó o que no lo recuerda", async () => {
+  const { call, bound } = await worker(99);
+  const future = Math.floor(Date.now() / 1000) + 2 * 86_400;
+  for (const extra of [{ finished_at: 0 }, { finished_at: 1.5 }, { finished_at: "2019" }, { finished_at: future }, { undated: 1 }]) {
+    expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4, ...extra }))).status).toBe(400);
+  }
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4, finished_at: 1_560_000_000 }));
+  expect(bound.at(-5)).toEqual([ME, 570, 4, null, null, 1_560_000_000, 0]);
+  await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4, undated: true }));
+  expect(bound.at(-5)).toEqual([ME, 570, 4, null, null, expect.any(Number), 1]);
+});
+
+test("agrega, edita y borra una vez terminado, siempre del usuario que pregunta", async () => {
+  const { call, bound } = await worker(99, null, 2);
+  const now = expect.any(Number);
+  const body = JSON.stringify({ rating: 4, review: " Sí ", finished_at: 1_560_000_000 });
+  expect((await call("POST", "/picks/570/playthroughs", body)).status).toBe(200);
+  expect(bound.slice(-3)).toEqual([[ME, 570, 4, "Sí", 1_560_000_000, 0], [ME, 570, now], [ME]]);
+  expect((await call("PUT", "/picks/570/playthroughs/7", JSON.stringify({ rating: 2, undated: true }))).status).toBe(200);
+  expect(bound.slice(-3)).toEqual([[ME, 570, 7, 2, null, null, 1], [ME, 570, now], [ME]]);
+  expect((await call("DELETE", "/picks/570/playthroughs/7")).status).toBe(200);
+  expect(bound.slice(-3)).toEqual([[ME, 570, 7], [ME, 570, now], [ME]]);
+
+  // Ni fecha ni «sin fecha», y rutas que no existen.
+  expect((await call("PUT", "/picks/570/playthroughs/7", JSON.stringify({ rating: 2 }))).status).toBe(400);
+  expect((await call("POST", "/picks/0/playthroughs", body)).status).toBe(400);
+  expect((await call("POST", "/picks/570/playthroughs/7", body)).status).toBe(404);
+  expect((await call("DELETE", "/picks/570/playthroughs")).status).toBe(404);
+});
+
+test("no borra la única vez terminado, ni agrega a un juego sin calificar o con el tope", async () => {
+  const body = JSON.stringify({ rating: 4, undated: true });
+  expect((await (await worker(99, null, 1)).call("DELETE", "/picks/570/playthroughs/7")).status).toBe(409);
+  expect((await (await worker(99, null, 0)).call("POST", "/picks/570/playthroughs", body)).status).toBe(409);
+  expect((await (await worker(99, null, 20)).call("POST", "/picks/570/playthroughs", body)).status).toBe(409);
 });
 
 test("empezar una vuelta exige una meta y las horas que lleva", async () => {

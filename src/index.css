@@ -2141,6 +2141,22 @@
   animation: library-landing-afterglow 1900ms var(--ease-out-expo) forwards;
 }
 
+/* Despliegue cinematográfico in-situ en Diario, Veredictos y Rituales */
+@keyframes diary-scene-open {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.diary-scene-enter {
+  animation: diary-scene-open 240ms var(--ease-out-expo) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .consecration-monolith,
   .consecration-stage[data-charging="true"] .consecration-monolith,
@@ -2162,7 +2178,161 @@
   .monolith-foil-bezel,
   .star-node-pop,
   .consecration-eclipse-enter,
-  .library-afterglow {
+  .library-afterglow,
+  .diary-scene-enter,
+  .relic-vault-enter,
+  .relic-rare::before,
+  .relic-rare-sheen {
     animation: none;
   }
+  .relic-dock-item,
+  .relic-dock-item[data-dock-dist="0"],
+  .relic-dock-item[data-dock-dist="1"] {
+    transform: none;
+  }
+}
+
+/* ===== Reliquias Incrustadas & Bóveda In-Situ (Logros en Perfil) ===== */
+.relic-dock-item {
+  transition:
+    transform 220ms var(--ease-spring),
+    border-color 180ms ease-out,
+    box-shadow 220ms ease-out,
+    opacity 180ms ease-out;
+  will-change: transform;
+}
+
+.relic-dock-item[data-dock-dist="0"] {
+  transform: translateY(-4px) scale(1.24);
+  z-index: 3;
+}
+
+.relic-dock-item[data-dock-dist="1"] {
+  transform: translateY(-1.5px) scale(1.1);
+  z-index: 2;
+}
+
+@keyframes relic-vault-open {
+  0% {
+    opacity: 0;
+    transform: scale(0.985) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.relic-vault-enter {
+  animation: relic-vault-open 280ms var(--ease-spring) both;
+}
+
+/* La tarjeta de la bóveda crece hasta ser modal (y vuelve): ambas comparten nombre de View Transition. */
+.relic-vault-morph {
+  view-transition-name: relic-vault;
+}
+
+::view-transition-group(relic-vault) {
+  overflow: clip;
+  border-radius: 24px;
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+
+/* A tamaño natural y ancladas arriba: el marco crece y descubre el contenido sin estirar el texto. */
+::view-transition-old(relic-vault),
+::view-transition-new(relic-vault) {
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+
+/* Se va antes de que el marco crezca, para no ver los dos contenidos encimados. */
+::view-transition-old(relic-vault) {
+  animation-duration: 90ms;
+}
+
+/* Aura radiante Ember Gold inconfundible para logros raros (< 10 %) */
+@keyframes relic-aura-pulse {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes relic-glass-sheen {
+  0%, 34% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+  44% {
+    opacity: 0.85;
+  }
+  58% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.relic-rare {
+  border-color: oklch(0.88 0.16 78 / 96%);
+  box-shadow:
+    0 0 0 1px oklch(0.94 0.12 82 / 48%),
+    0 0 8px oklch(0.85 0.165 76 / 75%),
+    0 0 18px oklch(0.785 0.162 72 / 55%);
+}
+
+.relic-rare::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, oklch(0.86 0.165 76 / 62%) 0%, oklch(0.785 0.162 72 / 26%) 52%, transparent 74%),
+    conic-gradient(
+      from 18deg,
+      transparent 0deg,
+      oklch(0.92 0.14 80 / 42%) 28deg,
+      transparent 60deg,
+      oklch(0.88 0.15 76 / 38%) 115deg,
+      transparent 150deg,
+      oklch(0.92 0.14 80 / 42%) 208deg,
+      transparent 245deg,
+      oklch(0.88 0.15 76 / 38%) 298deg,
+      transparent 360deg
+    );
+  filter: blur(5px);
+  animation: relic-aura-pulse 3.8s ease-in-out infinite;
+}
+
+.relic-rare:hover {
+  border-color: oklch(0.94 0.13 82);
+  box-shadow:
+    0 0 0 1px oklch(0.97 0.09 84 / 70%),
+    0 0 10px oklch(0.88 0.16 78 / 90%),
+    0 0 24px oklch(0.785 0.162 72 / 70%);
+}
+
+.relic-rare-sheen {
+  position: absolute;
+  inset-block: -10%;
+  left: -35%;
+  width: 52%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(0.98 0.06 82 / 46%) 50%,
+    transparent 100%
+  );
+  animation: relic-glass-sheen 7.2s var(--ease-out-expo) 1s infinite;
 }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Flame, History as HistoryIcon, Star } from "lucide-react";
+import { BookOpen, Flame, History as HistoryIcon } from "lucide-react";
 import { cn } from "cn";
+import { type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
 import { GameReviews } from "@/components/profile/game-reviews";
 import { LibraryTrail } from "@/components/profile/library-trail";
@@ -50,6 +51,7 @@ export function Profile({
   const [profile, setProfile] = useState<SteamProfile>();
   const [error, setError] = useState<string>();
   const [actions, setActions] = useState<LoggedAction[] | null>();
+  const [achievements, setAchievements] = useState<AchievementsByGame>({});
   const [spotlight, setSpotlight] = useState<{ appid: number; tone: SpotlightTone } | null>(null);
 
   const main = resolveSlot(games, picks, "main");
@@ -80,6 +82,15 @@ export function Profile({
       setError(String(e));
     });
   }, [other]);
+
+  useEffect(() => {
+    if (other) return;
+    for (const appid of [main?.appid, secondary?.appid]) {
+      if (appid === undefined) continue;
+      const store = (list: Achievement[] | null) => setAchievements((all) => ({ ...all, [appid]: list }));
+      invoke<Achievement[]>("get_achievements", { appid }).then(store, () => store(null));
+    }
+  }, [other, main?.appid, secondary?.appid]);
 
   const defaultAmbientAppId = main?.appid ?? secondary?.appid ?? topPlayed?.appid ?? null;
   const defaultTone: SpotlightTone = main ? "ember" : secondary ? "teal" : "cobalt";
@@ -118,7 +129,7 @@ export function Profile({
   }, [main, secondary, onPicksChange]);
 
   return (
-    <div className={cn("relative mx-auto flex max-w-4xl flex-col gap-8", ignite && "profile-ignite")}>
+    <div className={cn("relative mx-auto flex max-w-5xl flex-col", ignite && "profile-ignite")}>
       {/* Aura contextual reactiva al Spotlight Shift (Ember <-> Ice Teal <-> Cobalt) */}
       <div
         aria-hidden="true"
@@ -133,48 +144,44 @@ export function Profile({
         }}
       />
 
-      {/* Plano A: Monolito de Identidad + Editorial Metric Strip */}
-      <ProfileHero
-        profile={other?.profile ?? profile}
-        error={error}
-        games={games}
-        picks={picks}
-        main={main}
-        completedHours={completedHours}
-        other={Boolean(other)}
-        ignite={ignite}
-        spotlightTone={activeTone}
-      />
+      {/* Navegación interna fusionada en la cabecera del Monolito de Identidad para vista Zero-Scroll */}
+      <Tabs defaultValue="playing" className="gap-5">
+        <ProfileHero
+          profile={other?.profile ?? profile}
+          error={error}
+          games={games}
+          picks={picks}
+          main={main}
+          completedHours={completedHours}
+          other={Boolean(other)}
+          ignite={ignite}
+          spotlightTone={activeTone}
+          actions={
+            <TabsList variant="glass">
+              <TabsTrigger value="playing">
+                <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
+                En curso
+              </TabsTrigger>
+              <TabsTrigger value="reviews">
+                <BookOpen className="size-3.5 text-ember-text" aria-hidden="true" />
+                Diario
+              </TabsTrigger>
+              <TabsTrigger value="history">
+                <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
+                Historial
+              </TabsTrigger>
+            </TabsList>
+          }
+        />
 
-      {/* Navegación interna en cápsula Liquid Glass */}
-      <Tabs defaultValue="playing" className="gap-6">
-        <div
-          className="profile-stage-enter flex items-center justify-between gap-4"
-          style={{ "--stage-delay": "180ms" } as CSSProperties}
-        >
-          <TabsList variant="glass">
-            <TabsTrigger value="playing">
-              <Flame className="size-3.5 text-ember-text" aria-hidden="true" />
-              En curso
-            </TabsTrigger>
-            <TabsTrigger value="history">
-              <HistoryIcon className="size-3.5 text-primary-text" aria-hidden="true" />
-              Historial
-            </TabsTrigger>
-            <TabsTrigger value="reviews">
-              <Star className="size-3.5 text-ember-text" aria-hidden="true" />
-              Reseñas
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <TabsContent value="playing" className="flex flex-col gap-7">
+        <TabsContent value="playing" className="flex flex-col gap-5">
           <CampaignStage
             main={main}
             secondary={secondary}
             games={games}
             picks={picks}
             completedHours={completedHours}
+            achievements={achievements}
             other={Boolean(other)}
             onOpenDiscover={onOpenDiscover}
             onSwap={onPicksChange && !other ? swapSlots : undefined}
@@ -212,6 +219,7 @@ export function Profile({
             games={games}
             picks={picks}
             other={Boolean(other)}
+            onPicksChange={other ? undefined : onPicksChange}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />

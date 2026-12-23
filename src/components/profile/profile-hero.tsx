@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Flame, Sparkles, Trophy, UserRound } from "lucide-react";
 import { cn } from "cn";
 import { type Game, hours, num } from "@/lib/games";
@@ -65,6 +65,8 @@ type ProfileHeroProps = {
   other?: boolean;
   ignite: boolean;
   spotlightTone: "ember" | "teal" | "cobalt";
+  /** Cápsula de pestañas u otras acciones fusionadas a la derecha del encabezado. */
+  actions?: ReactNode;
 };
 
 /**
@@ -82,6 +84,7 @@ export function ProfileHero({
   other,
   ignite,
   spotlightTone,
+  actions,
 }: ProfileHeroProps) {
   const greeting = useMemo(() => temporalGreeting(), []);
 
@@ -147,9 +150,10 @@ export function ProfileHero({
   } as CSSProperties;
 
   return (
-    <header className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-7">
-      {/* Medallón orbital Liquid Glass del avatar */}
-      <div className="profile-medallion-enter relative flex size-26 shrink-0 items-center justify-center">
+    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+        {/* Medallón orbital Liquid Glass del avatar */}
+        <div className="profile-medallion-enter relative flex size-22 shrink-0 items-center justify-center">
         {/* Halo ambiental respiratorio sincronizado con el foco actual */}
         <span
           aria-hidden="true"
@@ -190,7 +194,7 @@ export function ProfileHero({
         </svg>
 
         {/* Encapsulado de cristal para el avatar de Steam */}
-        <div className="relative flex size-22 items-center justify-center overflow-hidden rounded-4xl border border-glass-rim bg-glass-surface p-1 [box-shadow:inset_0_1px_0_var(--glass-highlight),var(--poster-shadow)]">
+        <div className="relative flex size-18 items-center justify-center overflow-hidden rounded-4xl border border-glass-rim bg-glass-surface p-1 [box-shadow:inset_0_1px_0_var(--glass-highlight),var(--poster-shadow)]">
           {profile?.avatar ? (
             <img
               src={profile.avatar}
@@ -199,14 +203,14 @@ export function ProfileHero({
             />
           ) : (
             <span className="inline-flex size-full items-center justify-center rounded-4xl bg-muted text-muted-foreground">
-              <UserRound className="size-9" aria-hidden="true" />
+              <UserRound className="size-8" aria-hidden="true" />
             </span>
           )}
         </div>
       </div>
 
       {/* Identidad tipográfica + Editorial Metric Strip */}
-      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="min-w-0 space-y-1">
           <p
             className="profile-mask-reveal inline-flex items-center gap-1.5 type-eyebrow text-muted-foreground"
@@ -297,6 +301,16 @@ export function ProfileHero({
           </div>
         )}
       </div>
+      </div>
+
+      {actions && (
+        <div
+          className="profile-stage-enter shrink-0 self-start lg:self-center"
+          style={{ "--stage-delay": "180ms" } as CSSProperties}
+        >
+          {actions}
+        </div>
+      )}
     </header>
   );
 }

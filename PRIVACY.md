@@ -1,6 +1,6 @@
 # Aviso de privacidad de SL2.0
 
-Última actualización: 13 de diciembre de 2026.
+Última actualización: 22 de diciembre de 2026.
 
 SL2.0 es una app de escritorio gratuita para ver tu biblioteca de Steam. **SL2.0 no está afiliada, patrocinada ni respaldada por Valve Corporation ni por Steam.** Steam y el logotipo de Steam son marcas registradas de Valve Corporation en Estados Unidos y otros países.
 
@@ -12,6 +12,7 @@ Dante Kaled, en México, es el responsable de los datos personales que se descri
 
 - **Tu contraseña de Steam.** La escribes sólo en la página oficial de Steam; SL2.0 no la ve ni la guarda.
 - **Tu sesión de Steam.** Se queda en el navegador interno de la app, en tu computadora.
+- **Cuándo jugaste cada juego por última vez.** La app se lo pide a Steam sólo para proponerte la fecha en que lo terminaste, y no lo manda a nuestro servidor.
 - **Tu biblioteca y tus horas jugadas.** La app se las pide directamente a Steam desde tu computadora y no las manda a nuestro servidor, salvo los juegos que elijas en Descubrir o en Biblioteca y salvo que actives **Compartir mi perfil** (ver abajo).
 
 ## Lo que guardamos en nuestro servidor
@@ -22,7 +23,7 @@ Sólo si pulsas **Unirme con Steam** en la pestaña Usuarios:
 - Tu **nombre de perfil** y la **dirección de tu avatar**, que le pedimos a la Web API de Steam en ese momento.
 - La **fecha en que te uniste** y la de tu **último inicio de sesión** en el servidor.
 - Los **juegos que elijas en las pestañas Descubrir y Biblioteca**: el número de cada juego en Steam (su appid), si es tu juego principal, el secundario, uno que terminaste o uno que vetaste, si estás volviendo a jugar uno que ya terminaste, si marcaste que aún no terminas uno que ya pasó tu meta de horas, si marcaste uno como fuera de juego (que no se puede terminar), si marcaste que volverías a jugar uno, y la fecha del último cambio. Si vuelves a jugar uno que ya terminaste o que ya pasó tu meta, también la meta de horas que le pongas a esa vuelta, las horas jugadas que tenías en Steam al empezarla y la fecha en que la empezaste.
-- La **calificación** (de 1 a 5 estrellas) y la **reseña** que escribas, si escribes una, de cada vez que termines un juego (hasta 20 por juego), con su fecha, cuántas horas jugaste esa vez, la meta que tenía esa vuelta y si también la publicaste en Steam. Se borran todas si desmarcas el juego como terminado o lo vetas (si lo vuelves a jugar, se conservan); si la publicaste en Steam, al desmarcarlo la app también la borra de Steam.
+- La **calificación** (de 0.5 a 5 estrellas) y la **reseña** que escribas, si escribes una, de cada vez que termines un juego (hasta 20 por juego), con la fecha en que lo terminaste (la que tú pongas, o la marca de que no la recuerdas junto con la fecha en que lo registraste), cuántas horas jugaste esa vez, la meta que tenía esa vuelta y si también la publicaste en Steam. Puedes corregirlas, agregar otras veces y borrar una desde la pestaña Perfil. Se borran todas si desmarcas el juego como terminado o lo vetas (si lo vuelves a jugar, se conservan); si la publicaste en Steam, al desmarcarlo la app también la borra de Steam.
 - Un **historial de lo que haces en Descubrir**: qué juegos te sugirió la app, cuáles aceptaste, cambiaste, dejaste, terminaste o vetaste, cuándo pediste otro y cuándo cambiaste el filtro de juegos sin completar, y qué juegos elegiste como principal o secundario desde Biblioteca, cada uno con su fecha.
 
 Sólo si además activas **Compartir mi perfil** en Ajustes (viene apagado):
@@ -39,7 +40,7 @@ En tu computadora queda además un token con el que la app se identifica ante el
 
 Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron, para recordar los juegos que elegiste en Descubrir y en Biblioteca y cómo calificaste los que terminaste, y para llevar tu historial en Descubrir, que sólo ves tú mientras no compartas tu perfil.
 
-Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados, vetados, los que aún no terminas, los que están fuera de juego y los que volverías a jugar), tus calificaciones y reseñas de cada vez que terminaste un juego (con sus horas y su meta) y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
+Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados, vetados, los que aún no terminas, los que están fuera de juego y los que volverías a jugar), tus calificaciones y reseñas de cada vez que terminaste un juego (con su fecha, sus horas y su meta) y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
 
 ## Dónde se guardan
 

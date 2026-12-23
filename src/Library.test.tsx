@@ -53,9 +53,9 @@ function server(picks: Pick[] | null, answer = "Cambiar") {
       return picks;
     }
     if (cmd === "rate_game") {
-      const { appid, rating, review, steam } = args as { appid: number; rating: number; review: string | null; steam: boolean };
+      const { appid, verdict, steam } = args as { appid: number; verdict: { rating: number; review: string | null }; steam: boolean };
       saved.push(args);
-      picks = picks!.filter((p) => p.appid !== appid).concat({ appid, status: "completed", rating, review, steam } as Pick);
+      picks = picks!.filter((p) => p.appid !== appid).concat({ appid, status: "completed", ...verdict, steam } as Pick);
       return picks;
     }
   });
@@ -192,7 +192,7 @@ test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno q
   fireEvent.click(await screen.findByRole("radio", { name: "5 estrellas" }));
   fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull());
-  expect(saved).toEqual([{ appid: 400, rating: 5, review: null, steam: false, playtime: 600 }]);
+  expect(saved).toEqual([{ appid: 400, verdict: { rating: 5, review: null, finished_at: null, undated: true }, steam: false, playtime: 600 }]);
   expect(screen.getByRole("img", { name: "5 estrellas de 5" })).toBeTruthy();
 });
 
@@ -232,7 +232,7 @@ test("con clic derecho se puede marcar terminado un juego por debajo de la meta 
   fireEvent.click(await screen.findByRole("button", { name: "Desmarcar y borrar" }));
   await waitFor(() =>
     expect(saved).toEqual([
-      { appid: 6850, rating: 3.5, review: "Corto pero bueno", steam: false, playtime: 0 },
+      { appid: 6850, verdict: { rating: 3.5, review: "Corto pero bueno", finished_at: null, undated: true }, steam: false, playtime: 0 },
       { appid: 6850, status: null },
     ]),
   );
@@ -257,7 +257,7 @@ test("publica la reseña en Steam de un juego propio y la borra de Steam al desm
 
   await screen.findByRole("button", { name: "Desmarcar terminado" });
   expect(steam).toEqual([{ cmd: "publish_steam_review", appid: 400, review: "Clásico", rating: 4, recommended: true }]);
-  expect(saved).toEqual([{ appid: 400, rating: 4, review: "Clásico", steam: true, playtime: 600 }]);
+  expect(saved).toEqual([{ appid: 400, verdict: { rating: 4, review: "Clásico", finished_at: null, undated: true }, steam: true, playtime: 600 }]);
 
   fireEvent.click(screen.getByRole("button", { name: "Desmarcar terminado" }));
   expect((await screen.findByRole("list", { name: "Lo que se borrará" })).textContent).toContain(
@@ -467,7 +467,7 @@ test("reemplazar a uno que está en una vuelta primero pide cerrarla con su cali
   fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
   await waitFor(() =>
     expect(saved).toEqual([
-      { appid: 6850, rating: 2, review: null, steam: false, playtime: 0 },
+      { appid: 6850, verdict: { rating: 2, review: null, finished_at: expect.any(Number), undated: false }, steam: false, playtime: 0 },
       { appid: 400, status: "main" },
       { appid: 400, goalHours: 10, playtime: 600 },
     ]),
@@ -516,7 +516,7 @@ test("Hold-to-Seal carga el filamento perimetral al mantener 520ms, enfría si s
     });
 
     await waitFor(() =>
-      expect(saved).toEqual([{ appid: 6850, rating: 5, review: null, steam: false, playtime: 0 }]),
+      expect(saved).toEqual([{ appid: 6850, verdict: { rating: 5, review: null, finished_at: null, undated: true }, steam: false, playtime: 0 }]),
     );
     expect(within(dialog).getByRole("status").textContent).toContain("¡Juego terminado!");
 

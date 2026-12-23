@@ -136,7 +136,7 @@ test("con principal y secundario no se puede tirar; se puede terminar aunque no 
   fireEvent.click(await screen.findByRole("radio", { name: "1 estrella" }));
   fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
-  expect(calls.at(-1)).toEqual({ appid: 400, rating: 1, review: null, steam: false, playtime: 600 });
+  expect(calls.at(-1)).toEqual({ appid: 400, verdict: { rating: 1, review: null, finished_at: expect.any(Number), undated: false }, steam: false, playtime: 600 });
 
   fireEvent.click(screen.getByRole("button", { name: "Dejar de jugarlo" }));
   // Portal 2 vuelve a poder salir; Portal ya está terminado. No se tira solo.
@@ -231,7 +231,7 @@ test("al terminarlo se puede marcar que lo volvería a jugar y vuelve a salir en
 
   await screen.findByText(/entre tus 3 juegos/);
   expect(calls.slice(-2)).toEqual([
-    { appid: 400, rating: 4, review: null, steam: false, playtime: 600 },
+    { appid: 400, verdict: { rating: 4, review: null, finished_at: expect.any(Number), undated: false }, steam: false, playtime: 600 },
     { appid: 400, replayable: true },
   ]);
 });
@@ -253,7 +253,7 @@ test("en una vuelta el progreso es el de la vuelta y dejarla pide calificarla en
   fireEvent.click(screen.getByRole("radio", { name: "3 estrellas" }));
   fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
   expect(await screen.findByRole("button", { name: "Elige por mí" })).toBeTruthy();
-  expect(calls).toEqual([{ appid: 400, rating: 3, review: null, steam: false, playtime: 600 }]);
+  expect(calls).toEqual([{ appid: 400, verdict: { rating: 3, review: null, finished_at: expect.any(Number), undated: false }, steam: false, playtime: 600 }]);
 });
 
 test("la Cámara de Consagración centrada permite media estrella (0.5★), se cierra sola al terminar y deja pasar el Secundario a Principal", async () => {
@@ -290,7 +290,7 @@ test("la Cámara de Consagración centrada permite media estrella (0.5★), se c
   const promotedMain = await screen.findByRole("region", { name: "Estás jugando" });
   expect(promotedMain.textContent).toContain("Portal 2");
   expect(calls).toEqual([
-    { appid: 400, rating: 5, review: null, steam: false, playtime: 600 },
+    { appid: 400, verdict: { rating: 5, review: null, finished_at: expect.any(Number), undated: false }, steam: false, playtime: 600 },
     { appid: 620, status: "main" },
   ]);
 });

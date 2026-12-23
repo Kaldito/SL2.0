@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.9.0",
+    "items": [
+      {
+        "title": "Tus logros de Steam",
+        "body": "En Perfil, las tarjetas de tus juegos en curso muestran tus últimos logros y los próximos más probables. Pulsa uno, o el contador, para abrir la bóveda: ahí puedes filtrarlos, buscarlos y ver qué tan raro es cada uno.",
+        "view": "profile"
+      },
+      {
+        "title": "El Diario de lo que terminas",
+        "body": "Reseñas ahora se llama Diario y muestra, mes por mes, cada vez que terminaste un juego, con filtros por año, calificación, reseña y rejugados. En «Veredictos» están tus portadas ordenadas por estrellas.",
+        "view": "profile"
+      },
+      {
+        "title": "Pon la fecha en que terminaste un juego",
+        "body": "Al calificarlo puedes elegir «Hoy», «Otra fecha» o «No lo recuerdo». Desde el Diario también puedes corregir las veces que ya tenías, agregar otras o borrar una.",
+        "view": "profile"
+      },
+      {
+        "title": "Un Historial más fácil de leer",
+        "body": "En Perfil, el Historial junta en un «ritual» todo lo que hiciste en una misma sesión de Descubrir; ábrelo para ver sus pasos. La vista de antes sigue en «Cronología».",
+        "view": "profile"
+      }
+    ]
+  },
+  {
     "version": "1.8.0",
     "items": [
       {

@@ -68,7 +68,7 @@ Todavía no hay linter configurado.
   - Logs con `tauri-plugin-log` a archivo (dir de logs, rotación), stdout y webview. Usar `log::info!` etc.
 - **`server/`**: API en un Cloudflare Worker (TypeScript) con D1. Registra usuarios con Steam OpenID y lista a los registrados.
   - La app abre `steamcommunity.com/openid/login` en una ventana `openid` y, con `on_navigation`, atrapa la redirección a `<server>/openid/return` sin cargarla. Rust le manda esos parámetros a `POST /login`, y el Worker los verifica con Steam (`check_authentication`) antes de crear el usuario. La app nunca le manda al servidor el token ni las cookies de Steam.
-  - El Worker devuelve un token HMAC `<steamid>.<caducidad>.<firma>` que Rust guarda en `server-token` (directorio de datos de la app) y manda en `GET /users`. Con un 401, Rust lo borra y la app vuelve a ofrecer unirse.
+  - El Worker devuelve un token HMAC `<steamid>.<caducidad>.<firma>` que Rust guarda en `server-token` (`server-token-dev` en debug, para no borrar el de la app instalada; directorio de datos de la app) y manda en `GET /users`. Con un 401, Rust lo borra y la app vuelve a ofrecer unirse.
   - `SERVER` en `src-tauri/src/lib.rs` apunta a `wrangler dev` en debug y al Worker publicado en release.
   - `PRIVACY.md` es el aviso de privacidad que exigen los términos de la Steam Web API (la app lo abre desde la pestaña Usuarios). Si el servidor empieza a guardar otros datos de Steam o cambia de país, hay que actualizarlo **antes** de desplegar. La D1 se creó en Estados Unidos (`--location=enam`), que es lo que dice el aviso.
   - La app no debe parecer respaldada por Valve: el nombre no lleva "Steam" y la UI muestra "no está afiliada con Valve ni con Steam".

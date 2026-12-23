@@ -21,6 +21,8 @@ export default {
     if (req.method === "GET" && url.pathname === "/users") return users(req, env);
     const review = url.pathname.match(/^\/picks\/(\d+)\/review$/);
     if (req.method === "PUT" && review) return rate(req, env, review[1]);
+    const played = url.pathname.match(/^\/picks\/(\d+)\/playthroughs(?:\/(\d+))?$/);
+    if (played && (played[2] ? ["PUT", "DELETE"] : ["POST"]).includes(req.method)) return playthrough(req, env, played[1], played[2]);
     const marked = url.pathname.match(/^\/picks\/(\d+)\/(unfinished|sidelined|replayable)$/);
     if ((req.method === "PUT" || req.method === "DELETE") && marked) return mark(req, env, marked[1], marked[2] as Mark);
     const run = url.pathname.match(/^\/picks\/(\d+)\/run$/);
@@ -137,15 +139,17 @@ async function picks(req: Request, env: Env, appid?: string) {
   return Response.json(results);
 }
 
-// `rating`, `review` y `steam` son de la última vez que lo terminó y `history` (JSON) trae todas; `goal_hours` y demás, de la
-// vuelta en curso. Uno que sólo tiene marcas sale como `sidelined` o `unfinished`, que las versiones viejas toman por sin estado.
+// `rating`, `review` y `steam` son de la última vez que lo terminó y `history` (JSON) trae todas, de la más vieja a la más nueva
+// (sin fecha va primero); `goal_hours` y demás, de la vuelta en curso. Uno que sólo tiene marcas sale como `sidelined` o
+// `unfinished`, que las versiones viejas toman por sin estado.
 const picksOf = (env: Env, steamid: string) =>
   env.DB.prepare(
     `SELECT p.appid, p.status, p.replay, u.appid IS NOT NULL AS unfinished, s.appid IS NOT NULL AS sidelined,
        x.appid IS NOT NULL AS replayable, r.rating, r.review, r.steam, n.goal_hours, n.start_playtime, n.started_at,
-       (SELECT json_group_array(json_object('rating', rating, 'review', review, 'goal_hours', goal_hours, 'played', played,
+       (SELECT json_group_array(json_object('id', id, 'undated', undated, 'rating', rating, 'review', review, 'goal_hours', goal_hours, 'played', played,
                                             'started_at', started_at, 'finished_at', finished_at))
-        FROM (SELECT * FROM playthroughs t WHERE t.steam_id = p.steam_id AND t.appid = p.appid ORDER BY t.id)) AS history
+        FROM (SELECT * FROM playthroughs t WHERE t.steam_id = p.steam_id AND t.appid = p.appid
+              ORDER BY t.undated DESC, t.finished_at, t.id)) AS history
      FROM picks p
      LEFT JOIN reviews r ON r.steam_id = p.steam_id AND r.appid = p.appid
      LEFT JOIN unfinished u ON u.steam_id = p.steam_id AND u.appid = p.appid
@@ -228,9 +232,77 @@ const MAX_REVIEW = 2000;
 /** Cuántas veces terminado se guardan por juego; de ahí en adelante se borra la más vieja. */
 const MAX_PLAYTHROUGHS = 20;
 
+type Verdict = { rating?: unknown; review?: unknown; finished_at?: unknown; undated?: unknown };
+
+/** La calificación, la reseña y la fecha (segundos Unix; `null` si no viene) de una vez que lo terminó, o `null` si algo no vale. */
+function parseVerdict(body: Verdict | null) {
+  const rating = body?.rating;
+  const review = typeof body?.review === "string" ? body.review.trim() || null : (body?.review ?? null);
+  const finishedAt = body?.finished_at ?? null;
+  const undated = body?.undated ?? false;
+  if (
+    typeof rating !== "number" ||
+    !(rating >= 0.5 && rating <= 5 && Number.isInteger(rating * 2)) ||
+    !(review === null || (typeof review === "string" && review.length <= MAX_REVIEW)) ||
+    // Un día de margen, por las zonas horarias.
+    !(finishedAt === null || (Number.isInteger(finishedAt) && (finishedAt as number) > 0 && (finishedAt as number) <= Date.now() / 1000 + 86_400)) ||
+    typeof undated !== "boolean"
+  ) {
+    return null;
+  }
+  return { rating, review, finishedAt: finishedAt as number | null, undated: undated ? 1 : 0 };
+}
+
+/** Deja en `reviews` la calificación y la reseña de la última vez que lo terminó (una sin fecha cuenta como la más vieja). */
+const syncReview = (env: Env, steamid: string, appid: string) =>
+  env.DB.prepare(
+    `UPDATE reviews SET (rating, review, updated_at) =
+       (SELECT rating, review, ?3 FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 ORDER BY undated, finished_at DESC, id DESC LIMIT 1)
+     WHERE steam_id = ?1 AND appid = ?2`,
+  ).bind(steamid, Number(appid), Math.floor(Date.now() / 1000));
+
 /**
- * `PUT /picks/<appid>/review` con `{ rating, review?, steam?, playtime? }`: lo marca como terminado (en Steam la reseña es
- * obligatoria), lo suma a `playthroughs` con lo que jugó según `playtime` (minutos totales) y cierra su vuelta. Responde como `/picks`.
+ * `POST /picks/<appid>/playthroughs` con `{ rating, review?, finished_at | undated }`: agrega otra vez que terminó un juego ya
+ * calificado, sin tocar su estado ni su vuelta. `PUT .../<id>` edita una con los mismos campos y `DELETE .../<id>` la borra si no
+ * es la única (para eso se desmarca el juego). Responden como `/picks`.
+ */
+async function playthrough(req: Request, env: Env, appid: string, id?: string) {
+  if (!isAppid(Number(appid)) || (id && !Number.isSafeInteger(Number(id)))) return new Response("juego inválido", { status: 400 });
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const verdict = req.method === "DELETE" ? null : parseVerdict(await req.json<Verdict>().catch(() => null));
+  if (req.method !== "DELETE" && (!verdict || (verdict.finishedAt === null && !verdict.undated))) {
+    return new Response("calificación inválida", { status: 400 });
+  }
+  const count =
+    (await env.DB.prepare("SELECT count(*) AS n FROM playthroughs WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)).first<number>("n")) ?? 0;
+  let stmt: D1PreparedStatement;
+  if (!verdict) {
+    if (count < 2) return new Response("es la única vez que lo terminó", { status: 409 });
+    stmt = env.DB.prepare("DELETE FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 AND id = ?3").bind(steamid, Number(appid), Number(id));
+  } else if (id) {
+    // Sin fecha conserva la que tenía: las versiones viejas de la app siempre muestran una.
+    stmt = env.DB.prepare(
+      `UPDATE playthroughs SET rating = ?4, review = ?5, finished_at = COALESCE(?6, finished_at), undated = ?7
+       WHERE steam_id = ?1 AND appid = ?2 AND id = ?3`,
+    ).bind(steamid, Number(appid), Number(id), verdict.rating, verdict.review, verdict.finishedAt, verdict.undated);
+  } else {
+    if (count < 1 || count >= MAX_PLAYTHROUGHS) return new Response("no se puede agregar otra vez", { status: 409 });
+    stmt = env.DB.prepare(
+      "INSERT INTO playthroughs (steam_id, appid, rating, review, finished_at, undated) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    ).bind(steamid, Number(appid), verdict.rating, verdict.review, verdict.finishedAt ?? Math.floor(Date.now() / 1000), verdict.undated);
+  }
+  await env.DB.batch([stmt, syncReview(env, steamid, appid)]);
+  const { results } = await picksOf(env, steamid).all();
+  return Response.json(results);
+}
+
+/**
+ * `PUT /picks/<appid>/review` con `{ rating, review?, steam?, playtime?, finished_at?, undated? }`: lo marca como terminado (en
+ * Steam la reseña es obligatoria), lo suma a `playthroughs` con lo que jugó según `playtime` (minutos totales) y cierra su vuelta.
+ * Sin `finished_at` lo terminó ahora. Responde como `/picks`.
  */
 async function rate(req: Request, env: Env, appid: string) {
   if (!isAppid(Number(appid))) return new Response("appid inválido", { status: 400 });
@@ -238,21 +310,19 @@ async function rate(req: Request, env: Env, appid: string) {
   if (!steamid) return unauthorized();
   const limited = await throttle(env, steamid);
   if (limited) return limited;
-  const body = await req.json<{ rating?: unknown; review?: unknown; steam?: unknown; playtime?: unknown }>().catch(() => null);
-  const rating = body?.rating;
+  const body = await req.json<Verdict & { steam?: unknown; playtime?: unknown }>().catch(() => null);
+  const verdict = parseVerdict(body);
   const playtime = body?.playtime ?? null;
   const steam = body?.steam ?? false;
-  const review = typeof body?.review === "string" ? body.review.trim() || null : (body?.review ?? null);
   if (
-    typeof rating !== "number" ||
-    !(rating >= 0.5 && rating <= 5 && Number.isInteger(rating * 2)) ||
-    !(review === null || (typeof review === "string" && review.length <= MAX_REVIEW)) ||
+    !verdict ||
     typeof steam !== "boolean" ||
-    (steam && review === null) ||
+    (steam && verdict.review === null) ||
     !(playtime === null || isPlaytime(playtime))
   ) {
     return new Response("calificación inválida", { status: 400 });
   }
+  const { rating, review, undated } = verdict;
   const now = Math.floor(Date.now() / 1000);
   // Primero el pick: la reseña lo referencia.
   await env.DB.batch([
@@ -268,15 +338,16 @@ async function rate(req: Request, env: Env, appid: string) {
     ).bind(steamid, Number(appid), rating, review, steam ? 1 : 0, now),
     // Sin vuelta en curso el LEFT JOIN no encuentra nada: queda sin meta y con las horas totales.
     env.DB.prepare(
-      `INSERT INTO playthroughs (steam_id, appid, rating, review, goal_hours, played, started_at, finished_at)
-       SELECT ?1, ?2, ?3, ?4, n.goal_hours, IIF(n.appid IS NULL, ?5, MAX(0, ?5 - n.start_playtime)), n.started_at, ?6
+      `INSERT INTO playthroughs (steam_id, appid, rating, review, goal_hours, played, started_at, finished_at, undated)
+       SELECT ?1, ?2, ?3, ?4, n.goal_hours, IIF(n.appid IS NULL, ?5, MAX(0, ?5 - n.start_playtime)), n.started_at, ?6, ?7
        FROM (SELECT 1) LEFT JOIN runs n ON n.steam_id = ?1 AND n.appid = ?2`,
-    ).bind(steamid, Number(appid), rating, review, playtime, now),
+    ).bind(steamid, Number(appid), rating, review, playtime, verdict.finishedAt ?? now, undated),
     env.DB.prepare("DELETE FROM runs WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid)),
     env.DB.prepare(
       `DELETE FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 AND id NOT IN
          (SELECT id FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 ORDER BY id DESC LIMIT ?3)`,
     ).bind(steamid, Number(appid), MAX_PLAYTHROUGHS),
+    syncReview(env, steamid, appid),
   ]);
   const { results } = await picksOf(env, steamid).all();
   return Response.json(results);
