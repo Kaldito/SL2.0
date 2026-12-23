@@ -12,7 +12,12 @@ use steamlibrary_core::{
 };
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, webview::PageLoadEvent};
+use tauri::{
+    AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::PageLoadEvent,
+};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 use tauri_plugin_updater::UpdaterExt;
@@ -476,6 +481,57 @@ async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
     Ok(())
 }
 
+/// Trae al frente la ventana principal o la crea. Sólo aquí se crea, y de una en una: dos aperturas seguidas harían dos.
+/// En una tarea aparte porque en Windows crear una ventana desde un manejador de eventos se traba.
+fn open_main(app: &AppHandle) {
+    static OPENING: Mutex<()> = Mutex::const_new(());
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let opening = OPENING.lock().await;
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            return;
+        }
+        let built = WebviewWindowBuilder::from_config(&app, &app.config().app.windows[0]).and_then(|b| b.build());
+        drop(opening);
+        match built {
+            Ok(window) => {
+                let _ = window.set_focus();
+            }
+            Err(e) => log::error!("no se pudo abrir la ventana principal: {e}"),
+        }
+        // Cada vez que se abre, no sólo al arrancar: el proceso puede llevar días en la bandeja.
+        if let Err(e) = check_update(app).await {
+            log::warn!("no se pudo buscar actualizaciones: {e}");
+        }
+    });
+}
+
+/// El icono junto al reloj: clic izquierdo abre la app y clic derecho muestra el menú, la única forma de salir.
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir SL2.0", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Salir de SL2.0", true, None::<&str>)?;
+    TrayIconBuilder::new()
+        .icon(app.default_window_icon().expect("el icono está en tauri.conf.json").clone())
+        .tooltip("SL2.0")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => open_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                open_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let level = if cfg!(debug_assertions) {
         log::LevelFilter::Debug
@@ -503,13 +559,7 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 pub fn run() {
     let builder = tauri::Builder::default()
         // Debe ser el primer plugin: una segunda instancia sólo enfoca la primera.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-        }));
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_main(app)));
 
     // Puente para el MCP de Tauri (Claude Code). Sólo en debug y sólo localhost: el WebSocket no tiene auth.
     #[cfg(debug_assertions)]
@@ -525,16 +575,19 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             log::info!("SL2.0 {} starting", app.package_info().version);
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = check_update(handle).await {
-                    log::warn!("no se pudo buscar actualizaciones: {e}");
-                }
-            });
+            tray(app)?;
+            open_main(app.handle());
             Ok(())
         })
         .manage(SteamSession::default())
         .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, event| {
+            // Sin código: se cerró la última ventana. La ventana se destruye (y con ella WebView2, que es lo que gasta memoria)
+            // y sólo queda el proceso de Rust con el icono de la bandeja. "Salir" y el actualizador sí traen código.
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }

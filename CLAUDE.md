@@ -63,6 +63,7 @@ Todavía no hay linter configurado.
   - Login de Steam: la página oficial (`store.steampowered.com/login/`) en una ventana aparte con label `steam`. Las cookies se quedan en el perfil de WebView2, y el navegador las renueva con el `auth_refresh.js` de Steam en una ventana oculta. Rust lee la cookie `steamLoginSecure` (`<steamid>%7C%7C<jwt>`) y usa su JWT como `access_token` de la Web API (`auth::session`, que lo valida con una llamada; un 401 es sesión revocada). Steam quitó `pointssummary/ajaxgetasyncconfig` en diciembre de 2026: no volver a él. El token (`SteamSession`) vive del lado de Rust y nunca se manda al webview de la app.
   - No volver al login por QR con `platform_type=3` (MobileApp): Steam lo tomó como phishing y restringió la cuenta.
   - La ventana `steam` carga contenido remoto: no agregarla a `capabilities/`.
+  - Cerrar la ventana no termina el proceso: la destruye (libera WebView2) y deja el icono en la bandeja; `open_main` la vuelve a crear. Por eso `main` puede no existir, y el estado del frontend se pierde al cerrar.
   - `single-instance` debe seguir siendo el **primer** plugin registrado.
   - `tauri-plugin-mcp-bridge` sólo se registra en debug y en `127.0.0.1` (su WebSocket no tiene auth); no quitar esas restricciones.
   - Logs con `tauri-plugin-log` a archivo (dir de logs, rotación), stdout y webview. Usar `log::info!` etc.
