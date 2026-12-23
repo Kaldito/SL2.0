@@ -54,8 +54,12 @@ export function weekOf({ goals, played }: Playtime, monday: string, now = today(
     return { day, seconds, goal: goalOn(goals, day) };
   });
   const active = days.filter((d) => d.goal);
-  // Si puso o quitó la meta a media semana, se le pide la parte que toca a los días que la tuvo.
-  const target = active.length ? Math.max(1, Math.round((active.at(-1)!.goal!.days * active.length) / 7)) : 0;
+  const wanted = active.at(-1)?.goal?.days ?? 0;
+  // Si la puso con la semana empezada se le piden los días que eligió, mientras quepan. Si la quitó antes del domingo, sólo la
+  // parte que toca a los días que la tuvo: que un descanso no rompa la racha.
+  const target = days[6].goal
+    ? Math.min(wanted, active.length)
+    : active.length && Math.max(1, Math.round((wanted * active.length) / 7));
 
   let met = 0;
   let left = 0;
