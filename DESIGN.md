@@ -398,7 +398,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
      - **Apariencia**: selector segmentado cristalino `Oscuro / Claro`.
      - **Progreso y Descubrir**: umbral de horas para considerar completado un juego (`tabular-nums`).
      - **Cuenta y Privacidad**: interruptor `Compartir mi perfil` (apagado por defecto), enlace a `Aviso de privacidad` y acción `Cerrar sesión`.
-     - **Acerca de SL2.0**: aviso legal de no afiliación con Valve ni con Steam.
+     - **Acerca de SL2.0**: `Ver novedades` (abre `WhatsNewDialog` con las de todas las versiones) y aviso legal de no afiliación con Valve ni con Steam.
 5. **`AuthScreen`** (`src/components/auth-screen.tsx`)
    - Escenario cinematográfico frameless (con zona arrastrable + `WindowControls` + toggle de tema arriba), resplandor dual Cobalt/Ember, `BrandMark` escultórico, tarjeta `Card glass` con doble brillo especular y estados claros (`Iniciar sesión con Steam`, `loggingIn` con callout `"Recordarme"`, `busy`, errores `destructive-soft`).
 6. **`SessionToast` («La Estela de Sesión»)** (`src/components/session-toast.tsx`)

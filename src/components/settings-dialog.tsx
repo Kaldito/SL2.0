@@ -16,6 +16,8 @@ type SettingsDialogProps = {
   onCompletedHoursChange: (hours: number) => void;
   shareProfile: boolean;
   onShareProfileChange: (share: boolean) => void;
+  /** Abre las novedades de todas las versiones. */
+  onOpenNews: () => void;
   onLogout: () => void;
 };
 
@@ -57,6 +59,7 @@ export function SettingsDialog({
   onCompletedHoursChange,
   shareProfile,
   onShareProfileChange,
+  onOpenNews,
   onLogout,
 }: SettingsDialogProps) {
   const ceremonySound = useCeremonySound();
@@ -268,6 +271,26 @@ export function SettingsDialog({
                   Cerrar sesión
                 </Button>
               </div>
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <p className="px-1 type-eyebrow text-subtle-foreground">Acerca de SL2.0</p>
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card/70 px-4 py-3">
+              <div>
+                <p className="type-label text-foreground">Novedades</p>
+                <p className="type-caption text-muted-foreground">Lo que cambió en cada actualización.</p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  onOpenNews();
+                }}
+              >
+                Ver novedades
+              </Button>
             </div>
           </section>
         </div>

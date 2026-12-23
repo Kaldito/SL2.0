@@ -70,5 +70,163 @@
         "body": "El emblema de arriba a la izquierda cambia de forma con cada pestaña y reacciona cuando eliges, terminas o vetas un juego. La app también estrena icono."
       }
     ]
+  },
+  {
+    "version": "1.6.0",
+    "items": [
+      {
+        "title": "Un detalle de juego renovado",
+        "body": "En Biblioteca, la ventana que se abre al pulsar un juego estrena diseño y te deja relevar tu juego principal o secundario ahí mismo."
+      }
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "items": [
+      {
+        "title": "Marca un juego como sin terminar",
+        "body": "Si un juego pasó tu meta de horas pero todavía no lo acabas, puedes marcarlo como sin terminar."
+      }
+    ]
+  },
+  {
+    "version": "1.4.1",
+    "items": [
+      {
+        "title": "Termina un juego desde Descubrir",
+        "body": "Ya no hace falta llegar a la meta de horas para darlo por terminado ahí."
+      }
+    ]
+  },
+  {
+    "version": "1.4.0",
+    "items": [
+      {
+        "title": "Califica lo que terminas",
+        "body": "Ponle estrellas a tus juegos terminados y publica tu reseña en Steam."
+      },
+      {
+        "title": "Vuelve a jugar un juego terminado",
+        "body": "Puedes retomarlo sin perder la calificación que le diste."
+      }
+    ]
+  },
+  {
+    "version": "1.3.0",
+    "items": [
+      {
+        "title": "Perfiles de otros usuarios",
+        "body": "Mira el perfil de quienes lo comparten y, si quieres, comparte el tuyo desde Ajustes."
+      }
+    ]
+  },
+  {
+    "version": "1.2.0",
+    "items": [
+      {
+        "title": "Marca un juego como terminado cuando quieras",
+        "body": "Puedes marcarlo o desmarcarlo aunque no llegues a la meta de horas."
+      },
+      {
+        "title": "Se arregló la conexión con Steam",
+        "body": "La app se adaptó a un cambio de Steam para poder seguir leyendo tu biblioteca."
+      }
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "items": [
+      {
+        "title": "Tu Perfil",
+        "body": "Una pestaña nueva con tus juegos en curso y tu historial."
+      }
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "items": [
+      {
+        "title": "Diseño nuevo",
+        "body": "La ventana, Biblioteca y Descubrir se rehicieron: portadas grandes, controles de cristal y un dado 3D para elegir juego."
+      },
+      {
+        "title": "Biblioteca más rápida",
+        "body": "Las bibliotecas grandes se mueven con más fluidez y cambiar de pestaña es instantáneo."
+      }
+    ]
+  },
+  {
+    "version": "0.6.0",
+    "items": [
+      {
+        "title": "Elige desde Biblioteca",
+        "body": "Pon tu juego principal y tu secundario sin pasar por Descubrir."
+      },
+      {
+        "title": "Búsqueda por nombre",
+        "body": "Biblioteca tiene una barra para encontrar tus juegos."
+      },
+      {
+        "title": "Modo claro y oscuro",
+        "body": "Un botón cambia entre los dos."
+      }
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "items": [
+      {
+        "title": "Juegos completados",
+        "body": "Un juego cuenta como completado al llegar a las horas que definas en Ajustes."
+      },
+      {
+        "title": "Tus elecciones se guardan",
+        "body": "El principal, el secundario, los vetados, los terminados y tu historial de Descubrir se guardan en el servidor."
+      },
+      {
+        "title": "Cerrar sesión",
+        "body": "Ya puedes salir de tu cuenta de Steam en la app."
+      }
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "items": [
+      {
+        "title": "Usuarios",
+        "body": "Únete con tu cuenta de Steam y mira quién más usa la app, que desde esta versión se llama SL2.0."
+      }
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "items": [
+      {
+        "title": "Descubrir",
+        "body": "Una pestaña nueva que elige un juego al azar por ti."
+      },
+      {
+        "title": "Horas jugadas",
+        "body": "Biblioteca muestra tus horas y cuántos juegos has jugado, y te deja ordenarlos."
+      }
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "items": [
+      {
+        "title": "Inicio de sesión oficial de Steam",
+        "body": "Ahora entras con la página de Steam en lugar del código QR."
+      }
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "items": [
+      {
+        "title": "La primera versión",
+        "body": "Tu biblioteca de Steam junto con los juegos de tu familia, y actualizaciones automáticas."
+      }
+    ]
   }
 ]

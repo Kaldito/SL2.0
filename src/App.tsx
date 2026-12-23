@@ -10,7 +10,7 @@ import { SettingsDialog } from "@/components/settings-dialog";
 import { WhatsNewDialog } from "@/components/whats-new-dialog";
 import { usePicks } from "@/hooks/use-picks";
 import { setAmbientApp } from "@/lib/ambient-store";
-import { type Release, releasesSince } from "@/lib/changelog";
+import { allReleases, type Release, releasesSince } from "@/lib/changelog";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
 import { Library } from "@/Library";
@@ -286,6 +286,7 @@ function App() {
         onCompletedHoursChange={updateCompletedHours}
         shareProfile={shareProfile}
         onShareProfileChange={updateShareProfile}
+        onOpenNews={() => setNews(allReleases)}
         onLogout={logout}
       />
 

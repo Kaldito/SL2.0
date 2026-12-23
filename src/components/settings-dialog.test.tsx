@@ -14,6 +14,7 @@ function openSettings() {
       onCompletedHoursChange={() => {}}
       shareProfile={false}
       onShareProfileChange={() => {}}
+      onOpenNews={() => {}}
       onLogout={() => {}}
     />,
   );
