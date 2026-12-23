@@ -212,6 +212,7 @@ export function Profile({
             games={games}
             picks={picks}
             other={Boolean(other)}
+            onPicksChange={other ? undefined : onPicksChange}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />

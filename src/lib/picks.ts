@@ -4,6 +4,9 @@ export type Slot = "main" | "secondary";
 
 /** Una vez que terminó el juego. `goal_hours` y `started_at` sólo si esa vuelta tenía meta propia; `played`, en minutos. */
 export type Playthrough = {
+  id: number;
+  /** No recuerda cuándo lo terminó: `finished_at` es sólo cuándo lo registró. */
+  undated?: boolean;
   rating: number;
   review: string | null;
   goal_hours: number | null;
@@ -16,7 +19,8 @@ export type Playthrough = {
 /**
  * Se guarda en el servidor. `banned` no vuelve a salir en las tiradas; `replay`, un principal o secundario ya terminado.
  * Uno terminado puede tener calificación (`rating`, de 1 a 5 en medias), reseña y `steam`, si la publicó en Steam: son los de
- * la última vez; `history` las trae todas, de la más vieja a la más nueva.
+ * la última vez; `history` las trae todas, de la más vieja a la más nueva
+ * (las que no tienen fecha van primero).
  */
 export type Pick = {
   appid: number;
@@ -37,6 +41,34 @@ export type Pick = {
   start_playtime?: number | null;
   history?: Playthrough[];
 };
+
+/** Cuántas veces terminado guarda el servidor por juego (`MAX_PLAYTHROUGHS` en server/src/index.ts). */
+export const MAX_PLAYTHROUGHS = 20;
+
+/** Lo que se contesta a «¿Cuándo lo terminaste?»; `day` es `AAAA-MM-DD` y sólo cuenta con `date`. */
+export type FinishedWhen = { when: "today" | "date" | "unknown"; day: string };
+
+/** El día local, como lo usa `<input type="date">`. */
+export function dayOf(seconds: number) {
+  const d = new Date(seconds * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export const shortDay = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+
+/** La respuesta como la espera el servidor, o `null` si la fecha falta o es futura. `original`: la vez que se edita. */
+export function resolveFinished({ when, day }: FinishedWhen, original?: Playthrough) {
+  if (when === "unknown") return { finished_at: null, undated: true };
+  const now = Math.floor(Date.now() / 1000);
+  if (when === "today") return { finished_at: now, undated: false };
+  // Si no cambió el día conserva la hora, que ordena los del mismo día.
+  if (original && dayOf(original.finished_at) === day) return { finished_at: original.finished_at, undated: false };
+  // Mediodía: que otra zona horaria no la mueva de día.
+  const noon = Math.floor(new Date(`${day}T12:00`).getTime() / 1000);
+  if (!(noon > 0) || day > dayOf(now)) return null;
+  return { finished_at: Math.min(noon, now), undated: false };
+}
 
 /** Está en una vuelta con meta propia. */
 export const hasRun = (p?: Pick) => p?.goal_hours != null;

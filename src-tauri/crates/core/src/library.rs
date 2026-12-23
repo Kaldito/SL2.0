@@ -15,6 +15,9 @@ pub struct Game {
     pub owned: bool,
     /// Minutos que lo ha jugado el usuario.
     pub playtime: u32,
+    /// Cuándo lo jugó por última vez, en segundos Unix. No se manda al servidor (ver `users::share`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_played: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +34,8 @@ struct OwnedGame {
     /// En minutos.
     #[serde(default)]
     playtime_forever: u32,
+    #[serde(default)]
+    rtime_last_played: i64,
 }
 
 #[derive(Deserialize)]
@@ -55,6 +60,13 @@ struct SharedApp {
     /// Lo que lo ha jugado quien pide la lista (no el dueño), en minutos.
     #[serde(default)]
     rt_playtime: u32,
+    #[serde(default)]
+    rt_last_played: i64,
+}
+
+/// Steam manda 0 si nunca lo jugó y 86400 si lo jugó antes de que guardara la fecha.
+fn last_played(seconds: i64) -> Option<i64> {
+    (seconds > 86400).then_some(seconds)
 }
 
 /// Junta las dos listas, porque ninguna trae todo: `GetOwnedGames` no incluye la
@@ -62,7 +74,10 @@ struct SharedApp {
 fn merge(steamid: &str, owned: Vec<OwnedGame>, shared: Vec<SharedApp>) -> Vec<Game> {
     let mut games: HashMap<u32, Game> = owned
         .into_iter()
-        .map(|g| (g.appid, Game { appid: g.appid, name: g.name, owned: true, playtime: g.playtime_forever }))
+        .map(|g| {
+            let last_played = last_played(g.rtime_last_played);
+            (g.appid, Game { appid: g.appid, name: g.name, owned: true, playtime: g.playtime_forever, last_played })
+        })
         .collect();
     for app in shared {
         let owned = app.owner_steamids.iter().any(|id| id == steamid);
@@ -70,7 +85,7 @@ fn merge(steamid: &str, owned: Vec<OwnedGame>, shared: Vec<SharedApp>) -> Vec<Ga
         if owned || app.exclude_reason == 0 {
             games
                 .entry(app.appid)
-                .or_insert(Game { appid: app.appid, name: app.name, owned, playtime: app.rt_playtime });
+                .or_insert(Game { appid: app.appid, name: app.name, owned, playtime: app.rt_playtime, last_played: last_played(app.rt_last_played) });
         }
     }
     let mut games: Vec<Game> = games.into_values().collect();
@@ -127,8 +142,8 @@ mod tests {
     fn junta_propios_y_familia() {
         let owned: OwnedGames = serde_json::from_str(
             r#"{"game_count": 2, "games": [
-                {"appid": 400, "name": "Portal", "playtime_forever": 577},
-                {"appid": 431960, "name": "Wallpaper Engine", "playtime_forever": 10}
+                {"appid": 400, "name": "Portal", "playtime_forever": 577, "rtime_last_played": 1700000000},
+                {"appid": 431960, "name": "Wallpaper Engine", "playtime_forever": 10, "rtime_last_played": 86400}
             ]}"#,
         )
         .unwrap();
@@ -136,7 +151,7 @@ mod tests {
             r#"{"apps": [
                 {"appid": 400, "name": "Portal", "owner_steamids": ["76561198000000001"], "exclude_reason": 0},
                 {"appid": 440, "name": "Team Fortress 2", "owner_steamids": ["76561198000000001"], "exclude_reason": 3, "rt_playtime": 43},
-                {"appid": 6850, "name": "Hitman 2: Silent Assassin", "owner_steamids": ["76561198000000002"], "exclude_reason": 0, "rt_playtime": 120},
+                {"appid": 6850, "name": "Hitman 2: Silent Assassin", "owner_steamids": ["76561198000000002"], "exclude_reason": 0, "rt_playtime": 120, "rt_last_played": 1600000000},
                 {"appid": 252490, "name": "Rust", "owner_steamids": ["76561198000000002"], "exclude_reason": 1},
                 {"appid": 1426210, "name": "It Takes Two", "owner_steamids": ["76561198000000002", "76561198000000001"], "exclude_reason": 1}
             ]}"#,
@@ -156,5 +171,7 @@ mod tests {
                 ("Wallpaper Engine", true, 10),
             ]
         );
+        let last: Vec<_> = games.iter().map(|g| g.last_played).collect();
+        assert_eq!(last, [Some(1600000000), None, Some(1700000000), None, None]);
     }
 }

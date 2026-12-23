@@ -35,6 +35,7 @@ import {
   MonolithPerimeterFilament,
   MonolithSealBurst,
   PlaythroughList,
+  RATE_SCROLL,
   ratingEpithet,
   type ResonanceTier,
   StarRating,
@@ -567,7 +568,10 @@ export function GameQuickLookDialog({
         <DialogOverlay className="bg-background/68 supports-backdrop-filter:backdrop-blur-lg" />
         <DialogPrimitive.Popup
           data-slot="dialog-content"
-          className="fixed top-1/2 left-1/2 w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 bg-transparent outline-none sm:max-w-3xl md:max-w-[52rem] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className={cn(
+            "fixed top-1/2 left-1/2 w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 bg-transparent outline-none sm:max-w-3xl md:max-w-[52rem] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            deck === "rate" && RATE_SCROLL,
+          )}
         >
           <div
             ref={stageRef}
@@ -821,8 +825,13 @@ export function GameQuickLookDialog({
                 </div>
               </div>
 
-              {/* Medidor Armónico & Modo Overdrive */}
-              <div className="relative z-10 flex flex-col gap-2.5 rounded-2xl border border-border bg-card/72 px-4 py-3.5 [box-shadow:inset_0_1px_0_var(--specular)]">
+              {/* Medidor Armónico & Modo Overdrive. Al calificar deja su lugar al formulario, que si no, no cabe en la ventana. */}
+              <div
+                className={cn(
+                  "relative z-10 flex flex-col gap-2.5 rounded-2xl border border-border bg-card/72 px-4 py-3.5 [box-shadow:inset_0_1px_0_var(--specular)]",
+                  deck === "rate" && "hidden",
+                )}
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-3 tabular-nums">
                   <div className="flex items-baseline gap-2">
                     <span

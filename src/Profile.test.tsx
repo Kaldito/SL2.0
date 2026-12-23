@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import type { Pick } from "@/lib/picks";
 import { Profile } from "./Profile";
 
 const games = [
@@ -145,11 +146,110 @@ test("la pestaña Reseñas muestra los juegos calificados, del mejor al peor, co
     />,
   );
   fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Calificaciones" }));
   const items = within(await screen.findByRole("list", { name: "Reseñas" })).getAllByRole("listitem");
   expect(items).toHaveLength(2);
   expect(items[0].textContent).toMatch(/Portal 2Mejor que el primero$/);
   expect(items[1].textContent).toMatch(/Portal$/);
   expect(within(items[0]).getByRole("img", { name: "4.5 estrellas de 5" })).toBeTruthy();
+});
+
+/** Portal, terminado tres veces: sin fecha, el 9 de junio de 2019 y el 5 de marzo de 2024. */
+const noon = (day: string) => new Date(`${day}T12:00`).getTime() / 1000;
+const time = { review: null, goal_hours: null, played: null, started_at: null };
+const finishedThrice: Pick = {
+  appid: 400,
+  status: "completed",
+  rating: 4,
+  history: [
+    { ...time, id: 3, undated: true, rating: 2, finished_at: noon("2026-12-01") },
+    { ...time, id: 1, rating: 5, finished_at: noon("2019-06-09"), review: "Clásico" },
+    { ...time, id: 2, rating: 4, finished_at: noon("2024-03-05") },
+  ],
+};
+const finishedOnce: Pick = {
+  appid: 620,
+  status: "completed",
+  rating: 3,
+  history: [{ ...time, id: 4, rating: 3, finished_at: noon("2024-03-20") }],
+};
+
+test("el Diario agrupa por mes cada vez que terminó un juego y deja al final las que no tienen fecha", async () => {
+  mockIPC((cmd) => (cmd === "get_profile" ? { name: "Gordon", avatar: "" } : []));
+  render(<Profile games={games} picks={[finishedThrice, finishedOnce]} completedHours={10} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
+
+  const months = screen.getAllByRole("region").filter((r) => /2019|2024|Sin fecha/.test(r.getAttribute("aria-label")!));
+  expect(months.map((m) => m.getAttribute("aria-label"))).toEqual(["marzo de 2024", "junio de 2019", "Sin fecha"]);
+  expect(within(months[0]).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    expect.stringMatching(/^20.*Portal 2$/),
+    expect.stringMatching(/^5.*PortalVuelta III$/),
+  ]);
+  expect(months[1].textContent).toContain("Clásico");
+  // Sin `onPicksChange` (perfil ajeno) no se puede editar ni agregar.
+  expect(screen.queryByRole("button", { name: /Editar/ })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Calificaciones" }));
+  expect(screen.queryByRole("button", { name: /Agregar otra vez/ })).toBeNull();
+});
+
+test("desde Reseñas edita, borra y agrega una vez que terminó un juego", async () => {
+  const calls: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_actions") return [];
+    if (cmd.endsWith("_playthrough")) {
+      calls.push([cmd, args]);
+      return [];
+    }
+  });
+  const onPicksChange = vi.fn();
+  render(
+    <Profile
+      games={games.map((g) => ({ ...g, last_played: noon("2024-03-06") }))}
+      picks={[finishedThrice, finishedOnce]}
+      completedHours={10}
+      onPicksChange={onPicksChange}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "Reseñas" }));
+
+  // Portal 2 sólo tiene una: no se puede borrar.
+  fireEvent.click(screen.getByRole("button", { name: "Editar Portal 2" }));
+  await screen.findByText(/Es la única vez que lo terminaste/);
+  expect(screen.queryByRole("button", { name: "Borrar" })).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "No lo recuerdo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+  await vi.waitFor(() => expect(onPicksChange).toHaveBeenCalledTimes(1));
+  expect(calls.at(-1)).toEqual([
+    "save_playthrough",
+    { appid: 620, id: 4, verdict: { rating: 3, review: null, finished_at: null, undated: true } },
+  ]);
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Editar Portal" })[1]);
+  fireEvent.click(await screen.findByRole("button", { name: "Borrar" }));
+  expect(calls).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Sí, borrar esta vez" }));
+  await vi.waitFor(() => expect(calls.at(-1)).toEqual(["delete_playthrough", { appid: 400, id: 1 }]));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(screen.getByRole("tab", { name: "Calificaciones" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar otra vez que terminaste Portal" }));
+  const add = await screen.findByRole("button", { name: "Agregar" });
+  fireEvent.click(screen.getByRole("radio", { name: "4.5 estrellas" }));
+  const date = screen.getByLabelText<HTMLInputElement>("Fecha en que lo terminaste");
+  // Propone el último día que lo jugó según Steam; una fecha futura no vale.
+  expect(date.value).toBe("2024-03-06");
+  fireEvent.change(date, { target: { value: "2999-01-01" } });
+  expect(add).toHaveProperty("disabled", true);
+  fireEvent.change(date, { target: { value: "2020-02-29" } });
+  fireEvent.click(add);
+  await vi.waitFor(() =>
+    expect(calls.at(-1)).toEqual([
+      "save_playthrough",
+      { appid: 400, id: null, verdict: { rating: 4.5, review: null, finished_at: noon("2020-02-29"), undated: false } },
+    ]),
+  );
 });
 
 test("sin juego principal muestra el Portal vacío y permite invocar al Oráculo", async () => {

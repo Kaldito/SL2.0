@@ -12,6 +12,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { Award, Send, Sparkles, Star, ThumbsDown, ThumbsUp, Trophy, Users, XIcon } from "lucide-react";
 import { cn } from "cn";
+import { FinishedDateField, PillRadio } from "@/components/finished-date-field";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,11 +28,15 @@ import { track } from "@/Discover";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type ForgeHumHandle, playSealImpact, playStarChime, startForgeHum } from "@/lib/ceremony-audio";
 import { type Game, hours, num } from "@/lib/games";
-import { hasRun, type Pick, type Playthrough, progressOf } from "@/lib/picks";
+import { type FinishedWhen, hasRun, type Pick, type Playthrough, progressOf, resolveFinished, shortDay } from "@/lib/picks";
 import { steamPosterUrl } from "@/lib/steam-art";
 
 /** Lo más largo que acepta el servidor (`MAX_REVIEW` en server/src/index.ts). */
-const MAX_REVIEW = 2000;
+export const MAX_REVIEW = 2000;
+
+/** El formulario no cabe en ventanas chicas: ahí hace scroll. En las demás no, porque recortaría el halo del Monolito. */
+export const RATE_SCROLL =
+  "[@media(max-height:760px),(max-width:767px)]:max-h-dvh [@media(max-height:760px),(max-width:767px)]:overflow-x-hidden [@media(max-height:760px),(max-width:767px)]:overflow-y-auto";
 
 /** Duración manteniendo pulsado para cargar el filamento perimetral completo alrededor del Monolito. */
 export const HOLD_CONSECRATE_MS = 520;
@@ -195,9 +200,6 @@ export function StarRating({
   );
 }
 
-const day = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
-
 /** Cada vez que terminó el juego, de la más nueva a la más vieja: cuándo, cuánto jugó, si cumplió su meta y qué le pareció. */
 export function PlaythroughList({ history }: { history: Playthrough[] }) {
   return (
@@ -209,7 +211,7 @@ export function PlaythroughList({ history }: { history: Playthrough[] }) {
           <li key={n} className="flex flex-col gap-0.5 border-l-2 border-ember/40 pl-3">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 type-caption text-muted-foreground tabular-nums">
               <span>
-                {n === 1 ? "Primera vez" : `Vuelta ${n}`} · {day(t.finished_at)}
+                {n === 1 ? "Primera vez" : `Vuelta ${n}`} · {t.undated ? "Sin fecha" : shortDay(t.finished_at)}
                 {t.played != null && ` · ${hours(t.played)}`}
                 {t.goal_hours != null && ` de ${num(t.goal_hours)} h`}
                 {t.played != null &&
@@ -263,11 +265,12 @@ export async function rateGame(
   pick: Pick | undefined,
   rating: number,
   review: string | null,
+  finished: NonNullable<ReturnType<typeof resolveFinished>>,
   steam: boolean,
   replayable: boolean,
 ) {
   const { appid, playtime } = game;
-  const picks = await invoke<Pick[] | null>("rate_game", { appid, rating, review, steam, playtime });
+  const picks = await invoke<Pick[] | null>("rate_game", { appid, verdict: { rating, review, ...finished }, steam, playtime });
   if (!picks || replayable === Boolean(pick?.replayable)) return picks;
   return invoke<Pick[] | null>("set_replayable", { appid, replayable });
 }
@@ -630,6 +633,11 @@ export function ConsecrationVerdictDeck({
   const [previewRating, setPreviewRating] = useState<number>();
   const [replayable, setReplayable] = useState(Boolean(pick?.replayable));
   const [review, setReview] = useState("");
+  // Fuera de los espacios casi siempre es un ajuste de la biblioteca: no se inventa la fecha.
+  const [when, setWhen] = useState<FinishedWhen>({
+    when: pick?.status === "main" || pick?.status === "secondary" ? "today" : "unknown",
+    day: "",
+  });
   const [recommended, setRecommended] = useState<boolean>();
   const [published, setPublished] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -639,6 +647,7 @@ export function ConsecrationVerdictDeck({
   const thumbsId = useId();
   const copy = rateCopy(game, pick);
   const text = review.trim();
+  const dated = resolveFinished(when) !== null;
   const shownRating = previewRating ?? rating;
   const epithet = ratingEpithet(shownRating);
   const tier = resonanceOf(shownRating);
@@ -650,7 +659,8 @@ export function ConsecrationVerdictDeck({
   }, [onResonanceChange, shownRating, tier]);
 
   async function save(steam: boolean) {
-    if (!rating || busy) return;
+    const finished = resolveFinished(when);
+    if (!rating || !finished || busy) return;
     setError(undefined);
     setBusy(true);
     try {
@@ -658,7 +668,7 @@ export function ConsecrationVerdictDeck({
         await invoke("publish_steam_review", { appid: game.appid, review: text, rating, recommended });
         setPublished(true);
       }
-      const nextPicks = await rateGame(game, pick, rating, text || null, steam, replayable);
+      const nextPicks = await rateGame(game, pick, rating, text || null, finished, steam, replayable);
       track("complete", game.appid);
       onRated(nextPicks);
       onConsecrated?.({
@@ -679,7 +689,7 @@ export function ConsecrationVerdictDeck({
   }
 
   function handleFormKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && rating > 0 && !busy) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && rating > 0 && dated && !busy) {
       e.preventDefault();
       playSealImpact(rating);
       void save(false);
@@ -768,6 +778,8 @@ export function ConsecrationVerdictDeck({
         </div>
       </div>
 
+      <FinishedDateField value={when} onChange={setWhen} lastPlayed={game.last_played} />
+
       {/* Pliego Editorial en Cristal */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
@@ -807,25 +819,10 @@ export function ConsecrationVerdictDeck({
                   [false, "No lo recomiendo", ThumbsDown],
                 ] as const
               ).map(([value, label, Icon]) => (
-                <label
-                  key={label}
-                  className={cn(
-                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-4xl border px-2.5 text-[0.8125rem] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/65",
-                    recommended === value
-                      ? "border-border-strong bg-accent text-foreground"
-                      : "border-border bg-card/60 text-muted-foreground hover:bg-accent",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={thumbsId}
-                    checked={recommended === value}
-                    onChange={() => setRecommended(value)}
-                    className="sr-only"
-                  />
+                <PillRadio key={label} name={thumbsId} checked={recommended === value} onSelect={() => setRecommended(value)}>
                   <Icon className="size-3.5" aria-hidden="true" />
                   {label}
-                </label>
+                </PillRadio>
               ))}
             </div>
           </div>
@@ -857,7 +854,7 @@ export function ConsecrationVerdictDeck({
           <Button
             variant="secondary"
             size={compact ? "sm" : "default"}
-            disabled={!rating || !text || recommended === undefined || busy}
+            disabled={!rating || !dated || !text || recommended === undefined || busy}
             onClick={() => {
               playSealImpact(rating);
               void save(true);
@@ -869,7 +866,7 @@ export function ConsecrationVerdictDeck({
         )}
         <HoldToConsecrateButton
           size={compact ? "sm" : "default"}
-          disabled={!rating || busy}
+          disabled={!rating || !dated || busy}
           rating={rating}
           onChargeChange={onChargeChange}
           onCommit={() => void save(false)}
@@ -1158,7 +1155,10 @@ export function RateGameDialog({
         <DialogOverlay className="bg-background/72 supports-backdrop-filter:backdrop-blur-lg" />
         <DialogPrimitive.Popup
           data-slot="dialog-content"
-          className="fixed top-1/2 left-1/2 w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 bg-transparent outline-none sm:max-w-3xl md:max-w-[50rem] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className={cn(
+            "fixed top-1/2 left-1/2 w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 bg-transparent outline-none sm:max-w-3xl md:max-w-[50rem] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            RATE_SCROLL,
+          )}
         >
           {shown && (
             <div
