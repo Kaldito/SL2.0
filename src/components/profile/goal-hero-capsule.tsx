@@ -42,11 +42,9 @@ export function GoalHeroCapsule({ playtime, active = false, onOpenGoal }: GoalHe
 
   const eyebrowIconClass = cn(
     "size-3 shrink-0 transition-colors duration-200",
-    day.state === "extra"
-      ? "text-teal-text"
-      : doneToday || hasProgressToday || active
-        ? "text-primary-text"
-        : "text-muted-foreground group-hover:text-primary-text",
+    doneToday || hasProgressToday || active
+      ? "text-primary-text"
+      : "text-muted-foreground group-hover:text-primary-text",
   );
 
   return (
@@ -84,7 +82,7 @@ export function GoalHeroCapsule({ playtime, active = false, onOpenGoal }: GoalHe
 
         <div className="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums md:justify-end">
           {doneToday ? (
-            <span className={cn("type-hero", day.state === "extra" ? "text-teal-text" : "text-primary-text")}>
+            <span className="type-hero text-primary-text">
               {day.state === "extra" ? "Día extra" : "Cumplido"}
             </span>
           ) : freeToday ? (

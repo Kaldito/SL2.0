@@ -91,3 +91,17 @@ test("calcula la racha de semanas cumplidas sin romperla mientras la semana siga
   expect(goalStreak(p, "2027-01-03")).toEqual({ current: 0, best: 2 });
   expect(goalStreak(null)).toEqual({ current: 0, best: 0 });
 });
+
+test("las semanas sin meta no rompen la racha ni la suben", () => {
+  const p: Playtime = {
+    goals: [
+      { day: "2026-11-30", minutes: 60, days: 1 },
+      { day: "2026-12-07", minutes: 0, days: 1 }, // la quita dos semanas
+      { day: "2026-12-21", minutes: 60, days: 1 },
+    ],
+    played: [{ day: "2026-12-01", appid: 400, seconds: 3600 }],
+  };
+  expect(goalStreak(p, "2026-12-16")).toEqual({ current: 1, best: 1 });
+  p.played.push({ day: "2026-12-22", appid: 400, seconds: 3600 });
+  expect(goalStreak(p, "2026-12-23")).toEqual({ current: 2, best: 2 });
+});

@@ -83,7 +83,7 @@ export function duration(seconds: number) {
   return h === 0 ? `${m} min` : m === 0 ? `${num(h)} h` : `${num(h)} h ${m} min`;
 }
 
-/** Racha actual y mejor racha de semanas consecutivas cumplidas. */
+/** Racha actual y mejor racha de semanas cumplidas. Sólo la rompe una fallada: las semanas sin meta no cuentan. */
 export function goalStreak(playtime: Playtime | null | undefined, now = today()): { current: number; best: number } {
   if (!playtime || playtime.goals.length === 0) return { current: 0, best: 0 };
   const currentMonday = mondayOf(now);
@@ -94,7 +94,7 @@ export function goalStreak(playtime: Playtime | null | undefined, now = today())
     if (state === "met") {
       current += 1;
       if (current > best) best = current;
-    } else if (monday < currentMonday || state !== "open") {
+    } else if (state === "missed") {
       current = 0;
     }
   }
