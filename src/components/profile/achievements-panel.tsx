@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArrowLeft, ArrowUpRight, Lock, Maximize2, Minimize2, Search, Sparkles, Trophy, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Lock, Maximize2, Minimize2, Search, Sparkles, Target, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
@@ -69,30 +69,57 @@ export function RelicRibbon({
 }) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const { unlocked, showcase, isNextTargets, hiddenCount } = useMemo(() => {
+  const { unlocked, recentShown, nextShown, showcase, isOnlyNext, hiddenCount } = useMemo(() => {
     if (!achievements?.length) {
-      return { unlocked: [] as Achievement[], showcase: [] as Achievement[], isNextTargets: false, hiddenCount: 0 };
+      return {
+        unlocked: [] as Achievement[],
+        recentShown: [] as Achievement[],
+        nextShown: [] as Achievement[],
+        showcase: [] as Achievement[],
+        isOnlyNext: false,
+        hiddenCount: 0,
+      };
     }
     const done = achievements.filter((a) => a.unlocked);
-    const pending = achievements.filter((a) => !a.unlocked);
-    const maxIcons = variant === "main" ? 9 : 4;
+    const pendingByLikelihood = achievements
+      .filter((a) => !a.unlocked)
+      .sort((a, b) => b.percent - a.percent);
 
-    if (done.length > 0) {
-      // Último logro primero; luego los siguientes más recientes (y si quedan huecos, los pendientes más alcanzables).
-      const picked = done.slice(0, maxIcons);
-      const remaining = Math.max(0, achievements.length - picked.length);
-      return { unlocked: done, showcase: picked, isNextTargets: false, hiddenCount: remaining };
+    if (done.length === 0) {
+      const next = pendingByLikelihood.slice(0, variant === "main" ? 6 : 3);
+      return {
+        unlocked: done,
+        recentShown: [] as Achievement[],
+        nextShown: next,
+        showcase: next,
+        isOnlyNext: true,
+        hiddenCount: Math.max(0, achievements.length - next.length),
+      };
     }
 
-    // Estado 0 logros: mostrar los próximos objetivos ordenados por mayor % global (los más fáciles de desbloquear).
-    const nextTargets = [...pending]
-      .sort((a, b) => b.percent - a.percent)
-      .slice(0, variant === "main" ? 6 : 3);
+    if (pendingByLikelihood.length === 0) {
+      const recent = done.slice(0, variant === "main" ? 9 : 4);
+      return {
+        unlocked: done,
+        recentShown: recent,
+        nextShown: [] as Achievement[],
+        showcase: recent,
+        isOnlyNext: false,
+        hiddenCount: Math.max(0, achievements.length - recent.length),
+      };
+    }
+
+    // «La Frontera»: últimos conseguidos a color │ próximos más probables (mayor % global) en gris.
+    const recent = done.slice(0, variant === "main" ? 6 : 2);
+    const next = pendingByLikelihood.slice(0, variant === "main" ? 3 : 2);
+    const combined = [...recent, ...next];
     return {
       unlocked: done,
-      showcase: nextTargets,
-      isNextTargets: true,
-      hiddenCount: Math.max(0, achievements.length - nextTargets.length),
+      recentShown: recent,
+      nextShown: next,
+      showcase: combined,
+      isOnlyNext: false,
+      hiddenCount: Math.max(0, achievements.length - combined.length),
     };
   }, [achievements, variant]);
 
@@ -128,7 +155,9 @@ export function RelicRibbon({
       {/* Franja editorial viva: cambia instantáneamente al recorrer la cinta */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5">
-          {active && isRareAchievement(active) ? (
+          {isHovering && active && !active.unlocked ? (
+            <Target className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          ) : active && isRareAchievement(active) ? (
             <Sparkles className={cn("size-3 shrink-0", accentText)} aria-hidden="true" />
           ) : (
             <Trophy className={cn("size-3 shrink-0", accentText)} aria-hidden="true" />
@@ -136,10 +165,11 @@ export function RelicRibbon({
 
           {isHovering && active ? (
             <p className="truncate type-caption text-foreground">
+              {!active.unlocked && <span className="text-subtle-foreground">Próximo · </span>}
               <span className="font-medium">{active.name}</span>
               {describe(active) && <span className="text-muted-foreground"> · {describe(active)}</span>}
             </p>
-          ) : isNextTargets ? (
+          ) : isOnlyNext ? (
             <p className="truncate type-caption text-muted-foreground">
               <span className="font-medium text-foreground">Próximos objetivos</span>
               {variant === "main" && active && <span> · {active.name}</span>}
@@ -163,10 +193,10 @@ export function RelicRibbon({
         </span>
       </div>
 
-      {/* Cinta Magnética tipo Dock + botón de apertura de la Bóveda In-Situ */}
+      {/* Cinta Magnética tipo Dock con «La Frontera» (recientes │ próximos) + apertura de la Bóveda */}
       <div className="flex items-center justify-between gap-2">
         <ul
-          aria-label={isNextTargets ? `Próximos logros de ${game.name}` : `Últimos logros de ${game.name}`}
+          aria-label={isOnlyNext ? `Próximos logros de ${game.name}` : `Últimos y próximos logros de ${game.name}`}
           onPointerLeave={() => setHoveredId(null)}
           className="flex min-w-0 items-center gap-2 py-1"
         >
@@ -175,13 +205,20 @@ export function RelicRibbon({
             const dockDist = dist === 0 ? "0" : dist === 1 ? "1" : undefined;
             const rare = isRareAchievement(a);
             const isHeroRelic = variant === "main" && idx === 0 && a.unlocked;
+            const showFrontier = recentShown.length > 0 && nextShown.length > 0 && idx === recentShown.length;
 
             return (
-              <li key={a.id} className="shrink-0">
+              <li key={a.id} className="flex shrink-0 items-center gap-2">
+                {showFrontier && (
+                  <span
+                    aria-hidden="true"
+                    className="mx-0.5 h-6 w-px shrink-0 bg-border-strong/80"
+                  />
+                )}
                 <button
                   type="button"
                   data-dock-dist={dockDist}
-                  aria-label={`${a.name}${describe(a) ? `. ${describe(a)}` : ""}. ${rarityLabel(a)}`}
+                  aria-label={`${!a.unlocked ? "Próximo objetivo: " : ""}${a.name}${describe(a) ? `. ${describe(a)}` : ""}. ${rarityLabel(a)}`}
                   onPointerEnter={() => setHoveredId(a.id)}
                   onFocus={() => setHoveredId(a.id)}
                   onBlur={() => setHoveredId((prev) => (prev === a.id ? null : prev))}
@@ -397,13 +434,15 @@ export function AchievementVault({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return achievements.filter((a) => {
+    const list = achievements.filter((a) => {
       if (filter === "unlocked" && !a.unlocked) return false;
       if (filter === "rare" && !isRareAchievement(a)) return false;
       if (filter === "pending" && a.unlocked) return false;
       if (q && !a.name.toLowerCase().includes(q) && !a.description.toLowerCase().includes(q)) return false;
       return true;
     });
+    // Al filtrar por «Por conseguir», mostrar primero los más probables (mayor % global).
+    return filter === "pending" ? [...list].sort((a, b) => b.percent - a.percent) : list;
   }, [achievements, filter, query]);
 
   // El conteo es sobre todo el juego: con el filtro «Conseguidos» siempre daría 100 %.

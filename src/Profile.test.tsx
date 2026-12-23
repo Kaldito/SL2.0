@@ -371,9 +371,13 @@ test("incrusta la Cinta de Reliquias en cada tarjeta y despliega la Bóveda In-S
     />,
   );
 
-  // La cinta vive incrustada dentro de Principal y el error de Portal 2 dentro de Secundario.
+  // La cinta vive incrustada dentro de Principal (conseguido │ 3 próximos más probables) y el error en Secundario.
   const main = screen.getByRole("group", { name: "Principal" });
   expect(await within(main).findByText("1/41 · 2 %")).toBeTruthy();
+  const ribbonButtons = within(within(main).getByRole("list", { name: "Últimos y próximos logros de Portal" })).getAllByRole("button");
+  expect(ribbonButtons).toHaveLength(4);
+  expect(ribbonButtons[0].getAttribute("aria-label")).toContain("Logro a");
+  expect(ribbonButtons[1].getAttribute("aria-label")).toContain("Próximo objetivo: Logro p39");
   const secondary = screen.getByRole("group", { name: "Secundario" });
   expect((await within(secondary).findByRole("alert")).textContent).toContain("Portal 2");
 
