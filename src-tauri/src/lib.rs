@@ -507,7 +507,8 @@ fn track_slots(sessions: State<'_, PlaySessions>, slots: Vec<Slot>) {
 async fn watch_games(app: AppHandle) {
     let mut last = Instant::now();
     loop {
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        // Son lecturas del registro, baratas: seguido, para que el aviso salga en cuanto Steam da el juego por cerrado.
+        tokio::time::sleep(Duration::from_millis(250)).await;
         let elapsed = last.elapsed();
         last = Instant::now();
         let ended = app.state::<PlaySessions>().lock().tick(elapsed, sessions::is_running);

@@ -1,5 +1,5 @@
 //! Cuánto dura cada sesión de los juegos principal y secundario. El cliente de Steam escribe en el registro de Windows qué
-//! juegos están abiertos; aquí se consulta cada pocos segundos y se avisa cuando uno se cierra.
+//! juegos están abiertos; aquí se consulta varias veces por segundo y se avisa cuando uno se cierra.
 
 use std::{collections::HashMap, time::Duration};
 

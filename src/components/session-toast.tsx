@@ -13,6 +13,8 @@ import { type EndedSession, FINISH_KEY } from "@/lib/sessions";
 const FILL_DELAY = 680;
 const FILL_TIME = 1650;
 const EXIT_TIME = 360;
+/** Lo que queda en pantalla al quitarle el cursor: ya se leyó. */
+const LEAVE_TIME = 1500;
 
 /** Micro-brasas / destellos que se desprenden del cabezal mientras avanza el progreso. */
 const SPARKS: ReadonlyArray<{ dx: string; dy: string; delay: string; dur: string; size: string }> = [
@@ -74,12 +76,14 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
   const after = percentOf(s.minutes + s.session);
   const reached = before < 100 && after >= 100;
   const main = s.slot === "main";
-  const ttl = reached ? 15_000 : 8_000;
 
   const { value: percent, filling, settled } = useFill(before, after);
   const done = percent >= 100;
   const [hovered, setHovered] = useState(false);
+  const [seen, setSeen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Con la barra aún llenándose no se acorta: el cursor pudo estar ahí por casualidad cuando salió el aviso.
+  const ttl = seen && settled ? LEAVE_TIME : reached ? 15_000 : 8_000;
 
   const posterRef = useRef<HTMLDivElement>(null);
   const tilt = useSpatialTilt(posterRef, { maxTiltX: 10, maxTiltY: 12 });
@@ -123,7 +127,10 @@ export function SessionToast({ session: s }: { session: EndedSession }) {
       <section
         aria-label={`Sesión de ${s.name}`}
         onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        onMouseLeave={() => {
+          setHovered(false);
+          setSeen(true);
+        }}
         className={cn(
           "group/wake pointer-events-auto relative flex w-full max-w-[440px] items-center gap-4 px-5 py-4 text-foreground",
           leaving && "session-wake-leaving",
