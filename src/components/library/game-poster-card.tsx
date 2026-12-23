@@ -197,12 +197,29 @@ export const GamePosterCard = memo(function GamePosterCard({
             )}
           </div>
 
-          {!game.owned && (
-            <span className="poster-pill-lite inline-flex h-5 items-center gap-1 rounded-4xl px-2 text-[11px] font-medium">
-              <Users className="size-3 shrink-0" aria-hidden="true" />
-              {!compact && <span>Familia</span>}
-              {compact && <span className="sr-only">Familia</span>}
-            </span>
+          {(completed && pick?.rating != null || !game.owned) && (
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              {completed && pick?.rating != null && (
+                <span
+                  aria-label={`Calificación: ${num(pick.rating)} estrellas`}
+                  className={cn(
+                    "poster-pill-lite inline-flex h-5 items-center gap-0.5 rounded-4xl text-[11px] font-semibold tracking-tight whitespace-nowrap text-ember tabular-nums",
+                    compact ? "px-1.5" : "px-2",
+                    isFoilMasterpiece && "border-ember/40",
+                  )}
+                >
+                  <span aria-hidden="true">★</span>
+                  <span>{num(pick.rating)}</span>
+                </span>
+              )}
+              {!game.owned && (
+                <span className="poster-pill-lite inline-flex h-5 items-center gap-1 rounded-4xl px-2 text-[11px] font-medium">
+                  <Users className="size-3 shrink-0" aria-hidden="true" />
+                  {!compact && <span>Familia</span>}
+                  {compact && <span className="sr-only">Familia</span>}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -243,13 +260,7 @@ export const GamePosterCard = memo(function GamePosterCard({
               compact ? "gap-1 px-2" : "gap-1.5 px-2.5",
             )}
           >
-            {/* La calificación ya implica completado: sustituye al trofeo para que todo quepa en una línea */}
-            {completed &&
-              (pick?.rating != null ? (
-                <span className="text-ember">★ {num(pick.rating)}</span>
-              ) : (
-                <Trophy className="size-3 shrink-0 text-ember" aria-hidden="true" />
-              ))}
+            {completed && <Trophy className="size-3 shrink-0 text-ember" aria-hidden="true" />}
             <span>{hours(game.playtime)}</span>
           </span>
         </div>
