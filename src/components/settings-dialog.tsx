@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ExternalLink, LogOut, Moon, Sun, Volume2 } from "lucide-react";
+import { ExternalLink, LogOut, Moon, Sparkles, Sun, Trophy, Volume2 } from "lucide-react";
 import { cn } from "cn";
 import { BrandMark, BrandWordmark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -150,6 +150,44 @@ export function SettingsDialog({
                   />
                 </span>
               </label>
+
+              {import.meta.env.DEV && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex items-start gap-2.5">
+                    <Sparkles className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
+                    <div>
+                      <p className="type-label text-foreground">Probar Estela de Sesión</p>
+                      <p className="type-caption text-muted-foreground">
+                        Dispara la notificación real sobre el escritorio (sólo en desarrollo).
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => void invoke("preview_session_toast", { kind: "main" })}
+                    >
+                      Principal
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => void invoke("preview_session_toast", { kind: "secondary" })}
+                    >
+                      Secundario
+                    </Button>
+                    <Button
+                      variant="ember"
+                      size="xs"
+                      onClick={() => void invoke("preview_session_toast", { kind: "goal" })}
+                    >
+                      <Trophy data-icon="inline-start" />
+                      Meta 100 %
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 

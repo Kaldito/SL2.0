@@ -496,19 +496,25 @@ async fn watch_games(app: AppHandle) {
     }
 }
 
-/// El aviso de fin de sesión: una ventana transparente en la esquina del escritorio que no roba el foco (`SessionToast`).
+/// El aviso de fin de sesión: una ventana transparente centrada en el borde inferior del escritorio («La Estela de Sesión»)
+/// que no roba el foco (`SessionToast`). El aire extra permite que el póster, la onda Origami y las brasas respiren sin cortes.
 fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std::error::Error>> {
-    const SIZE: (f64, f64) = (400.0, 190.0);
+    const SIZE: (f64, f64) = (700.0, 290.0);
+    if let Some(prev) = app.get_webview_window("session") {
+        let _ = prev.destroy();
+    }
     let monitor = app.primary_monitor()?.ok_or("no hay monitor principal")?;
-    // Sin la barra de tareas.
+    // Sin la barra de tareas: emerge centrado desde el horizonte inferior.
     let (area, scale) = (monitor.work_area(), monitor.scale_factor());
-    let right = (f64::from(area.position.x) + f64::from(area.size.width)) / scale;
+    let left = f64::from(area.position.x) / scale;
+    let width = f64::from(area.size.width) / scale;
     let bottom = (f64::from(area.position.y) + f64::from(area.size.height)) / scale;
+    let x = left + (width - SIZE.0) / 2.0;
     let window = WebviewWindowBuilder::new(app, "session", WebviewUrl::App("index.html".into()))
         .title("SL2.0")
         .initialization_script(format!("window.__SESSION__ = {}", serde_json::to_string(ended)?))
         .inner_size(SIZE.0, SIZE.1)
-        .position(right - SIZE.0, bottom - SIZE.1)
+        .position(x, bottom - SIZE.1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -518,7 +524,7 @@ fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std::erro
         .focused(false)
         .focusable(false)
         .build()?;
-    // Se cierra solo (`close_session_toast`); esto es por si el frontend no carga, que taparía la esquina sin verse.
+    // Se cierra solo (`close_session_toast`); esto es por si el frontend no carga, que taparía el borde sin verse.
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
         let _ = window.destroy();
@@ -535,6 +541,45 @@ fn close_session_toast(app: AppHandle, open: bool) {
     if let Some(w) = app.get_webview_window("session") {
         let _ = w.destroy();
     }
+}
+
+/// Dispara una vista previa de «La Estela de Sesión» en el escritorio (`main`, `secondary` o `goal`).
+/// Async porque en Windows crear una ventana desde un comando síncrono se traba.
+#[tauri::command]
+async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), String> {
+    let ended = match kind.as_str() {
+        "secondary" => Ended {
+            game: Slot {
+                appid: 2379780,
+                name: "Balatro".into(),
+                slot: "secondary".into(),
+                minutes: 192,
+                goal_hours: 10.0,
+            },
+            session: 90,
+        },
+        "goal" => Ended {
+            game: Slot {
+                appid: 1145350,
+                name: "Hades II".into(),
+                slot: "main".into(),
+                minutes: 534,
+                goal_hours: 10.0,
+            },
+            session: 85,
+        },
+        _ => Ended {
+            game: Slot {
+                appid: 1145350,
+                name: "Hades II".into(),
+                slot: "main".into(),
+                minutes: 384,
+                goal_hours: 10.0,
+            },
+            session: 90,
+        },
+    };
+    session_toast(&app, &ended).map_err(|e| e.to_string())
 }
 
 /// Si hay una versión publicada más nueva, pregunta y la instala. En Windows el instalador cierra la app.
@@ -671,7 +716,7 @@ pub fn run() {
         })
         .manage(SteamSession::default())
         .manage(PlaySessions::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy, track_slots, close_session_toast])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, share_profile, get_user_profile, open_privacy, track_slots, close_session_toast, preview_session_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

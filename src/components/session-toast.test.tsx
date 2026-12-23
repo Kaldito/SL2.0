@@ -44,6 +44,26 @@ test("al llegar a la meta ofrece calificarlo; si ya la había pasado sólo dice 
   expect(screen.queryByRole("button", { name: "¿Lo terminaste?" })).toBeNull();
 });
 
+test("distingue el slot secundario y permite cerrar sin abrir la app", async () => {
+  const calls = closes();
+  render(
+    <SessionToast
+      session={{
+        appid: 620,
+        name: "Portal 2",
+        slot: "secondary",
+        minutes: 120,
+        goal_hours: 10,
+        session: 60,
+      }}
+    />,
+  );
+  expect(screen.getByText("Sesión terminada · Secundario")).toBeTruthy();
+  expect(screen.getByText("+1 h · 20 % → 30 %")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+  await waitFor(() => expect(calls).toEqual([{ open: false }]));
+});
+
 test("sigue al principal y al secundario con el progreso de su vuelta", () => {
   const games = [
     { appid: 400, name: "Portal", owned: true, playtime: 700 },

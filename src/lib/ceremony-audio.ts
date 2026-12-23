@@ -266,3 +266,71 @@ export function playSealImpact(rating: number) {
     // Silencioso en entornos sin soporte de Web Audio.
   }
 }
+
+/**
+ * Armónico cristalino suave al surgir «La Estela de Sesión» tras cerrar un juego.
+ * Principal (Ember) resuena en quinta cálida; Secundario (Ice Teal) en quinta más aireada.
+ */
+export function playSessionWake(slot: "main" | "secondary") {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const t0 = ctx.currentTime;
+    const notes = slot === "main" ? [587.33, 880.0] : [659.25, 987.77]; // D5→A5 | E5→B5
+
+    notes.forEach((freq, index) => {
+      const start = t0 + index * 0.085;
+      const duration = 0.55;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(index === 0 ? 0.018 : 0.022, start + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      gain.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      osc.connect(gain);
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    });
+  } catch {
+    // Silencioso en entornos sin soporte de Web Audio.
+  }
+}
+
+/**
+ * Acorde luminoso compacto cuando la estela de sesión cruza el 100 % de la meta.
+ */
+export function playSessionGoalReached(slot: "main" | "secondary") {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const t0 = ctx.currentTime;
+    const chord =
+      slot === "main"
+        ? [392.0, 587.33, 739.99, 987.77] // Gmaj7 cálido Ember
+        : [440.0, 659.25, 830.61, 1108.73]; // Amaj7 cristalino Ice Teal
+
+    chord.forEach((freq, index) => {
+      const start = t0 + index * 0.035;
+      const duration = 0.85;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.026 / (1 + index * 0.2), start + 0.022);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      gain.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = index === chord.length - 1 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      osc.connect(gain);
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    });
+  } catch {
+    // Silencioso en entornos sin soporte de Web Audio.
+  }
+}
