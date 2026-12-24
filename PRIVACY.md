@@ -1,6 +1,6 @@
 # Aviso de privacidad de SL2.0
 
-Última actualización: 23 de diciembre de 2026.
+Última actualización: 24 de diciembre de 2026.
 
 SL2.0 es una app de escritorio gratuita para ver tu biblioteca de Steam. **SL2.0 no está afiliada, patrocinada ni respaldada por Valve Corporation ni por Steam.** Steam y el logotipo de Steam son marcas registradas de Valve Corporation en Estados Unidos y otros países.
 
@@ -8,10 +8,10 @@ SL2.0 es una app de escritorio gratuita para ver tu biblioteca de Steam. **SL2.0
 
 Dante Kaled, en México, es el responsable de los datos personales que se describen aquí. Para cualquier duda o solicitud escribe a **dantekaled100@gmail.com**.
 
-## Lo que no sale de tu computadora
+## Lo que no mandamos a nuestro servidor
 
 - **Tu contraseña de Steam.** La escribes sólo en la página oficial de Steam; SL2.0 no la ve ni la guarda.
-- **Tu sesión de Steam.** Se queda en el navegador interno de la app, en tu computadora.
+- **Tu sesión de Steam.** Se guarda en el navegador interno de la app, en tu computadora. La app la lee y la usa sólo con Steam: para pedirle tus datos y, si tú lo eliges, publicar tus reseñas ahí o borrarlas. Al cerrar sesión en SL2.0 se borra de tu computadora, pero no se revoca en Steam; eso se hace desde tu cuenta de Steam.
 - **Cuándo jugaste cada juego por última vez.** La app se lo pide a Steam sólo para proponerte la fecha en que lo terminaste, y no lo manda a nuestro servidor. Si te pones una meta de juego, sí guardamos qué días jugaste tu juego principal y el secundario (ver abajo).
 - **Tu biblioteca y tus horas jugadas.** La app se las pide directamente a Steam desde tu computadora y no las manda a nuestro servidor, salvo los juegos que elijas en Descubrir o en Biblioteca, salvo que te pongas una meta de juego y salvo que actives **Compartir mi perfil** (ver abajo).
 
@@ -41,11 +41,31 @@ Sólo si además activas **Compartir mi perfil** en Ajustes (viene apagado):
 
 Al apagar **Compartir mi perfil** borramos del servidor tu biblioteca, tus horas y tu meta.
 
-En tu computadora queda además un token con el que la app se identifica ante el servidor.
+## Lo que queda en tu computadora
+
+Además de tu sesión de Steam, la app guarda en tu computadora:
+
+- Tus **preferencias**, como el tema o el orden de la biblioteca.
+- Si te uniste, un **token** con el que la app se identifica ante nuestro servidor.
+- Si te uniste, un archivo con **cuánto juegas cada día** a tu juego principal y al secundario, aunque no tengas una meta. Sólo mandamos al servidor lo de los días con meta; lo de los días anteriores sin meta se borra del archivo la siguiente vez que la app se sincroniza con el servidor.
+- **Registros técnicos** para encontrar fallas: errores, qué hizo la app, el número (appid) de algunos juegos y cuántos minutos duró cada sesión con tu juego principal o el secundario. La app no los manda a ningún lado, y los más viejos se van borrando.
+
+Cerrar sesión no borra estos archivos.
+
+## A quién se conecta la app
+
+Como cualquier programa que usa internet, al conectarse la app le muestra tu **dirección IP** a quien recibe la conexión:
+
+- **Steam** (`steampowered.com` y `steamcommunity.com`), para iniciar y renovar tu sesión, unirte, publicar o borrar tus reseñas y pedir tus datos: tu nombre y tu avatar, tu biblioteca y la de tu familia de Steam, tus horas, tus logros y qué juegos y DLC tienes. Tus logros y tus DLC no se guardan en nuestro servidor.
+- **La red de imágenes de Steam** (`steamstatic.com`), para mostrar portadas, iconos de logros y avatares, incluidos los de otros usuarios de SL2.0.
+- **GitHub** (`github.com`), donde se publica SL2.0. Cada vez que se abre la ventana principal, la app consulta ahí si hay una versión nueva; por ahora no se puede desactivar. Sólo si aceptas actualizar, descarga de ahí el instalador. Este aviso también se abre desde GitHub. No le mandamos tu SteamID ni tus datos de Steam.
+- **Nuestro servidor** (`sl2.sl2-server.workers.dev`), alojado en Cloudflare, sólo desde que te unes. Cloudflare recibe tu IP con cada conexión; nosotros no la guardamos en la base de datos.
 
 ## Para qué los usamos
 
 Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo ven los usuarios que también se unieron, para recordar los juegos que elegiste en Descubrir y en Biblioteca y cómo calificaste los que terminaste, para llevar tu historial en Descubrir, que sólo ves tú mientras no compartas tu perfil, y para mostrarte qué días cumpliste tu meta de juego. Tu meta de juego y lo que juegas cada día sólo los ves tú, aunque compartas tu perfil.
+
+Junto con tu nombre y tu avatar, la app de los demás usuarios que se unieron recibe tu **SteamID**, aunque no compartas tu perfil. La lista no lo muestra, pero quien lo obtenga puede abrir con él tu perfil de Steam y ver lo que ahí tengas público.
 
 Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados, vetados, los que aún no terminas, los que están fuera de juego y los que volverías a jugar), tus calificaciones y reseñas de cada vez que terminaste un juego (con su fecha, sus horas y su meta) y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
 
@@ -56,6 +76,26 @@ En una base de datos de Cloudflare (Cloudflare D1) alojada en Estados Unidos. Cl
 ## Tus derechos
 
 Puedes pedir el acceso a tus datos, corregirlos, borrarlos (y con eso salir de la lista) u oponerte a su uso escribiendo a **dantekaled100@gmail.com**. Incluye tu SteamID o el enlace a tu perfil de Steam. Responderemos en un máximo de 20 días hábiles.
+
+Cuando borramos algo, se quita de la base de datos en ese momento. Cloudflare conserva además un historial para recuperar la base si algo falla, y ahí puede seguir hasta 30 días más.
+
+## Reglas para las reseñas
+
+Si compartes tu perfil, los demás usuarios que se unieron pueden leer tus reseñas. Escribe lo que quieras de un juego, bueno o malo, pero no se permite:
+
+- Insultar, acosar, amenazar o discriminar a alguien.
+- Publicar datos personales de otras personas.
+- Contenido sexual o ilegal.
+- Spam o enlaces engañosos.
+- Hacerte pasar por otra persona.
+
+Si cuentas algo importante de la historia, avisa al principio que hay **spoilers**. Estas reglas también valen para el nombre y el avatar de Steam con los que apareces en SL2.0.
+
+**Para reportar** una reseña, un nombre o un avatar, escribe a **dantekaled100@gmail.com** con el nombre del usuario, el juego (si es una reseña) y una captura de pantalla. No lo reportes en un issue de GitHub, porque es público.
+
+Revisamos los reportes a mano. Si algo rompe las reglas, podemos borrar del servidor el texto de las reseñas que ese usuario escribió de ese juego o borrar su cuenta de SL2.0 con todo lo que tenía guardado en el servidor. Borrar una cuenta no impide que esa persona vuelva a unirse.
+
+Sólo podemos quitar lo que está en SL2.0. Si la reseña, el nombre o el avatar también están en Steam, repórtalos en Steam.
 
 ## Los datos de Steam se ofrecen "tal cual"
 
