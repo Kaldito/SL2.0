@@ -4,7 +4,7 @@ SL2.0 es una app gratuita para Windows que muestra tu biblioteca de Steam y te a
 
 **SL2.0 es un proyecto personal. No está afiliada con Valve ni con Steam.**
 
-[**Descargar la última versión**](https://github.com/Kaldito/SL2.0/releases/latest) · antes de instalarla, lee [cómo instalarla y qué riesgo tiene para tu cuenta de Steam](#descargar-e-instalar)
+[**Descargar en sl2app.com**](https://sl2app.com) · [todas las versiones](https://github.com/Kaldito/SL2.0/releases) · antes de instalarla, lee [cómo instalarla y qué riesgo tiene para tu cuenta de Steam](#descargar-e-instalar)
 
 ![Pestaña Perfil: el juego principal y el secundario con su avance y sus logros, la meta de la semana y los juegos terminados](docs/perfil.png)
 
@@ -37,7 +37,7 @@ Necesitas Windows de 64 bits, internet y una cuenta de Steam. La app está sólo
 
 > **Antes de iniciar sesión:** SL2.0 usa tu sesión de Steam de una forma que Valve no ha autorizado, y Valve podría restringir tu cuenta. No sabemos qué tan probable es. Si no quieres correr ese riesgo, no uses esa cuenta. En [Seguridad](SECURITY.md) está explicado qué hace la app con tu sesión y qué riesgos tiene.
 
-1. Abre la [última versión](https://github.com/Kaldito/SL2.0/releases/latest) y, en **Assets**, descarga el archivo que termina en `x64-setup.exe`.
+1. Descárgala desde [sl2app.com](https://sl2app.com). También puedes abrir la [última versión](https://github.com/Kaldito/SL2.0/releases/latest) y, en **Assets**, bajar el archivo que termina en `x64-setup.exe`.
 2. Ábrelo y sigue los pasos. No pide permisos de administrador.
 3. Inicia sesión en la página de Steam que abre la app.
 
@@ -47,7 +47,7 @@ Cada vez que la abres, la app busca si hay una versión nueva y te pregunta ante
 
 Es normal que Windows diga que protegió tu PC o que no reconoce la app: el instalador no tiene una firma digital que Windows reconozca. El aviso no significa que haya encontrado un virus, pero tampoco que haya comprobado que la app es segura.
 
-- **Si la descargaste de este repositorio y quieres continuar**, pulsa **Más información** y luego **Ejecutar de todas formas**.
+- **Si la descargaste de sl2app.com o de este repositorio y quieres continuar**, pulsa **Más información** y luego **Ejecutar de todas formas**.
 - **Si quieres comprobar el archivo**, GitHub muestra su código SHA-256 junto a cada descarga. En PowerShell, `Get-FileHash` seguido de la ruta del archivo te da el del tuyo: si son iguales, sin importar mayúsculas ni el prefijo `sha256:`, es el mismo archivo que se publicó.
 - **Si tienes activado Smart App Control** (Control inteligente de aplicaciones), Windows puede bloquear el instalador sin darte la opción de continuar. En ese caso, por ahora no podrás instalar SL2.0. No te recomendamos desactivar esa protección para usarla.
 
