@@ -1,6 +1,7 @@
 {
   "name": "sl2-server",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

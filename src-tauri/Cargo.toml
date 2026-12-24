@@ -5,6 +5,7 @@ description = "SL2.0"
 authors = ["Dante Kaled"]
 edition = "2024"
 rust-version = "1.90"
+license = "MIT"
 publish = false
 
 [lib]
