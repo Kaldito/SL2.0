@@ -23,7 +23,7 @@ pnpm test <archivo> # un solo archivo
 - `pnpm release` (`scripts/release.mjs`) corre `pnpm tauri build`, genera `latest.json` y crea el release `v<version>` con `gh`. Antes, subir `"version"` en `src-tauri/tauri.conf.json`; si el tag ya existe, falla.
 - Cada versión lleva sus novedades al principio de `src/changelog.json` (título, qué hace y dónde encontrarlo; `view` agrega un botón que lleva a esa pestaña). La app se las muestra en un modal la primera vez que abre esa versión, junto con las de versiones que se haya saltado. `pnpm release` falla si la primera entrada no es la versión que se publica.
 - Al abrir, la app consulta `releases/latest/download/latest.json` (`tauri-plugin-updater`, llamado desde Rust en `lib.rs`) y ofrece instalar la versión nueva. Por eso el repo tiene que ser público.
-- Las actualizaciones van firmadas: la llave privada está en `~/.tauri/steamlibrary.key` (fuera del repo, sin contraseña) y la pública en `plugins.updater.pubkey`. Sin la llave privada no se pueden publicar actualizaciones. `pnpm tauri build` a secas falla sin `TAURI_SIGNING_PRIVATE_KEY`; el script la pone.
+- Las actualizaciones van firmadas: la llave privada está en `~/.tauri/steamlibrary.key` (fuera del repo) y la pública en `plugins.updater.pubkey`. Sin la llave privada no se pueden publicar actualizaciones. `pnpm tauri build` a secas falla sin `TAURI_SIGNING_PRIVATE_KEY`; el script la pone.
 
 Rust (desde `src-tauri/`, que es la raíz del workspace de Cargo):
 

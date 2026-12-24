@@ -25,7 +25,7 @@ if (gh("api", `repos/${repo}`, "--jq", ".permissions.push") !== "true") {
   throw new Error(`La cuenta de gh no puede publicar en ${repo}.`);
 }
 
-// La llave privada vive fuera del repo; sin contraseña (se generó con `tauri signer generate --ci`).
+// La llave privada vive fuera del repo.
 process.env.TAURI_SIGNING_PRIVATE_KEY ??= join(homedir(), ".tauri", "steamlibrary.key");
 process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ??= "";
 
