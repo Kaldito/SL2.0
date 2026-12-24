@@ -35,7 +35,7 @@ SL2.0 no compra, no intercambia, no chatea y no cambia los datos de tu cuenta. A
 
 **Valve podría restringir tu cuenta.** SL2.0 no está afiliada con Valve ni con Steam, y Valve no ha autorizado esta forma de acceso. Esto es lo que hay que saber de sus reglas, según las leímos el 24 de diciembre de 2026:
 
-- El [Acuerdo de Suscriptor de Steam](https://store.steampowered.com/subscriber_agreement/) limita el uso de programas de terceros no autorizados y de herramientas automáticas para interactuar con Steam, en términos muy amplios. También permite a Valve restringir o cerrar cuentas sin avisar antes.
+- El [Acuerdo de Suscriptor de Steam](https://store.steampowered.com/subscriber_agreement/) limita el uso de programas de terceros no autorizados y de herramientas automáticas para interactuar con Steam, en términos muy amplios. También permite a Valve restringir o cerrar cuentas, y no la obliga a avisar antes de cerrarlas.
 - Los [términos de la Steam Web API](https://steamcommunity.com/dev/apiterms) piden respetar ese acuerdo, y Valve puede cambiar o cortar la API en cualquier momento.
 - La [documentación de la Web API](https://partner.steamgames.com/doc/webapi_overview/auth) describe el acceso con claves; no menciona usar el token de la sesión, que es lo que hace SL2.0.
 - Las reseñas las escribes y las envías tú, pero Valve no ofrece una vía oficial para publicarlas desde otra app: SL2.0 envía por su cuenta el mismo formulario que usa la página de Steam.
