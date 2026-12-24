@@ -4,7 +4,7 @@ SL2.0 es una app gratuita para Windows que muestra tu biblioteca de Steam y te a
 
 **SL2.0 es un proyecto personal. No está afiliada con Valve ni con Steam.**
 
-[**Descargar la última versión**](https://github.com/Kaldito/SL2.0/releases/latest) · antes de instalarla, lee [Descargar e instalar](#descargar-e-instalar)
+[**Descargar la última versión**](https://github.com/Kaldito/SL2.0/releases/latest) · antes de instalarla, lee [cómo instalarla y qué riesgo tiene para tu cuenta de Steam](#descargar-e-instalar)
 
 ![Pestaña Perfil: el juego principal y el secundario con su avance y sus logros, la meta de la semana y los juegos terminados](docs/perfil.png)
 
@@ -48,7 +48,7 @@ Cada vez que la abres, la app busca si hay una versión nueva y te pregunta ante
 Es normal que Windows diga que protegió tu PC o que no reconoce la app: el instalador no tiene una firma digital que Windows reconozca. El aviso no significa que haya encontrado un virus, pero tampoco que haya comprobado que la app es segura.
 
 - **Si la descargaste de este repositorio y quieres continuar**, pulsa **Más información** y luego **Ejecutar de todas formas**.
-- **Si quieres comprobar el archivo**, GitHub muestra su código SHA-256 junto a cada descarga. En PowerShell, `Get-FileHash` seguido de la ruta del archivo te da el del tuyo: si son iguales, es el mismo archivo que se publicó.
+- **Si quieres comprobar el archivo**, GitHub muestra su código SHA-256 junto a cada descarga. En PowerShell, `Get-FileHash` seguido de la ruta del archivo te da el del tuyo: si son iguales, sin importar mayúsculas ni el prefijo `sha256:`, es el mismo archivo que se publicó.
 - **Si tienes activado Smart App Control** (Control inteligente de aplicaciones), Windows puede bloquear el instalador sin darte la opción de continuar. En ese caso, por ahora no podrás instalar SL2.0. No te recomendamos desactivar esa protección para usarla.
 
 ## Privacidad
@@ -91,7 +91,7 @@ La app usa [Tauri 2](https://v2.tauri.app/): Rust por dentro y React 19 con Type
 | `src-tauri/crates/core/` | La lógica, sin depender de Tauri |
 | `server/` | La API: un Cloudflare Worker con base de datos D1. Es un proyecto de pnpm aparte |
 
-Necesitas Node.js, [pnpm](https://pnpm.io/es/installation), Rust 1.90 o posterior y los [requisitos de Tauri para Windows](https://v2.tauri.app/start/prerequisites/).
+Necesitas la versión más reciente de Node.js 24 o 26, [pnpm](https://pnpm.io/es/installation), Rust 1.90 o posterior y los [requisitos de Tauri para Windows](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 git clone -b develop https://github.com/Kaldito/SL2.0.git
