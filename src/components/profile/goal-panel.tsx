@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronLeft, ChevronRight, Coffee, Flame, Minus, Plus, Target, Users } from "lucide-react";
 import { cn } from "cn";
+import { SwitchInput } from "@/components/switch-input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -22,8 +23,10 @@ import {
   type Goal,
   goalOn,
   goalStreak,
+  goalToastEnabled,
   mondayOf,
   type Playtime,
+  setGoalToast,
   today,
   type Week,
   weekOf,
@@ -348,6 +351,7 @@ type GoalPanelProps = {
 /** Pestaña Meta del Perfil: cuánto quiere jugar al día y cuántos días a la semana, cómo va y un calendario con lo que jugó. */
 export function GoalPanel({ games, playtime, error, onChange, onOpenUsers }: GoalPanelProps) {
   const [editing, setEditing] = useState(false);
+  const [toast, setToast] = useState(goalToastEnabled);
 
   const alert = error && (
     <p role="alert" className="type-caption text-destructive-text">
@@ -442,6 +446,26 @@ export function GoalPanel({ games, playtime, error, onChange, onOpenUsers }: Goa
           <Button size="sm" onClick={() => setEditing(true)} className="shrink-0">
             Poner una meta
           </Button>
+        </Card>
+      )}
+
+      {goal && (
+        <Card variant="glass" className="px-6 py-3.5">
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <div>
+              <p className="type-label text-foreground">Avisarme al cumplir la meta del día</p>
+              <p className="type-caption text-muted-foreground">
+                Mientras juegas, unos segundos arriba de la pantalla. No interrumpe el juego.
+              </p>
+            </div>
+            <SwitchInput
+              checked={toast}
+              onChange={(next) => {
+                setToast(next);
+                setGoalToast(next);
+              }}
+            />
+          </label>
         </Card>
       )}
 

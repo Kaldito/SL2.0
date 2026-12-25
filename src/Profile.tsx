@@ -160,6 +160,7 @@ export function Profile({
         games={games}
         picks={picks}
         main={main}
+        secondary={secondary}
         completedHours={completedHours}
         other={Boolean(other)}
         playtime={other || picks === null ? undefined : playtime}

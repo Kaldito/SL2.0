@@ -2205,16 +2205,8 @@
   .star-node-pop,
   .consecration-eclipse-enter,
   .library-afterglow,
-  .diary-scene-enter,
-  .relic-vault-enter,
-  .relic-rare::before,
-  .relic-rare-sheen {
+  .diary-scene-enter {
     animation: none;
-  }
-  .relic-dock-item,
-  .relic-dock-item[data-dock-dist="0"],
-  .relic-dock-item[data-dock-dist="1"] {
-    transform: none;
   }
 }
 
@@ -2361,6 +2353,100 @@
     transparent 100%
   );
   animation: relic-glass-sheen 7.2s var(--ease-out-expo) 1s infinite;
+}
+
+/* Aura intensa Ember-Ámbar para logros míticos (1 – 5 %) */
+.relic-mythic {
+  border-color: oklch(0.86 0.185 58 / 98%);
+  box-shadow:
+    0 0 0 1px oklch(0.95 0.14 70 / 60%),
+    0 0 10px oklch(0.80 0.19 56 / 82%),
+    0 0 22px oklch(0.72 0.19 48 / 58%);
+}
+
+.relic-mythic::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, oklch(0.84 0.19 60 / 70%) 0%, oklch(0.72 0.19 46 / 32%) 52%, transparent 74%),
+    conic-gradient(
+      from 12deg,
+      transparent 0deg,
+      oklch(0.94 0.15 72 / 55%) 30deg,
+      transparent 65deg,
+      oklch(0.78 0.20 46 / 48%) 125deg,
+      transparent 165deg,
+      oklch(0.94 0.15 72 / 55%) 215deg,
+      transparent 255deg,
+      oklch(0.78 0.20 46 / 48%) 305deg,
+      transparent 360deg
+    );
+  filter: blur(5px);
+  animation: relic-aura-pulse 3.1s ease-in-out infinite;
+}
+
+.relic-mythic:hover {
+  border-color: oklch(0.94 0.15 66);
+  box-shadow:
+    0 0 0 1px oklch(0.98 0.10 74 / 78%),
+    0 0 12px oklch(0.84 0.19 58 / 92%),
+    0 0 26px oklch(0.72 0.19 48 / 72%);
+}
+
+/* Aura prismática Cobalt-Ember para logros leyenda (< 1 %) */
+.relic-legend {
+  border-color: oklch(0.88 0.15 292 / 96%);
+  box-shadow:
+    0 0 0 1px oklch(0.94 0.12 82 / 55%),
+    0 0 10px oklch(0.76 0.19 292 / 78%),
+    0 0 24px oklch(0.74 0.18 256 / 58%);
+}
+
+.relic-legend::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, oklch(0.80 0.18 292 / 64%) 0%, oklch(0.68 0.19 256 / 30%) 52%, transparent 76%),
+    conic-gradient(
+      from 0deg,
+      oklch(0.86 0.16 74 / 52%) 0deg,
+      oklch(0.80 0.18 292 / 56%) 95deg,
+      oklch(0.78 0.16 248 / 54%) 185deg,
+      oklch(0.82 0.14 178 / 48%) 270deg,
+      oklch(0.86 0.16 74 / 52%) 360deg
+    );
+  filter: blur(5.5px);
+  animation: relic-aura-pulse 2.8s ease-in-out infinite;
+}
+
+.relic-legend:hover {
+  border-color: oklch(0.95 0.11 292);
+  box-shadow:
+    0 0 0 1px oklch(0.98 0.08 82 / 74%),
+    0 0 12px oklch(0.82 0.19 292 / 90%),
+    0 0 28px oklch(0.76 0.18 256 / 70%);
+}
+
+/* Va después de las reglas que anula: con la misma especificidad gana la última. */
+@media (prefers-reduced-motion: reduce) {
+  .relic-vault-enter,
+  .relic-rare::before,
+  .relic-rare-sheen,
+  .relic-mythic::before,
+  .relic-legend::before {
+    animation: none;
+  }
+  .relic-dock-item,
+  .relic-dock-item[data-dock-dist="0"],
+  .relic-dock-item[data-dock-dist="1"] {
+    transform: none;
+  }
 }
 
 /* ===== La Estela de Sesión (Notificación sin bordes al cerrar juego) ===== */
@@ -2643,5 +2729,141 @@
   .session-wake-spark,
   .session-wake-origami-wave {
     display: none;
+  }
+}
+
+/* ===== El Cenit (aviso al cumplir la meta del día mientras se juega) ===== */
+@keyframes goal-beam-fall {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(0);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1);
+  }
+  100% {
+    opacity: 0.55;
+    transform: translateX(-50%) scaleY(1);
+  }
+}
+
+@keyframes goal-star-ignite {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-45deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes goal-star-wave {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@keyframes goal-line-trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes goal-zenith-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes goal-zenith-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-22px);
+  }
+}
+
+.goal-zenith-veil {
+  background:
+    radial-gradient(
+      50% 60% at 50% 40%,
+      var(--wake-veil-core) 0%,
+      var(--wake-veil-core) 48%,
+      var(--wake-veil-mid) 68%,
+      var(--wake-veil-soft) 83%,
+      var(--wake-veil-mist) 91%,
+      var(--wake-veil-edge) 100%
+    ),
+    radial-gradient(34% 46% at 50% 26%, color-mix(in oklch, var(--primary) 34%, transparent), transparent);
+  animation: goal-zenith-in 460ms var(--ease-out-expo) both;
+}
+
+/* `--star-x` y `--star-y`: la estrella de hoy dentro del dibujo, que empieza 24px abajo del borde. */
+.goal-zenith-beam {
+  left: var(--star-x);
+  width: 26px;
+  height: calc(var(--star-y) + 24px);
+  transform-origin: top;
+  background: linear-gradient(to bottom, transparent, color-mix(in oklch, var(--primary-text) 75%, transparent));
+  clip-path: polygon(0 0, 100% 0, 54% 100%, 46% 100%);
+  animation: goal-beam-fall 900ms var(--ease-out-expo) 60ms both;
+}
+
+.goal-zenith-star {
+  filter: drop-shadow(0 0 5px var(--primary-text));
+}
+
+.goal-zenith-today {
+  animation: goal-star-ignite 520ms var(--ease-spring) 520ms both;
+}
+
+.goal-zenith-wave {
+  stroke-width: 1.25px;
+  opacity: 0;
+  animation: goal-star-wave 1100ms var(--ease-out-expo) 560ms;
+}
+
+.goal-zenith-line {
+  stroke-dasharray: 1;
+  animation: goal-line-trace 420ms var(--ease-out-expo) var(--line-delay, 0ms) both;
+}
+
+.goal-zenith-text {
+  animation: goal-zenith-in 460ms var(--ease-out-expo) 620ms both;
+}
+
+.goal-zenith-leaving {
+  animation: goal-zenith-out 360ms var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-zenith-veil,
+  .goal-zenith-beam,
+  .goal-zenith-today,
+  .goal-zenith-line,
+  .goal-zenith-text,
+  .goal-zenith-leaving {
+    animation: none;
+  }
+  .goal-zenith-beam {
+    transform: translateX(-50%);
+  }
+  .goal-zenith-wave {
+    display: none;
+  }
+  .goal-zenith-leaving {
+    opacity: 0;
+    transition: opacity 100ms ease-out;
   }
 }

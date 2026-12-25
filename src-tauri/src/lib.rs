@@ -7,7 +7,7 @@ use steamlibrary_core::{
     auth::{self, Session},
     autostart,
     library::{self, Game},
-    playtime::{self, Goal, Log, Playtime, Remote},
+    playtime::{self, Goal, GoalWatch, Log, Playtime, Remote},
     profile::{self, Profile},
     reviews,
     sessions::{self, Ended, Slot, Tracker},
@@ -19,7 +19,7 @@ use std::{
 };
 
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::PageLoadEvent,
@@ -59,11 +59,13 @@ struct Days {
     owner: Option<String>,
     /// Lo último que respondió el servidor y para quién: el aviso de fin de sesión no espera a la red.
     remote: Option<(String, Remote)>,
+    /// Si quiere el aviso al cumplir la meta del día. Lo guarda la app, que lo manda al abrir y al cambiarlo.
+    goal_toast: bool,
 }
 
 impl PlayDays {
     fn load(path: PathBuf) -> Self {
-        let days = Days { log: Log::load(&path), owner: None, remote: None };
+        let days = Days { log: Log::load(&path), owner: None, remote: None, goal_toast: true };
         Self { path, days: days.into(), refreshing: Mutex::default() }
     }
 
@@ -77,11 +79,16 @@ impl PlayDays {
         }
     }
 
-    /// Las metas y lo jugado en los últimos 7 días, con lo que se sabe sin preguntarle al servidor.
-    fn last_week(&self) -> Option<Playtime> {
+    /// Las metas y lo jugado cada día, con lo que se sabe sin preguntarle al servidor.
+    fn known(&self) -> Option<Playtime> {
         let days = self.lock();
         let (owner, remote) = days.remote.as_ref().filter(|(of, _)| Some(of) == days.owner.as_ref())?;
-        let mut all = days.log.merge(owner, remote);
+        Some(days.log.merge(owner, remote))
+    }
+
+    /// Lo mismo, sólo con lo jugado en los últimos 7 días.
+    fn last_week(&self) -> Option<Playtime> {
+        let mut all = self.known()?;
         let from = playtime::day_of(playtime::now() - Duration::from_secs(7 * 24 * 60 * 60));
         all.played.retain(|p| p.day >= from);
         Some(all)
@@ -604,12 +611,19 @@ fn track_slots(app: AppHandle, sessions: State<'_, PlaySessions>, play_days: Sta
     sessions.lock().track(slots);
 }
 
-/// Consulta los juegos abiertos mientras viva el proceso y anota lo jugado cada día. Al cerrarse uno, avisa a la app (si
-/// tiene ventana) y muestra el aviso.
+/// Prende o apaga el aviso al cumplir la meta del día.
+#[tauri::command]
+fn set_goal_toast(play_days: State<'_, PlayDays>, enabled: bool) {
+    play_days.lock().goal_toast = enabled;
+}
+
+/// Consulta los juegos abiertos mientras viva el proceso y anota lo jugado cada día. Al cumplir la meta del día muestra su
+/// aviso; al cerrarse un juego, avisa a la app (si tiene ventana) y muestra el de la sesión.
 async fn watch_games(app: AppHandle) {
     let mut last = Instant::now();
     let (mut saved, mut synced) = (last, last);
     let mut was_playing = false;
+    let mut goal_watch = GoalWatch::default();
     loop {
         // Son lecturas del registro, baratas: seguido, para que el aviso salga en cuanto Steam da el juego por cerrado.
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -621,10 +635,23 @@ async fn watch_games(app: AppHandle) {
             (tracker.tick(elapsed, sessions::is_running), tracker.playing())
         };
         let play_days = app.state::<PlayDays>();
+        let mut goal_met = None;
         if let Some(appid) = playing {
-            let Days { log, owner, .. } = &mut *play_days.lock();
+            let Days { log, owner, remote, goal_toast } = &mut *play_days.lock();
             if let Some(owner) = owner {
-                log.add(owner, &playtime::day_of(playtime::now()), appid, elapsed);
+                let today = playtime::day_of(playtime::now());
+                log.add(owner, &today, appid, elapsed);
+                let remote = remote.as_ref().filter(|(of, _)| of == owner);
+                let met = remote.and_then(|(_, remote)| log.goal_met(owner, remote, &today));
+                goal_met = (goal_watch.crossed(&today, met) && *goal_toast).then_some(today);
+            }
+        } else {
+            goal_watch = GoalWatch::default();
+        }
+        if let Some((day, playtime)) = goal_met.zip(play_days.known()) {
+            log::info!("meta del día cumplida");
+            if let Err(e) = goal_toast(&app, &GoalToast { day, playtime }).await {
+                log::warn!("no se pudo mostrar el aviso de la meta: {e}");
             }
         }
         let stopped = was_playing && playing.is_none();
@@ -663,33 +690,29 @@ struct Toast<'a> {
     playtime: Option<Playtime>,
 }
 
-/// El aviso de fin de sesión: una ventana transparente centrada en el borde inferior del escritorio («La Estela de Sesión»)
-/// que no roba el foco (`SessionToast`). El aire extra permite que el póster, la onda Origami y las brasas respiren sin cortes.
-async fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std::error::Error>> {
-    const SIZE: (f64, f64) = (700.0, 290.0);
-    if let Some(prev) = app.get_webview_window("session") {
+/// Abre la ventana de un aviso: transparente, siempre encima y sin tomar el foco. `script` le deja sus datos en `window`.
+async fn toast_window(
+    app: &AppHandle,
+    label: &str,
+    script: String,
+    size: (f64, f64),
+    position: (f64, f64),
+) -> tauri::Result<WebviewWindow> {
+    if let Some(prev) = app.get_webview_window(label) {
         let _ = prev.destroy();
         // `destroy` no espera a que se cierre, y mientras tanto no se puede crear otra con el mismo label.
         for _ in 0..50 {
-            if app.get_webview_window("session").is_none() {
+            if app.get_webview_window(label).is_none() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
-    let monitor = app.primary_monitor()?.ok_or("no hay monitor principal")?;
-    // Sin la barra de tareas: emerge centrado desde el horizonte inferior.
-    let (area, scale) = (monitor.work_area(), monitor.scale_factor());
-    let left = f64::from(area.position.x) / scale;
-    let width = f64::from(area.size.width) / scale;
-    let bottom = (f64::from(area.position.y) + f64::from(area.size.height)) / scale;
-    let x = left + (width - SIZE.0) / 2.0;
-    let toast = Toast { ended, playtime: app.state::<PlayDays>().last_week() };
-    let window = WebviewWindowBuilder::new(app, "session", WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("SL2.0")
-        .initialization_script(format!("window.__SESSION__ = {}", serde_json::to_string(&toast)?))
-        .inner_size(SIZE.0, SIZE.1)
-        .position(x, bottom - SIZE.1)
+        .initialization_script(script)
+        .inner_size(size.0, size.1)
+        .position(position.0, position.1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -699,11 +722,66 @@ async fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std
         .focused(false)
         .focusable(false)
         .build()?;
-    // Se cierra solo (`close_session_toast`); esto es por si el frontend no carga, que taparía el borde sin verse.
+    // Se cierra sola (`close_session_toast`, `close_goal_toast`); esto es por si el frontend no carga, que taparía el borde
+    // sin verse.
+    let opened = window.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
-        let _ = window.destroy();
+        let _ = opened.destroy();
     });
+    Ok(window)
+}
+
+/// Lo que recibe la ventana del aviso (`GoalReached` en src/lib/goals.ts).
+#[derive(serde::Serialize)]
+struct GoalToast {
+    day: String,
+    playtime: Playtime,
+}
+
+/// El aviso al cumplir la meta del día («El Cenit», `GoalToast` en el frontend): sale mientras se juega, en el borde superior
+/// del monitor del juego, y los clics lo atraviesan.
+async fn goal_toast(app: &AppHandle, toast: &GoalToast) -> Result<(), Box<dyn std::error::Error>> {
+    const SIZE: (f64, f64) = (680.0, 330.0);
+    let game = sessions::game_center().and_then(|(x, y)| app.monitor_from_point(x.into(), y.into()).ok().flatten());
+    let monitor = match game {
+        Some(monitor) => monitor,
+        None => app.primary_monitor()?.ok_or("no hay monitor principal")?,
+    };
+    let scale = monitor.scale_factor();
+    // El monitor completo, no el área sin barra de tareas: el juego suele taparla.
+    let x = f64::from(monitor.position().x) + (f64::from(monitor.size().width) - SIZE.0 * scale) / 2.0;
+    let y = f64::from(monitor.position().y);
+    let script = format!("window.__GOAL__ = {}", serde_json::to_string(toast)?);
+    let window = toast_window(app, "goal", script, SIZE, (x / scale, y / scale)).await?;
+    window.set_ignore_cursor_events(true)?;
+    // Con monitores de distinta escala, una posición lógica puede caer en otro monitor; la física no.
+    window.set_position(PhysicalPosition::new(x, y))?;
+    Ok(())
+}
+
+/// Cierra el aviso de la meta del día.
+#[tauri::command]
+fn close_goal_toast(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("goal") {
+        let _ = w.destroy();
+    }
+}
+
+/// El aviso de fin de sesión: una ventana transparente centrada en el borde inferior del escritorio («La Estela de Sesión»)
+/// que no roba el foco (`SessionToast`). El aire extra permite que el póster, la onda Origami y las brasas respiren sin cortes.
+async fn session_toast(app: &AppHandle, ended: &Ended) -> Result<(), Box<dyn std::error::Error>> {
+    const SIZE: (f64, f64) = (700.0, 290.0);
+    let monitor = app.primary_monitor()?.ok_or("no hay monitor principal")?;
+    // Sin la barra de tareas: emerge centrado desde el horizonte inferior.
+    let (area, scale) = (monitor.work_area(), monitor.scale_factor());
+    let left = f64::from(area.position.x) / scale;
+    let width = f64::from(area.size.width) / scale;
+    let bottom = (f64::from(area.position.y) + f64::from(area.size.height)) / scale;
+    let x = left + (width - SIZE.0) / 2.0;
+    let toast = Toast { ended, playtime: app.state::<PlayDays>().last_week() };
+    let script = format!("window.__SESSION__ = {}", serde_json::to_string(&toast)?);
+    toast_window(app, "session", script, SIZE, (x, bottom - SIZE.1)).await?;
     Ok(())
 }
 
@@ -756,6 +834,20 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
         },
     };
     session_toast(&app, &ended).await.map_err(|e| e.to_string())
+}
+
+/// Dispara una vista previa de «El Cenit»: un día cumplido, el que completa la semana (`week`) o uno `extra`.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn preview_goal_toast(app: AppHandle, kind: String) -> Result<(), String> {
+    let day = |ago: u64| playtime::day_of(playtime::now() - Duration::from_secs(ago * 24 * 60 * 60));
+    let played = |ago| playtime::Played { day: day(ago), appid: 1145350, seconds: 3600 };
+    let playtime = Playtime {
+        goals: vec![Goal { day: day(30), minutes: 60, days: if kind == "day" { 7 } else { 1 } }],
+        // Los de semanas pasadas dan una racha.
+        played: if kind == "week" { [21, 14, 7, 0].map(played).into() } else { [2, 1, 0].map(played).into() },
+    };
+    goal_toast(&app, &GoalToast { day: day(0), playtime }).await.map_err(|e| e.to_string())
 }
 
 /// Si hay una versión publicada más nueva, pregunta y la instala. En Windows el instalador cierra la app.
@@ -893,7 +985,7 @@ pub fn run() {
         })
         .manage(SteamSession::default())
         .manage(PlaySessions::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, close_session_toast, #[cfg(debug_assertions)] preview_session_toast])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, set_goal_toast, close_session_toast, close_goal_toast, #[cfg(debug_assertions)] preview_session_toast, #[cfg(debug_assertions)] preview_goal_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

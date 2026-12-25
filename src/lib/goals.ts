@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { num } from "@/lib/games";
 import { dayOf } from "@/lib/picks";
 
@@ -6,6 +7,20 @@ export type Goal = { day: string; minutes: number; days: number };
 
 /** Las metas, de la más vieja a la más nueva, y lo jugado cada día al principal y al secundario. */
 export type Playtime = { goals: Goal[]; played: { day: string; appid: number; seconds: number }[] };
+
+/** Lo que recibe la ventana del aviso de meta cumplida (`GoalToast` en src-tauri/src/lib.rs). */
+export type GoalReached = { day: string; playtime: Playtime };
+
+const TOAST_KEY = "goalToast";
+
+/** Si quiere el aviso al cumplir la meta del día mientras juega. Prendido hasta que lo apague. */
+export const goalToastEnabled = () => localStorage.getItem(TOAST_KEY) !== "false";
+
+/** Lo guarda y se lo dice a Rust, que es quien abre el aviso y no lee `localStorage`. */
+export function setGoalToast(enabled: boolean) {
+  localStorage.setItem(TOAST_KEY, String(enabled));
+  invoke("set_goal_toast", { enabled }).catch((e) => console.warn("aviso de la meta:", e));
+}
 
 /** El día termina a las 4 de la mañana. La misma hora que `DAY_STARTS` en crates/core/src/playtime.rs. */
 const DAY_STARTS = 4;

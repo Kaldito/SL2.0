@@ -272,19 +272,31 @@ export function playSealImpact(rating: number) {
  * Principal (Ember) resuena en quinta cálida; Secundario (Ice Teal) en quinta más aireada.
  */
 export function playSessionWake(slot: "main" | "secondary") {
+  playNotes(slot === "main" ? [587.33, 880.0] : [659.25, 987.77], 0.085, 0.55, [0.018, 0.022]); // D5→A5 | E5→B5
+}
+
+/**
+ * «El Cenit»: arpegio ascendente al cumplir la meta del día, con dos notas más al completar la semana. Más fuerte que la
+ * estela, porque suena encima del juego.
+ */
+export function playGoalZenith(week: boolean) {
+  const notes = week ? [493.88, 659.25, 830.61, 987.77, 1318.51] : [493.88, 659.25, 987.77]; // Mi mayor
+  playNotes(notes, 0.11, 0.9, notes.map(() => 0.055));
+}
+
+/** Notas suaves, una tras otra cada `gap` segundos; `peaks`, el volumen de cada una. */
+function playNotes(notes: number[], gap: number, duration: number, peaks: number[]) {
   const ctx = getAudioContext();
   if (!ctx) return;
 
   try {
     const t0 = ctx.currentTime;
-    const notes = slot === "main" ? [587.33, 880.0] : [659.25, 987.77]; // D5→A5 | E5→B5
 
     notes.forEach((freq, index) => {
-      const start = t0 + index * 0.085;
-      const duration = 0.55;
+      const start = t0 + index * gap;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(index === 0 ? 0.018 : 0.022, start + 0.035);
+      gain.gain.linearRampToValueAtTime(peaks[index], start + 0.035);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       gain.connect(ctx.destination);
 

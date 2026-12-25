@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.12.0",
+    "items": [
+      {
+        "title": "Un aviso al cumplir tu meta del día",
+        "body": "Si cumples la meta mientras juegas, aparece unos segundos arriba de la pantalla, con tu semana dibujada como una constelación. No interrumpe el juego. Puedes apagarlo en Perfil, dentro de «Meta».",
+        "view": "profile"
+      },
+      {
+        "title": "Los logros más raros ahora son Leyenda",
+        "body": "Los logros que tiene menos del 1 % de los jugadores estrenan su propia banda y su propio brillo. En la bóveda de logros, abre «Espectro» y expándela para ver sólo los de una banda.",
+        "view": "profile"
+      },
+      {
+        "title": "Fija un logro en la bóveda",
+        "body": "Haz clic en un logro para que sus detalles no cambien al mover el cursor, o recorre la bóveda con las flechas del teclado. También ves qué lugar ocupa en rareza dentro del juego. Al expandirla, tienes a la mano tu logro más raro y el más fácil que te falta.",
+        "view": "profile"
+      },
+      {
+        "title": "Tu avatar muestra los dos juegos",
+        "body": "En Perfil, el anillo de afuera es el avance de tu juego principal y el de adentro, el del secundario.",
+        "view": "profile"
+      }
+    ]
+  },
+  {
     "version": "1.11.1",
     "items": [
       {

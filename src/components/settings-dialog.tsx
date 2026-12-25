@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink, LogOut, Moon, Sparkles, Sun, Trophy, Volume2 } from "lucide-react";
 import { cn } from "cn";
 import { BrandMark, BrandWordmark } from "@/components/brand-mark";
+import { SwitchInput } from "@/components/switch-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { playStarChime, setCeremonySoundEnabled, useCeremonySound } from "@/lib/ceremony-audio";
@@ -20,34 +21,6 @@ type SettingsDialogProps = {
   onOpenNews: () => void;
   onLogout: () => void;
 };
-
-/** Interruptor de una fila de Ajustes; va dentro del `<label>` que lo nombra. */
-function SwitchInput({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-4xl border border-border bg-muted transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/65",
-          checked && "border-primary/40 bg-primary",
-        )}
-      >
-        <span
-          className={cn(
-            "pointer-events-none block size-3.5 rounded-4xl bg-background shadow-xs transition-transform duration-220 ease-[var(--ease-spring)]",
-            checked ? "translate-x-4.5" : "translate-x-0.5",
-          )}
-        />
-      </span>
-    </>
-  );
-}
 
 /** Modal flotante de preferencias en Liquid Glass (estilo Ajustes de macOS / visionOS, accesible con Ctrl+,). */
 export function SettingsDialog({
@@ -196,9 +169,9 @@ export function SettingsDialog({
                   <div className="flex items-start gap-2.5">
                     <Sparkles className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
                     <div>
-                      <p className="type-label text-foreground">Probar Estela de Sesión</p>
+                      <p className="type-label text-foreground">Probar avisos</p>
                       <p className="type-caption text-muted-foreground">
-                        Dispara la notificación real sobre el escritorio (sólo en desarrollo).
+                        Dispara el aviso real de sesión o de meta sobre el escritorio (sólo en desarrollo).
                       </p>
                     </div>
                   </div>
@@ -225,6 +198,17 @@ export function SettingsDialog({
                       <Trophy data-icon="inline-start" />
                       Meta 100 %
                     </Button>
+                    {(
+                      [
+                        ["day", "Meta diaria"],
+                        ["week", "Semana"],
+                        ["extra", "Extra"],
+                      ] as const
+                    ).map(([kind, label]) => (
+                      <Button key={kind} size="xs" onClick={() => void invoke("preview_goal_toast", { kind })}>
+                        {label}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               )}

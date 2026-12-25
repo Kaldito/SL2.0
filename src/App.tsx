@@ -17,6 +17,7 @@ import { Discover } from "@/Discover";
 import { Library } from "@/Library";
 import { Profile } from "@/Profile";
 import type { Game } from "@/lib/games";
+import { goalToastEnabled, setGoalToast } from "@/lib/goals";
 import { type EndedSession, FINISH_KEY, slotsOf } from "@/lib/sessions";
 
 // Horas mínimas para contar un juego como completado; se cambia en Ajustes.
@@ -67,6 +68,8 @@ function App() {
     const slots = slotsOf(games, picks, completedHours);
     invoke("track_slots", { slots }).catch((e) => console.warn("sesiones de juego:", e));
   }, [games, picks, completedHours]);
+
+  useEffect(() => setGoalToast(goalToastEnabled()), []);
 
   // Suma la sesión que acaba de terminar: Steam tarda en contarla y la biblioteca sólo se pide al abrir.
   useEffect(() => {
