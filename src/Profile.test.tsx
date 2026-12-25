@@ -37,6 +37,32 @@ test("muestra el avatar, el nombre y los juegos principal y secundario con horas
   expect(secondary).toContain("Listo para trofeo");
 });
 
+test("el avatar lleva un anillo por juego, cada uno con su progreso", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+  });
+  const rings = () =>
+    [...document.querySelectorAll<SVGElement>("header .profile-ring-arc")].map((arc) => {
+      const [length, offset] = ["--ring-circumference", "--ring-offset"].map((v) => Number(arc.style.getPropertyValue(v)));
+      return [arc.classList.contains("stroke-teal") ? "teal" : "ember", Math.round((1 - offset / length) * 100)];
+    });
+  const main: Pick = { appid: 400, status: "main" };
+
+  // El secundario va en otra vuelta: 3 h de 12, no sus 15 h totales.
+  const { rerender } = render(
+    <Profile
+      games={games}
+      picks={[main, { appid: 620, status: "secondary", start_playtime: 720, goal_hours: 12 }]}
+      completedHours={10}
+    />,
+  );
+  await screen.findByRole("heading", { name: "Gordon" });
+  expect(rings()).toEqual([["ember", 50], ["teal", 25]]);
+
+  rerender(<Profile games={games} picks={[main]} completedHours={10} />);
+  expect(rings()).toEqual([["ember", 50]]);
+});
+
 test("sin juego secundario sólo muestra el principal", async () => {
   mockIPC((cmd) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };

@@ -8,8 +8,8 @@ import { isFinished, type Pick, progressOf } from "@/lib/picks";
 
 export type SteamProfile = { name: string; avatar: string };
 
-const RING_RADIUS = 49;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const OUTER_RING_RADIUS = 49;
+const INNER_RING_RADIUS = 44.7;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -56,12 +56,41 @@ function useCountUp(target: number, enabled: boolean, durationMs = 560): number 
   return value;
 }
 
+/** Un anillo del medallón: el riel y el arco con el porcentaje. */
+function OrbitRing({ radius, pct, className }: { radius: number; pct: number; className: string }) {
+  const circumference = 2 * Math.PI * radius;
+  const style = {
+    "--ring-circumference": circumference.toFixed(2),
+    "--ring-offset": (circumference * (1 - pct / 100)).toFixed(2),
+  } as CSSProperties;
+
+  return (
+    <>
+      <circle cx="52" cy="52" r={radius} fill="none" strokeWidth="1.5" className="stroke-border-strong/70" />
+      {/* En 0 no se dibuja: la punta redonda dejaría un punto. */}
+      {pct > 0 && (
+        <circle
+          cx="52"
+          cy="52"
+          r={radius}
+          fill="none"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          style={style}
+          className={cn("profile-ring-arc", className)}
+        />
+      )}
+    </>
+  );
+}
+
 type ProfileHeroProps = {
   profile: SteamProfile | undefined;
   error: string | undefined;
   games: Game[];
   picks: Pick[] | null | undefined;
   main: Game | undefined;
+  secondary: Game | undefined;
   completedHours: number;
   /** Es el perfil de otro usuario: en lugar del saludo muestra con cuántas horas cuenta sus juegos como completados. */
   other?: boolean;
@@ -83,6 +112,7 @@ export function ProfileHero({
   games,
   picks,
   main,
+  secondary,
   completedHours,
   other,
   playtime,
@@ -115,40 +145,26 @@ export function ProfileHero({
     }
 
     const completedCount = completedSet.size;
-    // En una vuelta, el progreso del principal es el de la vuelta.
-    const run = main && progressOf(main, picks?.find((p) => p.appid === main.appid), completedHours);
-    const mainProgress = run
-      ? run.goalHours > 0
-        ? Math.min(100, Math.round((run.minutes / (run.goalHours * 60)) * 100))
-        : 100
-      : null;
+    // En una vuelta, el progreso del juego es el de la vuelta.
+    const slotProgress = (game: Game | undefined) => {
+      if (!game) return null;
+      const { minutes, goalHours } = progressOf(game, picks?.find((p) => p.appid === game.appid), completedHours);
+      return goalHours > 0 ? Math.min(100, Math.round((minutes / (goalHours * 60)) * 100)) : 100;
+    };
     const libraryCompletionPct = countedGames > 0 ? Math.min(100, Math.round((completedCount / countedGames) * 100)) : 0;
 
     return {
       totalPlaytime,
       completedCount,
-      mainProgress,
+      mainProgress: slotProgress(main),
+      secondaryProgress: slotProgress(secondary),
       libraryCompletionPct,
     };
-  }, [completedHours, games, main, picks]);
+  }, [completedHours, games, main, picks, secondary]);
 
   const animPlaytime = useCountUp(stats.totalPlaytime, ignite, 620);
   const animGames = Math.round(useCountUp(games.length, ignite, 520));
   const animCompleted = Math.round(useCountUp(stats.completedCount, ignite, 580));
-
-  const ringPct = stats.mainProgress !== null ? stats.mainProgress : stats.libraryCompletionPct;
-  const ringOffset = RING_CIRCUMFERENCE * (1 - ringPct / 100);
-  const ringAccentClass =
-    spotlightTone === "teal"
-      ? "stroke-teal"
-      : stats.mainProgress !== null
-        ? "stroke-ember"
-        : "stroke-primary-text";
-
-  const ringStyle = {
-    "--ring-circumference": RING_CIRCUMFERENCE.toFixed(2),
-    "--ring-offset": ringOffset.toFixed(2),
-  } as CSSProperties;
 
   return (
     <header className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-5">
@@ -168,30 +184,20 @@ export function ProfileHero({
           )}
         />
 
-        {/* Anillo orbital SVG (progreso de campaña principal o porcentaje de biblioteca completada) */}
+        {/* Anillos orbitales SVG: afuera el principal (sin uno, la biblioteca completada) y adentro el secundario */}
         <svg
           aria-hidden="true"
           viewBox="0 0 104 104"
           className="pointer-events-none absolute inset-0 size-full -rotate-90"
         >
-          <circle
-            cx="52"
-            cy="52"
-            r={RING_RADIUS}
-            fill="none"
-            strokeWidth="1.5"
-            className="stroke-border-strong/70"
+          <OrbitRing
+            radius={OUTER_RING_RADIUS}
+            pct={stats.mainProgress ?? stats.libraryCompletionPct}
+            className={stats.mainProgress !== null ? "stroke-ember" : "stroke-primary-text"}
           />
-          <circle
-            cx="52"
-            cy="52"
-            r={RING_RADIUS}
-            fill="none"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            style={ringStyle}
-            className={cn("profile-ring-arc transition-[stroke] duration-500", ringAccentClass)}
-          />
+          {stats.secondaryProgress !== null && (
+            <OrbitRing radius={INNER_RING_RADIUS} pct={stats.secondaryProgress} className="stroke-teal" />
+          )}
         </svg>
 
         {/* Encapsulado de cristal para el avatar de Steam */}
