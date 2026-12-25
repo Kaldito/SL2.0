@@ -2205,18 +2205,8 @@
   .star-node-pop,
   .consecration-eclipse-enter,
   .library-afterglow,
-  .diary-scene-enter,
-  .relic-vault-enter,
-  .relic-rare::before,
-  .relic-rare-sheen,
-  .relic-mythic::before,
-  .relic-legend::before {
+  .diary-scene-enter {
     animation: none;
-  }
-  .relic-dock-item,
-  .relic-dock-item[data-dock-dist="0"],
-  .relic-dock-item[data-dock-dist="1"] {
-    transform: none;
   }
 }
 
@@ -2441,6 +2431,22 @@
     0 0 0 1px oklch(0.98 0.08 82 / 74%),
     0 0 12px oklch(0.82 0.19 292 / 90%),
     0 0 28px oklch(0.76 0.18 256 / 70%);
+}
+
+/* Va después de las reglas que anula: con la misma especificidad gana la última. */
+@media (prefers-reduced-motion: reduce) {
+  .relic-vault-enter,
+  .relic-rare::before,
+  .relic-rare-sheen,
+  .relic-mythic::before,
+  .relic-legend::before {
+    animation: none;
+  }
+  .relic-dock-item,
+  .relic-dock-item[data-dock-dist="0"],
+  .relic-dock-item[data-dock-dist="1"] {
+    transform: none;
+  }
 }
 
 /* ===== La Estela de Sesión (Notificación sin bordes al cerrar juego) ===== */
