@@ -108,3 +108,18 @@ test("la cápsula del header resume hoy, la semana y la racha, y abre la pestañ
   fireEvent.click(button);
   expect(onOpenGoal).toHaveBeenCalled();
 });
+
+test("el aviso al cumplir la meta viene prendido, y apagarlo se guarda y se le dice a Rust", async () => {
+  const calls: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "set_goal_toast") calls.push(args);
+  });
+  const { unmount } = render(<GoalPanel games={games} playtime={playtime} />);
+  const toggle = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /Avisarme al cumplir/ });
+  expect(toggle().checked).toBe(true);
+  fireEvent.click(toggle());
+  await waitFor(() => expect(calls).toEqual([{ enabled: false }]));
+  unmount();
+  render(<GoalPanel games={games} playtime={playtime} />);
+  expect(toggle().checked).toBe(false);
+});

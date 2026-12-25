@@ -51,9 +51,14 @@ pub struct DevicePlayed {
 }
 
 impl Remote {
+    /// La meta que valía ese día, si había una.
+    fn goal_on(&self, day: &str) -> Option<&Goal> {
+        self.goals.iter().rfind(|g| g.day.as_str() <= day).filter(|g| g.minutes > 0)
+    }
+
     /// Si ese día había una meta puesta: sin ella no se le manda al servidor cuánto se jugó.
     fn has_goal_on(&self, day: &str) -> bool {
-        self.goals.iter().rfind(|g| g.day.as_str() <= day).is_some_and(|g| g.minutes > 0)
+        self.goal_on(day).is_some()
     }
 }
 
@@ -148,6 +153,16 @@ impl Log {
         }
     }
 
+    /// Si ese día ya se cumplió la meta entre todos los equipos. `None` si no había.
+    pub fn goal_met(&self, steamid: &str, remote: &Remote, day: &str) -> Option<bool> {
+        let goal = remote.goal_on(day)?;
+        // Sólo lo de ese día: se pregunta varias veces por segundo.
+        let played = remote.played.iter().filter(|p| p.played.day == day).cloned().collect();
+        let all = self.merge(steamid, &Remote { goals: Vec::new(), played });
+        let seconds: u64 = all.played.iter().filter(|p| p.day == day).map(|p| p.seconds).sum();
+        Some(seconds >= u64::from(goal.minutes) * 60)
+    }
+
     /// Lo del servidor con lo que este equipo todavía no le manda.
     pub fn merge(&self, steamid: &str, remote: &Remote) -> Playtime {
         let mut mine: BTreeMap<(String, u32), u64> =
@@ -169,6 +184,33 @@ impl Log {
         Playtime {
             goals: remote.goals.clone(),
             played: played.map(|((day, appid), seconds)| Played { day, appid, seconds }).collect(),
+        }
+    }
+}
+
+/// Para avisar cuando la meta del día se cumple jugando, y sólo entonces.
+#[derive(Default)]
+pub struct GoalWatch {
+    /// El día en que se vio sin cumplir en esta sesión de juego.
+    unmet: Option<String>,
+}
+
+impl GoalWatch {
+    /// Una consulta con el juego abierto; `met`, como lo da `Log::goal_met`. `true` sólo en la que se cumple: si el juego se
+    /// abrió con la meta ya cumplida, no avisa.
+    pub fn crossed(&mut self, day: &str, met: Option<bool>) -> bool {
+        match met {
+            Some(true) => self.unmet.take().is_some_and(|unmet| unmet == day),
+            Some(false) => {
+                if self.unmet.as_deref() != Some(day) {
+                    self.unmet = Some(day.to_owned());
+                }
+                false
+            }
+            None => {
+                self.unmet = None;
+                false
+            }
         }
     }
 }
@@ -271,6 +313,31 @@ mod tests {
         remote.goals.push(goal("2026-12-23", 30));
         assert_eq!(log.pending(ME, &remote), [played("2026-12-21", 400, 60), played("2026-12-23", 400, 60)]);
         assert_eq!(log.pending(ME, &Remote::default()), []);
+    }
+
+    #[test]
+    fn avisa_una_vez_al_cumplir_la_meta_contando_los_otros_equipos() {
+        let today = "2026-12-23";
+        let mut log = Log::default();
+        let mut remote = Remote { goals: vec![goal("2026-12-22", 2)], played: vec![on("otro", played(today, 620, 60))] };
+        let mut watch = GoalWatch::default();
+        play(&mut log, today, 400, 50);
+        assert!(!watch.crossed(today, log.goal_met(ME, &remote, today)));
+        play(&mut log, today, 400, 10);
+        assert!(watch.crossed(today, log.goal_met(ME, &remote, today)));
+        assert!(!watch.crossed(today, log.goal_met(ME, &remote, today)));
+
+        // Con el juego abierto pasa al día siguiente: es otra meta.
+        let tomorrow = "2026-12-24";
+        assert!(!watch.crossed(tomorrow, log.goal_met(ME, &remote, tomorrow)));
+        play(&mut log, tomorrow, 400, 120);
+        assert!(watch.crossed(tomorrow, log.goal_met(ME, &remote, tomorrow)));
+
+        // Se abrió con la meta ya cumplida.
+        assert!(!GoalWatch::default().crossed(today, log.goal_met(ME, &remote, today)));
+        // Sin meta no hay qué cumplir.
+        remote.goals.push(goal(today, 0));
+        assert_eq!(log.goal_met(ME, &remote, today), None);
     }
 
     #[test]

@@ -2731,3 +2731,139 @@
     display: none;
   }
 }
+
+/* ===== El Cenit (aviso al cumplir la meta del día mientras se juega) ===== */
+@keyframes goal-beam-fall {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(0);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1);
+  }
+  100% {
+    opacity: 0.55;
+    transform: translateX(-50%) scaleY(1);
+  }
+}
+
+@keyframes goal-star-ignite {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-45deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes goal-star-wave {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@keyframes goal-line-trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes goal-zenith-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes goal-zenith-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-22px);
+  }
+}
+
+.goal-zenith-veil {
+  background:
+    radial-gradient(
+      50% 60% at 50% 40%,
+      var(--wake-veil-core) 0%,
+      var(--wake-veil-core) 48%,
+      var(--wake-veil-mid) 68%,
+      var(--wake-veil-soft) 83%,
+      var(--wake-veil-mist) 91%,
+      var(--wake-veil-edge) 100%
+    ),
+    radial-gradient(34% 46% at 50% 26%, color-mix(in oklch, var(--primary) 34%, transparent), transparent);
+  animation: goal-zenith-in 460ms var(--ease-out-expo) both;
+}
+
+/* `--star-x` y `--star-y`: la estrella de hoy dentro del dibujo, que empieza 24px abajo del borde. */
+.goal-zenith-beam {
+  left: var(--star-x);
+  width: 26px;
+  height: calc(var(--star-y) + 24px);
+  transform-origin: top;
+  background: linear-gradient(to bottom, transparent, color-mix(in oklch, var(--primary-text) 75%, transparent));
+  clip-path: polygon(0 0, 100% 0, 54% 100%, 46% 100%);
+  animation: goal-beam-fall 900ms var(--ease-out-expo) 60ms both;
+}
+
+.goal-zenith-star {
+  filter: drop-shadow(0 0 5px var(--primary-text));
+}
+
+.goal-zenith-today {
+  animation: goal-star-ignite 520ms var(--ease-spring) 520ms both;
+}
+
+.goal-zenith-wave {
+  stroke-width: 1.25px;
+  opacity: 0;
+  animation: goal-star-wave 1100ms var(--ease-out-expo) 560ms;
+}
+
+.goal-zenith-line {
+  stroke-dasharray: 1;
+  animation: goal-line-trace 420ms var(--ease-out-expo) var(--line-delay, 0ms) both;
+}
+
+.goal-zenith-text {
+  animation: goal-zenith-in 460ms var(--ease-out-expo) 620ms both;
+}
+
+.goal-zenith-leaving {
+  animation: goal-zenith-out 360ms var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-zenith-veil,
+  .goal-zenith-beam,
+  .goal-zenith-today,
+  .goal-zenith-line,
+  .goal-zenith-text,
+  .goal-zenith-leaving {
+    animation: none;
+  }
+  .goal-zenith-beam {
+    transform: translateX(-50%);
+  }
+  .goal-zenith-wave {
+    display: none;
+  }
+  .goal-zenith-leaving {
+    opacity: 0;
+    transition: opacity 100ms ease-out;
+  }
+}

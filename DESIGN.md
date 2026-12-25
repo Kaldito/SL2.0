@@ -408,6 +408,11 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
    - **Estela de forja**: barra de progreso **Ember** (principal) o **Ice Teal** (secundario) con lo previo atenuado y un cabezal incandescente que inyecta el tramo de la sesión en `1650ms`, desprendiendo micro-brasas al aire transparente y contando el porcentaje en vivo. Al cruzar el 100 % detona una onda romboidal Origami, barrido Foil sobre el póster, acorde en `ceremony-audio.ts`, `Trophy` y el botón `¿Lo terminaste?`.
    - Con una **meta de juego** puesta, una línea `type-caption` dice cómo van el día y la semana (`Hoy 45 min de 1 h · Semana 3 de 4`).
    - Se disuelve orgánicamente a los 8 s (15 s al llegar a la meta), salvo con el cursor encima. Con movimiento reducido omite partículas y ondas y aparece ya resuelto.
+7. **`GoalToast` («El Cenit»)** (`src/components/goal-toast.tsx`)
+   - Aviso al cumplir la meta del día **mientras se juega**, en su propia ventana transparente (`680×330`) centrada en el borde superior del monitor del juego (`goal_toast` en Rust). Es lo opuesto a la Estela: luz en lo más alto y en **Cobalt**, el color de la meta.
+   - **La semana es la Osa Mayor**: siete estrellas con la letra de su día. Las cumplidas son destellos de cuatro puntas y las demás, puntos huecos (forma, no sólo color). Un haz baja del borde, enciende la de hoy y suelta una onda.
+   - Tres versiones: `Meta de hoy cumplida`, `¡Semana cumplida!` (se traza la constelación completa y aparece la racha en **Ember**) y `¡Día extra!`.
+   - Sin botones ni portada: los clics lo atraviesan. Dura 7 s (9.5 s al completar la semana) y se recoge hacia arriba. Con movimiento reducido aparece ya resuelto.
 
 ---
 

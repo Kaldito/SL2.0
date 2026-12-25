@@ -1,13 +1,27 @@
 //! Cuánto dura cada sesión de los juegos principal y secundario. El cliente de Steam escribe en el registro de Windows qué
 //! juegos están abiertos; aquí se consulta varias veces por segundo y se avisa cuando uno se cierra.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 use windows_registry::CURRENT_USER;
-use windows_sys::Win32::{
-    Foundation::CloseHandle,
-    System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+use windows_sys::{
+    Win32::{
+        Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE, LPARAM, RECT},
+        System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+            },
+            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        },
+        UI::WindowsAndMessaging::{
+            EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        },
+    },
+    core::BOOL,
 };
 
 /// Las más cortas no cuentan: cierres por error, reinicios o un lanzador que se cierra al abrir el juego.
@@ -82,12 +96,110 @@ impl Tracker {
     }
 }
 
+fn read(path: &str, name: &str) -> u32 {
+    CURRENT_USER.open(path).and_then(|k| k.get_u32(name)).unwrap_or(0)
+}
+
+/// El proceso del cliente de Steam; el último que hubo si está cerrado.
+fn steam_pid() -> u32 {
+    read(r"Software\Valve\Steam\ActiveProcess", "pid")
+}
+
 /// Si el juego está abierto, según el cliente de Steam de este equipo.
 pub fn is_running(appid: u32) -> bool {
-    let read = |path: &str, name: &str| CURRENT_USER.open(path).and_then(|k| k.get_u32(name)).unwrap_or(0);
     // Si Steam se cayó con un juego abierto, `Running` se queda en 1 hasta que vuelva a abrirse.
-    read(&format!(r"Software\Valve\Steam\Apps\{appid}"), "Running") == 1
-        && process_exists(read(r"Software\Valve\Steam\ActiveProcess", "pid"))
+    read(&format!(r"Software\Valve\Steam\Apps\{appid}"), "Running") == 1 && process_exists(steam_pid())
+}
+
+/// El centro, en píxeles del escritorio, de la ventana del juego abierto: para avisar en su monitor. Si no se reconoce (un
+/// lanzador que lo abrió y se cerró), el de la ventana que está al frente.
+pub fn game_center() -> Option<(i32, i32)> {
+    let games = opened_by(steam_pid(), &processes());
+    let windows = windows();
+    // SAFETY: no recibe nada; sin ventana al frente devuelve nulo, que no coincide con ninguna.
+    let front = windows.iter().find(|w| w.handle == unsafe { GetForegroundWindow() });
+    let area = |w: &&Window| i64::from(w.rect.right - w.rect.left) * i64::from(w.rect.bottom - w.rect.top);
+    let window = front
+        .filter(|w| games.contains(&w.pid))
+        .or_else(|| windows.iter().filter(|w| games.contains(&w.pid)).max_by_key(area))
+        .or(front)?;
+    Some(((window.rect.left + window.rect.right) / 2, (window.rect.top + window.rect.bottom) / 2))
+}
+
+struct Process {
+    pid: u32,
+    parent: u32,
+    exe: String,
+}
+
+/// Los procesos que abrió Steam, directamente o a través de un lanzador, menos los suyos.
+fn opened_by(steam: u32, processes: &[Process]) -> HashSet<u32> {
+    let mut found = HashSet::from([steam]);
+    loop {
+        let before = found.len();
+        let children = processes.iter().filter(|p| found.contains(&p.parent) && !is_steams(&p.exe));
+        let children: Vec<_> = children.map(|p| p.pid).collect();
+        found.extend(children);
+        if found.len() == before {
+            found.remove(&steam);
+            return found;
+        }
+    }
+}
+
+/// La interfaz de Steam y su superposición también son procesos hijos suyos.
+fn is_steams(exe: &str) -> bool {
+    let exe = exe.to_lowercase();
+    exe.starts_with("steamwebhelper") || exe.starts_with("gameoverlayui")
+}
+
+fn processes() -> Vec<Process> {
+    let mut all = Vec::new();
+    // SAFETY: `entry` lleva su tamaño, como pide la API, y el handle se cierra aquí mismo.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return all;
+        }
+        let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(snapshot, &mut entry);
+        while more != 0 {
+            let name = entry.szExeFile.split(|&c| c == 0).next().unwrap_or_default();
+            all.push(Process {
+                pid: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                exe: String::from_utf16_lossy(name),
+            });
+            more = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    all
+}
+
+struct Window {
+    handle: HWND,
+    pid: u32,
+    rect: RECT,
+}
+
+/// Las ventanas visibles y sin minimizar.
+fn windows() -> Vec<Window> {
+    unsafe extern "system" fn add(handle: HWND, all: LPARAM) -> BOOL {
+        // SAFETY: `all` es el Vec de abajo, que vive hasta que `EnumWindows` termina; las demás aceptan cualquier ventana.
+        unsafe {
+            let (mut pid, mut rect) = (0, RECT::default());
+            if IsWindowVisible(handle) != 0 && IsIconic(handle) == 0 && GetWindowRect(handle, &mut rect) != 0 {
+                GetWindowThreadProcessId(handle, &mut pid);
+                (*(all as *mut Vec<Window>)).push(Window { handle, pid, rect });
+            }
+        }
+        1
+    }
+    let mut all = Vec::new();
+    // SAFETY: `add` sólo usa `all` mientras dura esta llamada.
+    unsafe { EnumWindows(Some(add), &raw mut all as LPARAM) };
+    all
 }
 
 fn process_exists(pid: u32) -> bool {
@@ -128,6 +240,21 @@ mod tests {
         assert_eq!(t.tick(STEP, |_| false), []);
         play(&mut t, 10);
         assert_eq!(t.tick(STEP, |_| false), [Ended { game: portal(90, 10.0), session: 10 }]);
+    }
+
+    #[test]
+    fn reconoce_los_procesos_del_juego_aunque_lo_abra_un_lanzador() {
+        let process = |pid, parent, exe: &str| Process { pid, parent, exe: exe.into() };
+        let all = [
+            process(31, 30, "Game-Win64-Shipping.exe"),
+            process(10, 1, "steam.exe"),
+            process(20, 10, "steamwebhelper.exe"),
+            process(21, 20, "SteamWebHelper.exe"),
+            process(22, 10, "gameoverlayui64.exe"),
+            process(30, 10, "launcher.exe"),
+            process(40, 1, "discord.exe"),
+        ];
+        assert_eq!(opened_by(10, &all), HashSet::from([30, 31]));
     }
 
     #[test]
