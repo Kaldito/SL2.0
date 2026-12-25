@@ -2208,7 +2208,9 @@
   .diary-scene-enter,
   .relic-vault-enter,
   .relic-rare::before,
-  .relic-rare-sheen {
+  .relic-rare-sheen,
+  .relic-mythic::before,
+  .relic-legend::before {
     animation: none;
   }
   .relic-dock-item,
@@ -2361,6 +2363,84 @@
     transparent 100%
   );
   animation: relic-glass-sheen 7.2s var(--ease-out-expo) 1s infinite;
+}
+
+/* Aura intensa Ember-Ámbar para logros míticos (1 – 5 %) */
+.relic-mythic {
+  border-color: oklch(0.86 0.185 58 / 98%);
+  box-shadow:
+    0 0 0 1px oklch(0.95 0.14 70 / 60%),
+    0 0 10px oklch(0.80 0.19 56 / 82%),
+    0 0 22px oklch(0.72 0.19 48 / 58%);
+}
+
+.relic-mythic::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, oklch(0.84 0.19 60 / 70%) 0%, oklch(0.72 0.19 46 / 32%) 52%, transparent 74%),
+    conic-gradient(
+      from 12deg,
+      transparent 0deg,
+      oklch(0.94 0.15 72 / 55%) 30deg,
+      transparent 65deg,
+      oklch(0.78 0.20 46 / 48%) 125deg,
+      transparent 165deg,
+      oklch(0.94 0.15 72 / 55%) 215deg,
+      transparent 255deg,
+      oklch(0.78 0.20 46 / 48%) 305deg,
+      transparent 360deg
+    );
+  filter: blur(5px);
+  animation: relic-aura-pulse 3.1s ease-in-out infinite;
+}
+
+.relic-mythic:hover {
+  border-color: oklch(0.94 0.15 66);
+  box-shadow:
+    0 0 0 1px oklch(0.98 0.10 74 / 78%),
+    0 0 12px oklch(0.84 0.19 58 / 92%),
+    0 0 26px oklch(0.72 0.19 48 / 72%);
+}
+
+/* Aura prismática Cobalt-Ember para logros leyenda (< 1 %) */
+.relic-legend {
+  border-color: oklch(0.88 0.15 292 / 96%);
+  box-shadow:
+    0 0 0 1px oklch(0.94 0.12 82 / 55%),
+    0 0 10px oklch(0.76 0.19 292 / 78%),
+    0 0 24px oklch(0.74 0.18 256 / 58%);
+}
+
+.relic-legend::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, oklch(0.80 0.18 292 / 64%) 0%, oklch(0.68 0.19 256 / 30%) 52%, transparent 76%),
+    conic-gradient(
+      from 0deg,
+      oklch(0.86 0.16 74 / 52%) 0deg,
+      oklch(0.80 0.18 292 / 56%) 95deg,
+      oklch(0.78 0.16 248 / 54%) 185deg,
+      oklch(0.82 0.14 178 / 48%) 270deg,
+      oklch(0.86 0.16 74 / 52%) 360deg
+    );
+  filter: blur(5.5px);
+  animation: relic-aura-pulse 2.8s ease-in-out infinite;
+}
+
+.relic-legend:hover {
+  border-color: oklch(0.95 0.11 292);
+  box-shadow:
+    0 0 0 1px oklch(0.98 0.08 82 / 74%),
+    0 0 12px oklch(0.82 0.19 292 / 90%),
+    0 0 28px oklch(0.76 0.18 256 / 70%);
 }
 
 /* ===== La Estela de Sesión (Notificación sin bordes al cerrar juego) ===== */

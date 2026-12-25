@@ -1,6 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArrowLeft, ArrowUpRight, Lock, Maximize2, Minimize2, Search, Sparkles, Target, Trophy, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Lock, Maximize2, Minimize2, Pin, Search, Sparkles, Target, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
@@ -33,17 +33,39 @@ export type AchievementTone = "ember" | "teal";
 
 const RARE_THRESHOLD = 10;
 const MYTHIC_THRESHOLD = 5;
+const LEGEND_THRESHOLD = 1;
 
-export const isRareAchievement = (a: Achievement) => a.unlocked && a.percent > 0 && a.percent < RARE_THRESHOLD;
-export const isMythicAchievement = (a: Achievement) => a.unlocked && a.percent > 0 && a.percent < MYTHIC_THRESHOLD;
+export const isRareAchievement = (a: Achievement) => a.unlocked && a.percent < RARE_THRESHOLD;
+export const isMythicAchievement = (a: Achievement) => a.unlocked && a.percent < MYTHIC_THRESHOLD;
+export const isLegendAchievement = (a: Achievement) => a.unlocked && a.percent < LEGEND_THRESHOLD;
+
+function relicAuraClass(a: Achievement): string {
+  if (isLegendAchievement(a)) return "relic-legend";
+  if (isMythicAchievement(a)) return "relic-mythic";
+  if (isRareAchievement(a)) return "relic-rare";
+  return "";
+}
 
 const describe = (a: Achievement) => a.description || (a.unlocked ? "" : "Logro oculto");
 
 function rarityLabel(a: Achievement): string {
-  if (a.percent > 0 && a.percent < MYTHIC_THRESHOLD) return `Mítico · ${num(a.percent)} %`;
-  if (a.percent > 0 && a.percent < RARE_THRESHOLD) return `Raro · ${num(a.percent)} %`;
+  if (a.percent < LEGEND_THRESHOLD) return `Leyenda · ${num(a.percent)} %`;
+  if (a.percent < MYTHIC_THRESHOLD) return `Mítico · ${num(a.percent)} %`;
+  if (a.percent < RARE_THRESHOLD) return `Raro · ${num(a.percent)} %`;
   return `${num(a.percent)} % de jugadores`;
 }
+
+/** Escala logarítmica para que 0.4 %, 4.6 % y 9 % se distingan visualmente en el espectro. */
+function spectrumPos(percent: number): number {
+  const clamped = Math.max(0, Math.min(100, percent));
+  return (Math.log10(1 + clamped) / Math.log10(101)) * 100;
+}
+
+const SPECTRUM_TICKS = [
+  { value: 1, pos: spectrumPos(1), label: "1 %" },
+  { value: 5, pos: spectrumPos(5), label: "5 %" },
+  { value: 10, pos: spectrumPos(10), label: "10 %" },
+] as const;
 
 /**
  * Cinta Magnética de Reliquias incrustada en la base de cada tarjeta de campaña:
@@ -224,7 +246,7 @@ export function RelicRibbon({
                     "relic-dock-item isolate relative block cursor-pointer rounded-none border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/70",
                     isHeroRelic ? "size-10" : variant === "main" ? "size-9" : "size-8",
                     rare
-                      ? "relic-rare"
+                      ? relicAuraClass(a)
                       : isHeroRelic
                         ? accentBorder
                         : "border-glass-rim hover:border-border-strong",
@@ -269,14 +291,62 @@ type VaultFilter = "all" | "unlocked" | "rare" | "pending";
 type VaultMode = "gallery" | "spectrum" | "dlc";
 
 const TIERS = [
-  { id: "mythic", title: "Míticos · < 5 %" },
-  { id: "rare", title: "Raros · 5 – 10 %" },
-  { id: "common", title: "Comunes · > 10 %" },
+  {
+    id: "legend",
+    shortLabel: "Leyenda",
+    title: "Leyenda · < 1 %",
+    barTrack: "bg-chart-4/22",
+    barFill: "bg-chart-4",
+    dot: "bg-chart-4",
+    text: "text-chart-4",
+    chip: "border-chart-4/45 bg-chart-4/14 text-chart-4",
+  },
+  {
+    id: "mythic",
+    shortLabel: "Míticos",
+    title: "Míticos · 1 – 5 %",
+    barTrack: "bg-ember/22",
+    barFill: "bg-ember",
+    dot: "bg-ember",
+    text: "text-ember-text",
+    chip: "border-ember/45 bg-ember-soft text-ember-text",
+  },
+  {
+    id: "rare",
+    shortLabel: "Raros",
+    title: "Raros · 5 – 10 %",
+    barTrack: "bg-teal/22",
+    barFill: "bg-teal",
+    dot: "bg-teal",
+    text: "text-teal-text",
+    chip: "border-teal/45 bg-teal-soft text-teal-text",
+  },
+  {
+    id: "common",
+    shortLabel: "Comunes",
+    title: "Comunes · ≥ 10 %",
+    barTrack: "bg-primary/20",
+    barFill: "bg-primary-text",
+    dot: "bg-primary-text",
+    text: "text-muted-foreground",
+    chip: "border-glass-rim bg-glass-surface text-muted-foreground",
+  },
 ] as const;
 
-function tierOf(a: Achievement): (typeof TIERS)[number]["id"] {
-  if (a.percent > 0 && a.percent < MYTHIC_THRESHOLD) return "mythic";
-  if (a.percent > 0 && a.percent < RARE_THRESHOLD) return "rare";
+type Tier = (typeof TIERS)[number];
+type TierId = Tier["id"];
+
+const TIER_BY_ID: Record<TierId, Tier> = {
+  legend: TIERS[0],
+  mythic: TIERS[1],
+  rare: TIERS[2],
+  common: TIERS[3],
+};
+
+function tierOf(a: Achievement): TierId {
+  if (a.percent < LEGEND_THRESHOLD) return "legend";
+  if (a.percent < MYTHIC_THRESHOLD) return "mythic";
+  if (a.percent < RARE_THRESHOLD) return "rare";
   return "common";
 }
 
@@ -292,31 +362,45 @@ function dlcGroups(achievements: Achievement[]) {
 const VaultIcon = memo(function VaultIcon({
   achievement: a,
   active,
+  pinned,
+  showFrontier,
   tone,
-  onSelect,
+  onHover,
+  onPin,
 }: {
   achievement: Achievement;
   active: boolean;
+  pinned: boolean;
+  showFrontier?: boolean;
   tone: AchievementTone;
-  onSelect: (id: string) => void;
+  onHover: (id: string) => void;
+  onPin: (id: string) => void;
 }) {
   const rare = isRareAchievement(a);
+  const aura = relicAuraClass(a);
   return (
-    <li>
+    <li className={cn(showFrontier && "relative")}>
+      {showFrontier && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-1.5 -left-[4.5px] w-px bg-border-strong/90"
+        />
+      )}
       <button
         type="button"
+        data-vault-icon-id={a.id}
         aria-label={[a.name, describe(a), a.unlocked_at ? shortDay(a.unlocked_at) : undefined, rarityLabel(a)]
           .filter(Boolean)
           .join(". ")}
         aria-pressed={active}
-        onPointerEnter={() => onSelect(a.id)}
-        onFocus={() => onSelect(a.id)}
-        onClick={() => onSelect(a.id)}
+        onPointerEnter={() => onHover(a.id)}
+        onFocus={() => onHover(a.id)}
+        onClick={() => onPin(a.id)}
         className={cn(
           "isolate relative block size-11 cursor-pointer group-data-expanded/vault:size-14 rounded-none border bg-muted transition-[transform,border-color,box-shadow] duration-140 ease-[var(--ease-out-expo)] hover:scale-108 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none",
           rare
             ? cn(
-                "relic-rare",
+                aura,
                 active &&
                   (tone === "ember"
                     ? "[box-shadow:0_0_0_1px_var(--ember),0_0_16px_oklch(0.785_0.162_72/58%)]"
@@ -338,6 +422,15 @@ const VaultIcon = memo(function VaultIcon({
             className={cn("size-full object-cover", !a.unlocked && "opacity-70 grayscale")}
           />
           {rare && <span aria-hidden="true" className="relic-rare-sheen" />}
+          {pinned && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute top-0.5 left-0.5 size-1.5 rounded-full shadow-xs",
+                tone === "ember" ? "bg-ember" : "bg-teal",
+              )}
+            />
+          )}
           {!a.unlocked && (
             <span
               aria-hidden="true"
@@ -376,8 +469,10 @@ export function AchievementVault({
   const [filter, setFilter] = useState<VaultFilter>("all");
   const dlcs = useMemo(() => dlcGroups(achievements), [achievements]);
   const [mode, setMode] = useState<VaultMode>(dlcs.length > 1 ? "dlc" : "gallery");
+  const [activeTier, setActiveTier] = useState<TierId | null>(null);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(initialId ?? achievements[0]?.id ?? null);
+  const [pinnedId, setPinnedId] = useState<string | null>(initialId ?? null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   /** Alto de la tarjeta al expandirla: reserva su hueco para que la página no salte detrás del modal. */
   const [cardHeight, setCardHeight] = useState<number>();
@@ -392,10 +487,25 @@ export function AchievementVault({
   const scrollRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
+  const changeMode = useCallback((next: VaultMode) => {
+    setMode(next);
+    if (next !== "spectrum") setActiveTier(null);
+  }, []);
+
+  const handleHover = useCallback((id: string) => {
+    setHoveredId(id);
+  }, []);
+
+  const handlePin = useCallback((id: string) => {
+    setPinnedId((prev) => (prev === id ? null : id));
+    setHoveredId(id);
+  }, []);
+
   const toggleExpanded = (next: boolean) => {
     const apply = () => {
       flushSync(() => {
         if (next) setCardHeight(cardRef.current?.offsetHeight);
+        else setActiveTier(null);
         setExpanded(next);
       });
       toggleRef.current?.focus({ preventScroll: true });
@@ -438,47 +548,172 @@ export function AchievementVault({
     return { all: achievements.length, unlocked, rare, pending };
   }, [achievements]);
 
+  /** Ranking global de rareza dentro del juego (#1 = más raro) + destacados para el inspector expandido. */
+  const { rarityRankById, rarestUnlocked, easiestPending, tierStats } = useMemo(() => {
+    const byRarity = [...achievements].sort((a, b) => a.percent - b.percent);
+    const rankMap = new Map<string, number>();
+    byRarity.forEach((a, i) => rankMap.set(a.id, i + 1));
+
+    let rarest: Achievement | null = null;
+    let easiest: Achievement | null = null;
+    for (const a of achievements) {
+      if (a.unlocked) {
+        if (!rarest || a.percent < rarest.percent) rarest = a;
+      } else {
+        if (!easiest || a.percent > easiest.percent) easiest = a;
+      }
+    }
+
+    const stats = TIERS.map((tier) => {
+      let total = 0;
+      let unlocked = 0;
+      for (const a of achievements) {
+        if (tierOf(a) === tier.id) {
+          total += 1;
+          if (a.unlocked) unlocked += 1;
+        }
+      }
+      return {
+        ...tier,
+        total,
+        unlocked,
+        pct: total > 0 ? (unlocked / total) * 100 : 0,
+      };
+    }).filter((t) => t.total > 0);
+
+    return { rarityRankById: rankMap, rarestUnlocked: rarest, easiestPending: easiest, tierStats: stats };
+  }, [achievements]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = achievements.filter((a) => {
       if (filter === "unlocked" && !a.unlocked) return false;
       if (filter === "rare" && !isRareAchievement(a)) return false;
       if (filter === "pending" && a.unlocked) return false;
+      if (mode === "spectrum" && activeTier && tierOf(a) !== activeTier) return false;
       if (q && !a.name.toLowerCase().includes(q) && !a.description.toLowerCase().includes(q)) return false;
       return true;
     });
     // Al filtrar por «Por conseguir», mostrar primero los más probables (mayor % global).
     return filter === "pending" ? [...list].sort((a, b) => b.percent - a.percent) : list;
-  }, [achievements, filter, query]);
+  }, [achievements, activeTier, filter, mode, query]);
 
   // El conteo es sobre todo el juego: con el filtro «Conseguidos» siempre daría 100 %.
   const sections = useMemo(() => {
-    const groups: readonly { id: string | number; title: string }[] = mode === "dlc" ? dlcs : TIERS;
+    const groups: readonly { id: string | number; title: string }[] =
+      mode === "dlc" ? dlcs : activeTier ? TIERS.filter((t) => t.id === activeTier) : TIERS;
     const groupOf = mode === "dlc" ? (a: Achievement) => a.group : tierOf;
     return groups
       .map((group) => {
         const all = achievements.filter((a) => groupOf(a) === group.id);
+        let items = filtered.filter((a) => groupOf(a) === group.id);
+        // En modo Espectro: conseguidos primero (de más raro a más común) │ pendientes (de más raro a más común).
+        if (mode === "spectrum") {
+          items = [...items].sort((a, b) => {
+            if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
+            return a.percent - b.percent;
+          });
+        }
+        const firstPending = mode === "spectrum" ? items.findIndex((a) => !a.unlocked) : -1;
         return {
           ...group,
-          items: filtered.filter((a) => groupOf(a) === group.id),
+          items,
+          frontierIndex: firstPending > 0 ? firstPending : -1,
           total: all.length,
           unlocked: all.filter((a) => a.unlocked).length,
         };
       })
       .filter((g) => g.items.length > 0);
-  }, [achievements, dlcs, filtered, mode]);
+  }, [achievements, activeTier, dlcs, filtered, mode]);
 
+  const activeId = pinnedId ?? hoveredId;
   const inspected = useMemo(
-    () => filtered.find((a) => a.id === selectedId) ?? filtered[0] ?? achievements[0],
-    [achievements, filtered, selectedId],
+    () => filtered.find((a) => a.id === activeId) ?? filtered[0] ?? achievements[0],
+    [achievements, activeId, filtered],
+  );
+  const isInspectedPinned = Boolean(inspected && pinnedId === inspected.id);
+  const inspectedTier = inspected ? TIER_BY_ID[tierOf(inspected)] : TIERS[3];
+  const inspectedRank = inspected ? rarityRankById.get(inspected.id) ?? 1 : 1;
+
+  const jumpToAchievement = useCallback(
+    (target: Achievement) => {
+      if (filter === "unlocked" && !target.unlocked) setFilter("all");
+      if (filter === "pending" && target.unlocked) setFilter("all");
+      if (filter === "rare" && !isRareAchievement(target)) setFilter("all");
+      if (activeTier && tierOf(target) !== activeTier) setActiveTier(null);
+      if (query) setQuery("");
+      setPinnedId(target.id);
+      setHoveredId(target.id);
+      requestAnimationFrame(() => {
+        const btn = scrollRef.current?.querySelector<HTMLButtonElement>(
+          `button[data-vault-icon-id="${CSS.escape(target.id)}"]`,
+        );
+        btn?.scrollIntoView?.({ block: "nearest" });
+      });
+    },
+    [activeTier, filter, query],
+  );
+
+  const handleGridKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      const container = scrollRef.current;
+      if (!container) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (!activeEl?.dataset.vaultIconId) return;
+
+      const buttons = [...container.querySelectorAll<HTMLButtonElement>("button[data-vault-icon-id]")];
+      const idx = buttons.indexOf(activeEl as HTMLButtonElement);
+      if (idx < 0) return;
+
+      let nextBtn: HTMLButtonElement | undefined;
+      if (e.key === "ArrowRight") {
+        nextBtn = buttons[Math.min(buttons.length - 1, idx + 1)];
+      } else if (e.key === "ArrowLeft") {
+        nextBtn = buttons[Math.max(0, idx - 1)];
+      } else {
+        const cur = activeEl.getBoundingClientRect();
+        const dir = e.key === "ArrowDown" ? 1 : -1;
+        const candidates = buttons
+          .map((btn) => ({ btn, rect: btn.getBoundingClientRect() }))
+          .filter(({ rect }) => (dir === 1 ? rect.top > cur.top + 4 : rect.top < cur.top - 4));
+        if (candidates.length > 0) {
+          const nearestRowDist = Math.min(...candidates.map(({ rect }) => Math.abs(rect.top - cur.top)));
+          const sameRow = candidates.filter(({ rect }) => Math.abs(Math.abs(rect.top - cur.top) - nearestRowDist) < 10);
+          sameRow.sort((a, b) => Math.abs(a.rect.left - cur.left) - Math.abs(b.rect.left - cur.left));
+          nextBtn = sameRow[0]?.btn;
+        }
+      }
+
+      if (nextBtn && nextBtn !== activeEl) {
+        e.preventDefault();
+        nextBtn.focus();
+        nextBtn.scrollIntoView?.({ block: "nearest" });
+        const nextId = nextBtn.dataset.vaultIconId;
+        if (nextId) {
+          setHoveredId(nextId);
+          setPinnedId((prev) => (prev !== null ? nextId : null));
+        }
+      }
+    },
+    [],
   );
 
   const ratio = achievements.length > 0 ? (counts.unlocked / achievements.length) * 100 : 0;
   const accentText = tone === "ember" ? "text-ember-text" : "text-teal-text";
   const accentBar = tone === "ember" ? "bg-ember" : "bg-teal";
 
-  const renderIcon = (a: Achievement) => (
-    <VaultIcon key={a.id} achievement={a} active={inspected?.id === a.id} tone={tone} onSelect={setSelectedId} />
+  const renderIcon = (a: Achievement, showFrontier = false) => (
+    <VaultIcon
+      key={a.id}
+      achievement={a}
+      active={inspected?.id === a.id}
+      pinned={pinnedId === a.id}
+      showFrontier={showFrontier}
+      tone={tone}
+      onHover={handleHover}
+      onPin={handlePin}
+    />
   );
 
   const filterPills: { id: VaultFilter; label: string; count: number }[] = [
@@ -542,7 +777,7 @@ export function AchievementVault({
                 <button
                   type="button"
                   aria-pressed={mode === "dlc"}
-                  onClick={() => setMode("dlc")}
+                  onClick={() => changeMode("dlc")}
                   className={cn(
                     "cursor-pointer rounded-4xl px-2.5 py-1 type-caption font-medium transition-colors duration-140",
                     mode === "dlc" ? "bg-glass-lens text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -554,7 +789,7 @@ export function AchievementVault({
               <button
                 type="button"
                 aria-pressed={mode === "gallery"}
-                onClick={() => setMode("gallery")}
+                onClick={() => changeMode("gallery")}
                 className={cn(
                   "cursor-pointer rounded-4xl px-2.5 py-1 type-caption font-medium transition-colors duration-140",
                   mode === "gallery" ? "bg-glass-lens text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -565,7 +800,7 @@ export function AchievementVault({
               <button
                 type="button"
                 aria-pressed={mode === "spectrum"}
-                onClick={() => setMode("spectrum")}
+                onClick={() => changeMode("spectrum")}
                 className={cn(
                   "inline-flex cursor-pointer items-center gap-1 rounded-4xl px-2.5 py-1 type-caption font-medium transition-colors duration-140",
                   mode === "spectrum" ? "bg-glass-lens text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -641,11 +876,90 @@ export function AchievementVault({
           </div>
         </div>
 
+        {/* Barra de distribución del Espectro (sólo en modo expandido + Espectro): clic en un tramo filtra esa banda */}
+        {expanded && mode === "spectrum" && tierStats.length > 0 && (
+          <div
+            role="group"
+            aria-label="Distribución del espectro"
+            className="flex flex-col gap-1.5 rounded-2xl border border-glass-rim/65 bg-background/22 px-3 py-2"
+          >
+            <div className="flex h-2 w-full gap-1">
+              {tierStats.map((tier) => {
+                const selected = activeTier === tier.id;
+                const dimmed = activeTier !== null && !selected;
+                return (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`${tier.shortLabel}: ${tier.unlocked} de ${tier.total} conseguidos`}
+                    title={`${tier.title} — ${tier.unlocked} de ${tier.total}`}
+                    onClick={() => setActiveTier((prev) => (prev === tier.id ? null : tier.id))}
+                    style={{ flexGrow: tier.total }}
+                    className={cn(
+                      "relative min-w-5 cursor-pointer overflow-hidden rounded-4xl transition-opacity duration-160 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none",
+                      tier.barTrack,
+                      dimmed ? "opacity-35 hover:opacity-70" : "opacity-100",
+                      selected && "ring-1 ring-foreground/65",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn("block h-full rounded-4xl transition-[width] duration-240 ease-[var(--ease-out-expo)]", tier.barFill)}
+                      style={{ width: `${tier.pct}%` }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                {tierStats.map((tier) => {
+                  const selected = activeTier === tier.id;
+                  return (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setActiveTier((prev) => (prev === tier.id ? null : tier.id))}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] tabular-nums transition-opacity duration-140 focus-visible:underline focus-visible:outline-none",
+                        selected
+                          ? "font-medium text-foreground"
+                          : activeTier !== null
+                            ? "text-subtle-foreground opacity-55 hover:opacity-90"
+                            : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <span aria-hidden="true" className={cn("size-1.5 rounded-full", tier.dot)} />
+                      <span>{tier.shortLabel}</span>
+                      <span className="text-subtle-foreground">
+                        {tier.unlocked}/{tier.total}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {activeTier && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTier(null)}
+                  className="cursor-pointer type-caption text-subtle-foreground hover:text-foreground"
+                >
+                  Ver todo el espectro
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Cuerpo dividido: Galería/Espectro con scroll interno contenido + Inspector de Reliquia */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[1fr_250px] group-data-expanded/vault:grid-cols-[1fr_250px] group-data-expanded/vault:grid-rows-[minmax(0,1fr)] lg:group-data-expanded/vault:grid-cols-[1fr_320px]">
           {/* `will-change-transform`: capa propia; sin ella el scroll repinta la galería en cada frame. */}
           <div
             ref={scrollRef}
+            onPointerLeave={() => setHoveredId(null)}
+            onKeyDown={handleGridKeyDown}
             className="h-[214px] overflow-y-auto will-change-transform group-data-expanded/vault:h-full rounded-2xl border border-glass-rim/65 bg-background/25 p-3"
           >
             {filtered.length === 0 ? (
@@ -655,31 +969,44 @@ export function AchievementVault({
               </div>
             ) : mode === "gallery" ? (
               <ul aria-label="Lista de logros" className="flex flex-wrap gap-2">
-                {filtered.map(renderIcon)}
+                {filtered.map((a) => renderIcon(a))}
               </ul>
             ) : (
               <div className="space-y-3.5">
-                {sections.map((group) => (
-                  <section key={group.id} aria-label={group.title} className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <h3
-                        className={cn(
-                          "type-eyebrow",
-                          group.id === "mythic" ? accentText : "text-muted-foreground",
-                        )}
-                      >
-                        {group.title}
-                      </h3>
-                      <span className="font-mono text-[11px] text-subtle-foreground tabular-nums">
-                        <span className="font-medium text-foreground">{group.unlocked}</span> de {group.total} ·{" "}
-                        {num((group.unlocked / group.total) * 100)} %
-                      </span>
-                    </div>
-                    <ul aria-label={group.title} className="flex flex-wrap gap-2">
-                      {group.items.map(renderIcon)}
-                    </ul>
-                  </section>
-                ))}
+                {sections.map((group) => {
+                  const tier = mode === "spectrum" ? TIER_BY_ID[group.id as TierId] : null;
+                  const sectionPct = group.total > 0 ? (group.unlocked / group.total) * 100 : 0;
+                  return (
+                    <section key={group.id} aria-label={group.title} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className={cn("type-eyebrow", tier ? tier.text : "text-muted-foreground")}>
+                          {group.title}
+                        </h3>
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono text-[11px] text-subtle-foreground tabular-nums">
+                            <span className="font-medium text-foreground">{group.unlocked}</span> de {group.total} ·{" "}
+                            {num(sectionPct)} %
+                          </span>
+                          <div
+                            aria-hidden="true"
+                            className="hidden h-1.5 w-16 overflow-hidden rounded-4xl bg-foreground/14 ring-1 ring-inset ring-glass-rim sm:block"
+                          >
+                            <div
+                              className={cn(
+                                "h-full rounded-4xl transition-[width] duration-240 ease-[var(--ease-out-expo)]",
+                                tier ? tier.barFill : accentBar,
+                              )}
+                              style={{ width: `${sectionPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <ul aria-label={group.title} className="flex flex-wrap gap-2">
+                        {group.items.map((a, idx) => renderIcon(a, idx === group.frontierIndex))}
+                      </ul>
+                    </section>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -696,7 +1023,7 @@ export function AchievementVault({
                     className={cn(
                       "isolate relative size-14 shrink-0 rounded-none border bg-muted",
                       isRareAchievement(inspected)
-                        ? "relic-rare"
+                        ? relicAuraClass(inspected)
                         : inspected.unlocked
                           ? tone === "ember"
                             ? "border-ember/55"
@@ -713,16 +1040,56 @@ export function AchievementVault({
                       {isRareAchievement(inspected) && <span aria-hidden="true" className="relic-rare-sheen" />}
                     </span>
                   </div>
-                  <div className="min-w-0 space-y-1">
-                    <p className="type-eyebrow text-subtle-foreground">
-                      {inspected.unlocked
-                        ? inspected.unlocked_at
-                          ? shortDay(inspected.unlocked_at)
-                          : "Conseguido"
-                        : "Por conseguir"}
-                    </p>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="truncate type-eyebrow text-subtle-foreground">
+                        {inspected.unlocked
+                          ? inspected.unlocked_at
+                            ? shortDay(inspected.unlocked_at)
+                            : "Conseguido"
+                          : "Por conseguir"}
+                      </p>
+                      {isInspectedPinned && (
+                        <button
+                          type="button"
+                          aria-label="Soltar logro fijado"
+                          title="Fijado · Clic para soltar"
+                          onClick={() => setPinnedId(null)}
+                          className={cn(
+                            "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-4xl border px-1.5 py-0.5 font-mono text-[10px] font-medium transition-colors duration-140",
+                            tone === "ember"
+                              ? "border-ember/40 bg-ember-soft text-ember-text hover:border-ember/70"
+                              : "border-teal/40 bg-teal-soft text-teal-text hover:border-teal/70",
+                          )}
+                        >
+                          <Pin className="size-2.5" aria-hidden="true" />
+                          <span>Fijado</span>
+                        </button>
+                      )}
+                    </div>
                     <h3 className="line-clamp-2 type-subhead text-foreground">{inspected.name}</h3>
                   </div>
+                </div>
+
+                {/* Chips contextuales: banda del espectro, ranking en el juego y DLC */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-4xl border px-2 py-0.5 font-mono text-[10px] font-medium",
+                      inspectedTier.chip,
+                    )}
+                  >
+                    <span aria-hidden="true" className={cn("size-1.5 rounded-full", inspectedTier.dot)} />
+                    {inspectedTier.shortLabel}
+                  </span>
+                  <span className="inline-flex items-center rounded-4xl border border-glass-rim bg-glass-surface px-2 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                    #{inspectedRank} más raro de {achievements.length}
+                  </span>
+                  {dlcs.length > 1 && (
+                    <span className="inline-flex max-w-full truncate rounded-4xl border border-glass-rim bg-glass-surface px-2 py-0.5 font-mono text-[10px] text-subtle-foreground">
+                      {inspected.group === 0 ? "Juego base" : inspected.group_name || "Contenido adicional"}
+                    </span>
+                  )}
                 </div>
 
                 <p className="line-clamp-3 type-caption text-muted-foreground group-data-expanded/vault:line-clamp-none">
@@ -730,24 +1097,102 @@ export function AchievementVault({
                 </p>
               </div>
 
-              {/* Barra de rareza global */}
+              {/* Destacados del espectro (sólo en modo expandido para aprovechar el espacio vertical) */}
+              {(rarestUnlocked || easiestPending) && (
+                <div className="hidden flex-col gap-2 border-t border-glass-rim/50 pt-3 group-data-expanded/vault:flex">
+                  {rarestUnlocked && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToAchievement(rarestUnlocked)}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-glass-rim/70 bg-glass-surface/60 p-2 text-left transition-colors duration-140 hover:border-border-strong hover:bg-accent/55 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none"
+                    >
+                      <img
+                        src={rarestUnlocked.icon}
+                        alt=""
+                        className="size-8 shrink-0 border border-glass-rim object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="type-eyebrow text-subtle-foreground">Tu reliquia más rara</p>
+                        <p className="truncate type-caption font-medium text-foreground">{rarestUnlocked.name}</p>
+                      </div>
+                      <span className={cn("shrink-0 font-mono text-[11px] font-medium tabular-nums", accentText)}>
+                        {num(rarestUnlocked.percent)} %
+                      </span>
+                    </button>
+                  )}
+                  {easiestPending && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToAchievement(easiestPending)}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-glass-rim/70 bg-glass-surface/60 p-2 text-left transition-colors duration-140 hover:border-border-strong hover:bg-accent/55 focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none"
+                    >
+                      <img
+                        src={easiestPending.icon}
+                        alt=""
+                        className="size-8 shrink-0 border border-glass-rim object-cover opacity-75 grayscale"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="type-eyebrow text-subtle-foreground">Siguiente más alcanzable</p>
+                        <p className="truncate type-caption font-medium text-foreground">{easiestPending.name}</p>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                        {num(easiestPending.percent)} %
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Escala logarítmica de rareza global con umbrales 1 %, 5 % y 10 % */}
               <div className="space-y-1.5 border-t border-glass-rim/60 pt-2.5">
                 <div className="flex items-center justify-between gap-2 type-caption tabular-nums">
                   <span className="text-subtle-foreground">Rareza global</span>
                   <span
                     className={cn(
                       "font-mono text-[11px] font-medium",
-                      isRareAchievement(inspected) ? accentText : "text-foreground",
+                      isRareAchievement(inspected) ? inspectedTier.text : "text-foreground",
                     )}
                   >
                     {num(inspected.percent)} %
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted/90">
+                <div className="relative h-2 w-full rounded-4xl bg-muted/90">
                   <div
-                    className={cn("h-full rounded-4xl transition-[width] duration-240 ease-[var(--ease-out-expo)]", accentBar)}
-                    style={{ width: `${Math.max(2, Math.min(100, inspected.percent))}%` } as CSSProperties}
+                    className={cn(
+                      "h-full rounded-4xl transition-[width] duration-240 ease-[var(--ease-out-expo)]",
+                      inspectedTier.barFill,
+                    )}
+                    style={{ width: `${Math.max(3, spectrumPos(inspected.percent))}%` } as CSSProperties}
                   />
+                  {SPECTRUM_TICKS.map((tick) => (
+                    <span
+                      key={tick.value}
+                      aria-hidden="true"
+                      style={{ left: `${tick.pos}%` }}
+                      className="pointer-events-none absolute inset-y-0 w-px bg-background/75"
+                    />
+                  ))}
+                  <span
+                    aria-hidden="true"
+                    style={{ left: `${Math.max(2, Math.min(98, spectrumPos(inspected.percent)))}%` }}
+                    className="pointer-events-none absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-background bg-foreground shadow-xs transition-[left] duration-240 ease-[var(--ease-out-expo)]"
+                  />
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="relative h-3.5 font-mono text-[9px] text-subtle-foreground tabular-nums"
+                >
+                  <span className="absolute left-0">0 %</span>
+                  {SPECTRUM_TICKS.map((tick) => (
+                    <span
+                      key={tick.value}
+                      style={{ left: `${tick.pos}%` }}
+                      className="absolute -translate-x-1/2"
+                    >
+                      {tick.label}
+                    </span>
+                  ))}
+                  <span className="absolute right-0">100 %</span>
                 </div>
               </div>
             </aside>

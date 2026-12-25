@@ -479,3 +479,92 @@ test("cuando un juego tiene 0 logros conseguidos muestra los próximos objetivos
   expect(within(vault).queryByRole("button", { name: "Por DLC" })).toBeNull();
   expect(within(vault).getByRole("list", { name: "Lista de logros" })).toBeTruthy();
 });
+
+test("el modo Espectro ordena por rareza, agrupa Leyenda (< 1 % incl. 0 %), filtra desde la barra, fija con clic y navega con flechas", async () => {
+  const ach = (id: string, name: string, unlocked: boolean, percent: number, group = 0, group_name = "") => ({
+    id,
+    name,
+    description: `Desc ${name}`,
+    icon: `https://icons.example/${id}.jpg`,
+    percent,
+    unlocked,
+    unlocked_at: unlocked ? 1_700_000_000 : null,
+    group,
+    group_name,
+  });
+
+  mockIPC((cmd) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_achievements") {
+      return [
+        ach("c1", "Comun 60", true, 60),
+        ach("m2", "Mitico 4", true, 4.2, 1, "DLC Extra"),
+        ach("m1", "Mitico 2", true, 1.8),
+        ach("l0", "Leyenda 0", false, 0),
+        ach("r1", "Raro 7", false, 7.5),
+        ach("c2", "Comun 85", false, 85),
+      ];
+    }
+  });
+
+  render(<Profile games={games} picks={[{ appid: 400, status: "main" }]} completedHours={10} />);
+
+  const main = screen.getByRole("group", { name: "Principal" });
+  fireEvent.click(await within(main).findByRole("button", { name: /Abrir bóveda de logros de Portal/ }));
+  const vault = await screen.findByRole("region", { name: "Bóveda de logros de Portal" });
+
+  // Cambiar a Espectro.
+  fireEvent.click(within(vault).getByRole("button", { name: /Espectro/ }));
+
+  // 0 % cae en Leyenda (< 1 %).
+  expect(within(vault).getByRole("region", { name: /Leyenda/ }).textContent).toContain("0 de 1");
+
+  // En Míticos, ordena del más raro (1.8 %) al menos raro (4.2 %), aunque vinieran al revés.
+  const mythicButtons = within(within(vault).getByRole("list", { name: /Míticos/ })).getAllByRole("button");
+  expect(mythicButtons.map((b) => b.getAttribute("aria-label"))).toEqual([
+    expect.stringContaining("Mitico 2"),
+    expect.stringContaining("Mitico 4"),
+  ]);
+
+  // La barra de distribución sólo aparece en modo expandido, donde permite filtrar por banda.
+  expect(within(vault).queryByRole("group", { name: "Distribución del espectro" })).toBeNull();
+  fireEvent.click(within(vault).getByRole("button", { name: "Expandir bóveda" }));
+  const modal = await screen.findByRole("dialog", { name: "Bóveda de logros de Portal" });
+  const spectrumBar = within(modal).getByRole("group", { name: "Distribución del espectro" });
+  fireEvent.click(within(spectrumBar).getByRole("button", { name: /Raros: 0 de 1 conseguidos/ }));
+  expect(within(modal).queryByRole("region", { name: /Míticos/ })).toBeNull();
+  expect(within(modal).getByRole("region", { name: /Raros/ })).toBeTruthy();
+  fireEvent.click(within(spectrumBar).getByRole("button", { name: "Ver todo el espectro" }));
+  expect(within(modal).getByRole("region", { name: /Míticos/ })).toBeTruthy();
+
+  // Fijar con clic protege el inspector frente a hovers accidentales; soltar restaura el hover.
+  const inspector = within(modal).getByLabelText("Detalle del logro");
+  const m2Btn = within(modal).getByRole("button", { name: /Mitico 4/ });
+  const c1Btn = within(modal).getByRole("button", { name: /Comun 60/ });
+  fireEvent.click(m2Btn);
+  expect(inspector.textContent).toContain("Mitico 4");
+  expect(inspector.textContent).toContain("#3 más raro de 6");
+  expect(inspector.textContent).toContain("DLC Extra");
+
+  fireEvent.pointerEnter(c1Btn);
+  expect(inspector.textContent).toContain("Mitico 4");
+
+  // Flechas del teclado mueven el foco y actualizan la selección.
+  m2Btn.focus();
+  fireEvent.keyDown(m2Btn, { key: "ArrowLeft" });
+  expect(document.activeElement).toBe(
+    within(within(modal).getByRole("list", { name: /Míticos/ })).getByRole("button", { name: /Mitico 2/ }),
+  );
+  expect(inspector.textContent).toContain("Mitico 2");
+
+  // Soltar el pin devuelve el control al hover.
+  fireEvent.click(within(inspector).getByRole("button", { name: "Soltar logro fijado" }));
+  fireEvent.pointerEnter(c1Btn);
+  expect(inspector.textContent).toContain("Comun 60");
+
+  // En los destacados del inspector expandido se puede saltar directo a "Tu reliquia más rara" y "Siguiente más alcanzable".
+  fireEvent.click(within(inspector).getByRole("button", { name: /Siguiente más alcanzable/ }));
+  expect(inspector.textContent).toContain("Comun 85");
+  fireEvent.click(within(inspector).getByRole("button", { name: /Tu reliquia más rara/ }));
+  expect(inspector.textContent).toContain("Mitico 2");
+});
