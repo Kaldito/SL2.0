@@ -1,6 +1,6 @@
 # Aviso de privacidad de SL2.0
 
-Última actualización: 24 de diciembre de 2026.
+Última actualización: 26 de diciembre de 2026.
 
 SL2.0 es una app de escritorio gratuita para ver tu biblioteca de Steam. **SL2.0 no está afiliada, patrocinada ni respaldada por Valve Corporation ni por Steam.** Steam y el logotipo de Steam son marcas registradas de Valve Corporation en Estados Unidos y otros países.
 
@@ -24,6 +24,7 @@ Sólo si pulsas **Unirme con Steam** en la pestaña Usuarios:
 - La **fecha en que te uniste** y la de tu **último inicio de sesión** en el servidor.
 - Los **juegos que elijas en las pestañas Descubrir y Biblioteca**: el número de cada juego en Steam (su appid), si es tu juego principal, el secundario, uno que terminaste o uno que vetaste, si estás volviendo a jugar uno que ya terminaste, si marcaste que aún no terminas uno que ya pasó tu meta de horas, si marcaste uno como fuera de juego (que no se puede terminar), si marcaste que volverías a jugar uno, y la fecha del último cambio. Si vuelves a jugar uno que ya terminaste o que ya pasó tu meta, también la meta de horas que le pongas a esa vuelta, las horas jugadas que tenías en Steam al empezarla y la fecha en que la empezaste.
 - La **calificación** (de 0.5 a 5 estrellas) y la **reseña** que escribas, si escribes una, de cada vez que termines un juego (hasta 20 por juego), con la fecha en que lo terminaste (la que tú pongas, o la marca de que no la recuerdas junto con la fecha en que lo registraste), cuántas horas jugaste esa vez, la meta que tenía esa vuelta y si también la publicaste en Steam. Puedes corregirlas, agregar otras veces y borrar una desde la pestaña Perfil. Se borran todas si desmarcas el juego como terminado o lo vetas (si lo vuelves a jugar, se conservan); si la publicaste en Steam, al desmarcarlo la app también la borra de Steam.
+- Los **juegos de consola** que agregues a tu Diario: el número del juego en IGDB (un catálogo de videojuegos), su nombre, su portada, la consola en la que lo jugaste y, de cada vez que lo terminaste (hasta 20 por juego y consola), tu calificación, tu reseña si escribes una y la fecha en que lo terminaste, o la marca de que no la recuerdas junto con la fecha en que lo registraste. Los escribes tú: la app no se conecta a tus cuentas de PlayStation, Xbox ni Nintendo. Puedes corregirlos y borrarlos desde la pestaña Perfil.
 - Un **historial de lo que haces en Descubrir**: qué juegos te sugirió la app, cuáles aceptaste, cambiaste, dejaste, terminaste o vetaste, cuándo pediste otro y cuándo cambiaste el filtro de juegos sin completar, y qué juegos elegiste como principal o secundario desde Biblioteca, cada uno con su fecha.
 
 Sólo si además te pones una **meta de juego** en la pestaña Perfil:
@@ -58,8 +59,11 @@ Como cualquier programa que usa internet, al conectarse la app le muestra tu **d
 
 - **Steam** (`steampowered.com` y `steamcommunity.com`), para iniciar y renovar tu sesión, unirte, publicar o borrar tus reseñas y pedir tus datos: tu nombre y tu avatar, tu biblioteca y la de tu familia de Steam, tus horas, tus logros y qué juegos y DLC tienes. Tus logros y tus DLC no se guardan en nuestro servidor.
 - **La red de imágenes de Steam** (`steamstatic.com`), para mostrar portadas, iconos de logros y avatares, incluidos los de otros usuarios de SL2.0.
+- **La red de imágenes de IGDB** (`images.igdb.com`), de Twitch, para mostrar las portadas de los juegos de consola: al buscarlos, en tu Diario y en el de otros usuarios. No le mandamos tu SteamID ni tus datos de Steam.
 - **GitHub** (`github.com`), donde se publica SL2.0. Cada vez que se abre la ventana principal, la app consulta ahí si hay una versión nueva; por ahora no se puede desactivar. Sólo si aceptas actualizar, descarga de ahí el instalador. Este aviso también se abre desde GitHub. No le mandamos tu SteamID ni tus datos de Steam.
 - **Nuestro servidor** (`sl2.sl2-server.workers.dev`), alojado en Cloudflare, sólo desde que te unes. Cloudflare recibe tu IP con cada conexión; nosotros no la guardamos en la base de datos.
+
+Cuando buscas un juego de consola, nuestro servidor le pasa a **IGDB** (`api.igdb.com`) el texto que escribiste y la consola que elegiste, sin decirle quién busca ni desde qué IP. No guardamos tus búsquedas.
 
 ## Para qué los usamos
 
@@ -67,7 +71,7 @@ Para mostrar tu nombre y tu avatar en la lista de usuarios de SL2.0, que sólo v
 
 Junto con tu nombre y tu avatar, la app de los demás usuarios que se unieron recibe tu **SteamID**, aunque no compartas tu perfil. La lista no lo muestra, pero quien lo obtenga puede abrir con él tu perfil de Steam y ver lo que ahí tengas público.
 
-Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados, vetados, los que aún no terminas, los que están fuera de juego y los que volverías a jugar), tus calificaciones y reseñas de cada vez que terminaste un juego (con su fecha, sus horas y su meta) y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor.
+Si activas **Compartir mi perfil**, los usuarios que también se unieron pueden abrir tu perfil en la pestaña Usuarios y ver tu biblioteca, tus horas jugadas, tu meta, los juegos que elegiste (principal, secundario, terminados, vetados, los que aún no terminas, los que están fuera de juego y los que volverías a jugar), tus calificaciones y reseñas de cada vez que terminaste un juego (con su fecha, sus horas y su meta), los juegos de consola de tu Diario y tu historial en Descubrir. Si lo apagas, dejan de verlos. No los usamos para publicidad, no los vendemos y no los compartimos con nadie más que el proveedor que aloja el servidor. A IGDB sólo le llega el texto de tus búsquedas de juegos de consola, sin tu identidad.
 
 ## Dónde se guardan
 

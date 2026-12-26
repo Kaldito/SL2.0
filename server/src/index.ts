@@ -9,6 +9,9 @@ export interface Env {
   TOKEN_SECRET: string;
   /** Cuántas escrituras puede hacer cada usuario (`[[ratelimits]]` en wrangler.toml), para que nadie llene la D1. */
   WRITES: RateLimit;
+  /** La app registrada en dev.twitch.tv con la que se busca en IGDB. Sin ellos, sólo falla la búsqueda de juegos de consola. */
+  TWITCH_CLIENT_ID?: string;
+  TWITCH_CLIENT_SECRET?: string;
 }
 
 const STEAM_OPENID = "https://steamcommunity.com/openid/login";
@@ -34,6 +37,9 @@ export default {
     if ((req.method === "PUT" || req.method === "DELETE") && url.pathname === "/profile") return share(req, env);
     if ((req.method === "GET" || req.method === "PUT") && url.pathname === "/playtime") return playtime(req, env);
     if (req.method === "PUT" && url.pathname === "/goal") return setGoal(req, env);
+    if (req.method === "GET" && url.pathname === "/console/search") return searchConsole(req, env, url.searchParams);
+    const consoleRun = url.pathname.match(/^\/console(?:\/(\d+))?$/);
+    if (consoleRun && (consoleRun[1] ? ["PUT", "DELETE"] : ["GET", "POST"]).includes(req.method)) return consoles(req, env, consoleRun[1]);
     const other = url.pathname.match(/^\/users\/(\d{17})$/);
     if (req.method === "GET" && other) return sharedProfile(req, env, other[1]);
     return new Response("no encontrado", { status: 404 });
@@ -355,6 +361,144 @@ async function rate(req: Request, env: Env, appid: string) {
   return Response.json(results);
 }
 
+// Las mismas que `CONSOLES` en src/lib/console.ts de la app. Los números son plataformas de IGDB: la consola y las anteriores que corre.
+const CONSOLES: Record<string, number[]> = {
+  ps5: [167, 48], // PS5, PS4
+  xbox: [169, 49, 12, 11], // Series X|S, One, 360, Xbox
+  switch2: [508, 130], // Switch 2, Switch
+};
+const isConsole = (c: unknown): c is string => typeof c === "string" && Object.hasOwn(CONSOLES, c);
+
+/** El `image_id` de una portada en IGDB. Nunca una URL: la app de otros usuarios la carga al ver un perfil compartido. */
+const isCover = (c: unknown): c is string => typeof c === "string" && /^[a-z0-9_]{1,64}$/i.test(c);
+
+/** Cada vez que terminó un juego de consola, de la más vieja a la más nueva (sin fecha va primero, como en `picksOf`). */
+const consolesOf = (env: Env, steamid: string) =>
+  env.DB.prepare(
+    `SELECT id, igdb_id, console, name, cover, rating, review, finished_at, undated FROM console_playthroughs
+     WHERE steam_id = ?1 ORDER BY undated DESC, finished_at, id`,
+  ).bind(steamid);
+
+/**
+ * `GET /console` da cada vez que terminó un juego de consola; `POST` agrega una (`{ igdb_id, console, name, cover?, ...Verdict }`), y
+ * `PUT` (`Verdict`) y `DELETE /console/<id>` la editan y la borran. Todos responden con la lista completa.
+ */
+async function consoles(req: Request, env: Env, id?: string) {
+  if (id && !Number.isSafeInteger(Number(id))) return new Response("juego inválido", { status: 400 });
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  if (req.method !== "GET") {
+    const limited = await throttle(env, steamid);
+    if (limited) return limited;
+  }
+  if (req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM console_playthroughs WHERE steam_id = ?1 AND id = ?2").bind(steamid, Number(id)).run();
+  } else if (req.method !== "GET") {
+    const body = await req
+      .json<Verdict & { igdb_id?: unknown; console?: unknown; name?: unknown; cover?: unknown }>()
+      .catch(() => null);
+    const verdict = parseVerdict(body);
+    if (!verdict || (verdict.finishedAt === null && !verdict.undated)) return new Response("calificación inválida", { status: 400 });
+    if (id) {
+      await env.DB.prepare(
+        `UPDATE console_playthroughs SET rating = ?3, review = ?4, finished_at = COALESCE(?5, finished_at), undated = ?6
+         WHERE steam_id = ?1 AND id = ?2`,
+      )
+        .bind(steamid, Number(id), verdict.rating, verdict.review, verdict.finishedAt, verdict.undated)
+        .run();
+    } else {
+      const { igdb_id, console, cover = null } = body!;
+      const name = typeof body!.name === "string" ? body!.name.trim() : "";
+      // Los id de IGDB también caben en 32 bits.
+      if (!isAppid(igdb_id) || !isConsole(console) || !name || name.length > 500 || !(cover === null || isCover(cover))) {
+        return new Response("juego inválido", { status: 400 });
+      }
+      const count = await env.DB.prepare(
+        "SELECT count(*) AS n FROM console_playthroughs WHERE steam_id = ?1 AND igdb_id = ?2 AND console = ?3",
+      )
+        .bind(steamid, igdb_id, console)
+        .first<number>("n");
+      if ((count ?? 0) >= MAX_PLAYTHROUGHS) return new Response("no se puede agregar otra vez", { status: 409 });
+      await env.DB.prepare(
+        `INSERT INTO console_playthroughs (steam_id, igdb_id, console, name, cover, rating, review, finished_at, undated)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      )
+        .bind(
+          steamid,
+          igdb_id,
+          console,
+          name,
+          cover,
+          verdict.rating,
+          verdict.review,
+          verdict.finishedAt ?? Math.floor(Date.now() / 1000),
+          verdict.undated,
+        )
+        .run();
+    }
+  }
+  const { results } = await consolesOf(env, steamid).all();
+  return Response.json(results);
+}
+
+// shortcut: cada instancia del Worker pide su propio token y Twitch sólo mantiene vivos 25; si llega a haber tantas, guardarlo en la D1.
+let twitchToken: { value: string; expires: number } | undefined;
+
+async function twitchAuth(id: string, secret: string) {
+  if (twitchToken && twitchToken.expires > Date.now()) return twitchToken.value;
+  const body = new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "client_credentials" });
+  const res = await fetch("https://id.twitch.tv/oauth2/token", { method: "POST", body });
+  if (!res.ok) throw new Error(`Twitch respondió ${res.status} al pedir el token`);
+  const { access_token, expires_in } = await res.json<{ access_token: string; expires_in: number }>();
+  // Un minuto de margen, para no usarlo justo al caducar.
+  twitchToken = { value: access_token, expires: Date.now() + (expires_in - 60) * 1000 };
+  return access_token;
+}
+
+/** Lo más largo que se le pasa a la búsqueda de IGDB. */
+const MAX_QUERY = 100;
+
+/** `GET /console/search?console=<consola>&q=<texto>`: hasta 20 juegos de IGDB. Pasa por aquí porque IGDB pide un secreto. */
+async function searchConsole(req: Request, env: Env, params: URLSearchParams) {
+  const console_ = params.get("console");
+  // Lo que en la consulta de IGDB cierra la cadena o la instrucción.
+  const q = (params.get("q") ?? "").replace(/["\\;]/g, " ").trim().slice(0, MAX_QUERY);
+  if (!isConsole(console_) || !q) return new Response("búsqueda inválida", { status: 400 });
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  // IGDB acepta 4 peticiones por segundo entre todos: que nadie se las acabe con un script.
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const { TWITCH_CLIENT_ID: id, TWITCH_CLIENT_SECRET: secret } = env;
+  if (!id || !secret) return new Response("la búsqueda no está configurada", { status: 503 });
+
+  const ask = async () =>
+    fetch("https://api.igdb.com/v4/games", {
+      method: "POST",
+      headers: { "Client-ID": id, Authorization: `Bearer ${await twitchAuth(id, secret)}` },
+      body: `search "${q}"; fields name, cover.image_id, first_release_date; where platforms = (${CONSOLES[console_]}) & version_parent = null; limit 20;`,
+    });
+  let res = await ask();
+  if (res.status === 401) {
+    twitchToken = undefined;
+    res = await ask();
+  }
+  if (!res.ok) {
+    console.error(`IGDB respondió ${res.status}`);
+    // Nunca su 401: la app lo tomaría por un token nuestro rechazado y sacaría al usuario.
+    return new Response("IGDB no respondió", { status: res.status === 429 ? 429 : 502 });
+  }
+  const games = await res.json<{ id: number; name: string; cover?: { image_id: string }; first_release_date?: number }[]>();
+  return Response.json(
+    games.map((g) => ({
+      igdb_id: g.id,
+      name: g.name,
+      cover: isCover(g.cover?.image_id) ? g.cover.image_id : null,
+      year: g.first_release_date == null ? null : new Date(g.first_release_date * 1000).getUTCFullYear(),
+    })),
+  );
+}
+
 /** Lo que se puede hacer en Descubrir y en Biblioteca; los mismos nombres que `Action` en `src/Discover.tsx` de la app. */
 const ACTIONS = [
   "suggest", // la app sugirió `appid`
@@ -540,8 +684,14 @@ async function sharedProfile(req: Request, env: Env, steamid: string) {
     .bind(steamid)
     .first<{ completed_hours: number; games: string }>();
   if (!row) return Response.json(null);
-  const [picks, actions] = await env.DB.batch([picksOf(env, steamid), historyOf(env, steamid)]);
-  return Response.json({ completed_hours: row.completed_hours, games: JSON.parse(row.games), picks: picks.results, actions: actions.results });
+  const [picks, actions, console] = await env.DB.batch([picksOf(env, steamid), historyOf(env, steamid), consolesOf(env, steamid)]);
+  return Response.json({
+    completed_hours: row.completed_hours,
+    games: JSON.parse(row.games),
+    picks: picks.results,
+    actions: actions.results,
+    console: console.results,
+  });
 }
 
 /** El SteamID64 si Steam confirma que firmó esta respuesta para nuestro `return_to`; si no, `null`. */
