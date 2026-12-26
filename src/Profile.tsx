@@ -11,6 +11,7 @@ import { ProfileHero, type SteamProfile } from "@/components/profile/profile-her
 import { type LoggedAction, VisualChronicle } from "@/components/profile/visual-chronicle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { emitBrandPulse } from "@/lib/brand-pulse";
+import type { ConsoleRun } from "@/lib/console";
 import type { Game } from "@/lib/games";
 import type { Playtime } from "@/lib/goals";
 import { type Pick, resolveSlot } from "@/lib/picks";
@@ -23,7 +24,7 @@ type ProfileProps = {
   picks: Pick[] | null | undefined;
   completedHours: number;
   /** El perfil de otro usuario, con lo que compartió. Sin esto es el tuyo y se lo pide a Steam y al servidor. */
-  other?: { profile: SteamProfile; actions: LoggedAction[] };
+  other?: { profile: SteamProfile; actions: LoggedAction[]; console: ConsoleRun[] };
   onAmbientAppChange?: (appid: number | null) => void;
   onOpenDiscover?: () => void;
   onOpenLibrary?: () => void;
@@ -61,6 +62,7 @@ export function Profile({
   const [profile, setProfile] = useState<SteamProfile>();
   const [error, setError] = useState<string>();
   const [actions, setActions] = useState<LoggedAction[] | null>();
+  const [consoleRuns, setConsoleRuns] = useState<ConsoleRun[] | null>();
   const [achievements, setAchievements] = useState<AchievementsByGame>({});
   const [spotlight, setSpotlight] = useState<{ appid: number; tone: SpotlightTone } | null>(null);
 
@@ -91,6 +93,7 @@ export function Profile({
       setActions([]);
       setError(String(e));
     });
+    invoke<ConsoleRun[] | null>("get_console").then(setConsoleRuns, (e) => setError(String(e)));
   }, [other]);
 
   useEffect(() => {
@@ -279,7 +282,9 @@ export function Profile({
             games={games}
             picks={picks}
             other={Boolean(other)}
+            consoleRuns={other?.console ?? consoleRuns}
             onPicksChange={other ? undefined : onPicksChange}
+            onConsoleChange={other ? undefined : setConsoleRuns}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />

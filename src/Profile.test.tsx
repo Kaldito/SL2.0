@@ -318,6 +318,116 @@ test("desde Diario y Veredictos edita, borra y agrega una vez que terminó un ju
   );
 });
 
+/** Bloodborne, terminado una vez en PS5 el 10 de marzo de 2024. Su `id` repite el de la vez de Portal 2, que es de otra tabla. */
+const bloodborne = {
+  id: 4,
+  igdb_id: 7334,
+  console: "ps5" as const,
+  name: "Bloodborne",
+  cover: "co1rba",
+  rating: 5,
+  review: "Difícil",
+  finished_at: noon("2024-03-10"),
+  undated: false,
+};
+
+test("el Diario mezcla los juegos de consola con los de Steam sin sumarlos a completados", async () => {
+  const calls: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_actions") return [];
+    if (cmd === "get_console") return [bloodborne];
+    if (cmd === "get_art") throw new Error("a Steam no se le pide arte de consola");
+    if (cmd === "edit_console" || cmd === "delete_console") {
+      calls.push([cmd, args]);
+      return cmd === "delete_console" ? [] : [bloodborne];
+    }
+  });
+  render(<Profile games={games} picks={[finishedOnce]} completedHours={10} onPicksChange={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
+
+  const march = await screen.findByRole("region", { name: "marzo de 2024" });
+  await within(march).findByText("Bloodborne");
+  expect(within(march).getByText("PS5")).toBeTruthy();
+  const items = within(march).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[1].querySelector("img")!.src).toBe("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1rba.jpg");
+  expect(screen.getByLabelText("Resumen de tu biblioteca").textContent).toMatch(/1\s*completado/);
+
+  // Aunque el `id` se repita, al desplegar uno no se despliega el otro.
+  fireEvent.click(within(items[1]).getByRole("button", { expanded: false }));
+  expect(within(march).getAllByRole("button", { expanded: true })).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Editar Bloodborne" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Guardar" }));
+  await vi.waitFor(() =>
+    expect(calls.at(-1)).toEqual([
+      "edit_console",
+      { id: 4, verdict: { rating: 5, review: "Difícil", finished_at: bloodborne.finished_at, undated: false } },
+    ]),
+  );
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // Es la única vez, y aun así se puede borrar.
+  fireEvent.click(screen.getByRole("button", { name: "Editar Bloodborne" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Borrar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sí, borrar esta vez" }));
+  await vi.waitFor(() => expect(calls.at(-1)).toEqual(["delete_console", { id: 4 }]));
+  await vi.waitFor(() => expect(screen.queryByText("Bloodborne")).toBeNull());
+  expect(screen.getByRole("button", { name: "Editar Portal 2" })).toBeTruthy();
+});
+
+test("busca un juego de consola y lo agrega al Diario vacío", async () => {
+  const calls: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "get_profile") return { name: "Gordon", avatar: "" };
+    if (cmd === "get_actions" || cmd === "get_console") return [];
+    if (cmd === "search_console") {
+      calls.push(args);
+      return [{ igdb_id: 7334, name: "Bloodborne", cover: "co1rba", year: 2015 }];
+    }
+    if (cmd === "add_console") {
+      calls.push(args);
+      return [bloodborne];
+    }
+  });
+  render(<Profile games={games} picks={[]} completedHours={10} onPicksChange={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
+  fireEvent.click(screen.getByRole("button", { name: "Agregar de consola" }));
+
+  const search = await screen.findByLabelText("Buscar juego de consola");
+  fireEvent.click(screen.getByRole("radio", { name: "Switch 2" }));
+  fireEvent.change(search, { target: { value: "blood" } });
+  fireEvent.change(search, { target: { value: "bloodborne " } });
+  fireEvent.click(await screen.findByRole("button", { name: /Bloodborne/ }));
+  // Espera a que deje de escribir: sólo buscó una vez.
+  expect(calls).toEqual([{ console: "switch2", query: "bloodborne" }]);
+
+  expect(await screen.findByText(/terminado en Switch 2/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "5 estrellas" }));
+  fireEvent.click(screen.getByRole("radio", { name: "No lo recuerdo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+  await vi.waitFor(() =>
+    expect(calls.at(-1)).toEqual({
+      game: { igdb_id: 7334, console: "switch2", name: "Bloodborne", cover: "co1rba" },
+      verdict: { rating: 5, review: null, finished_at: null, undated: true },
+    }),
+  );
+  expect(await screen.findByRole("region", { name: "marzo de 2024" })).toBeTruthy();
+});
+
+test("los juegos de consola de otro usuario se ven sin poder agregarlos ni editarlos", async () => {
+  mockIPC(() => []);
+  const other = { profile: { name: "Alyx", avatar: "" }, actions: [], console: [bloodborne] };
+  render(<Profile games={[]} picks={[]} completedHours={10} other={other} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
+  expect(await screen.findByText("Bloodborne")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Editar|Agregar/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Veredictos" }));
+  expect(screen.getByRole("button", { name: "Bloodborne (PS5) — 5 estrellas" })).toBeTruthy();
+});
+
 test("sin juego principal muestra el Portal vacío y permite invocar al Oráculo", async () => {
   mockIPC((cmd) => {
     if (cmd === "get_profile") return { name: "Gordon", avatar: "https://avatars.example/gordon.jpg" };

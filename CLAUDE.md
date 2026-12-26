@@ -43,7 +43,7 @@ pnpm run deploy     # wrangler deploy a Cloudflare (`pnpm deploy` a secas es un 
 pnpm wrangler d1 execute sl2 --local --file schema.sql   # crea la tabla en la D1 local (--remote en producción)
 ```
 
-Los secretos del Worker (`STEAM_API_KEY`, `TOKEN_SECRET`) van en `server/.dev.vars` para `wrangler dev` (ignorado por git) y con `pnpm wrangler secret put <NOMBRE>` en producción. Nunca en `wrangler.toml`: el repo es público.
+Los secretos del Worker (`STEAM_API_KEY`, `TOKEN_SECRET` y, para buscar en IGDB, `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` de una app de dev.twitch.tv) van en `server/.dev.vars` para `wrangler dev` (ignorado por git) y con `pnpm wrangler secret put <NOMBRE>` en producción. Nunca en `wrangler.toml`: el repo es público.
 
 Todavía no hay linter configurado.
 
@@ -74,6 +74,7 @@ Todavía no hay linter configurado.
   - La app abre `steamcommunity.com/openid/login` en una ventana `openid` y, con `on_navigation`, atrapa la redirección a `<server>/openid/return` sin cargarla. Rust le manda esos parámetros a `POST /login`, y el Worker los verifica con Steam (`check_authentication`) antes de crear el usuario. La app nunca le manda al servidor el token ni las cookies de Steam.
   - El Worker devuelve un token HMAC `<steamid>.<caducidad>.<firma>` que Rust guarda en `server-token` (`server-token-dev` en debug, para no borrar el de la app instalada; directorio de datos de la app) y manda en `GET /users`. Con un 401, Rust lo borra y la app vuelve a ofrecer unirse.
   - `SERVER` en `src-tauri/src/lib.rs` apunta a `wrangler dev` en debug y al Worker publicado en release.
+  - Juegos de consola del Diario: van en `console_playthroughs` y `/console`, aparte de `picks` (que es sólo de Steam), y se buscan en IGDB a través del Worker (`/console/search`). En el frontend `src/lib/console.ts` los convierte en `Game` y `Pick` con `appid` e `id` negativos, que nunca deben salir hacia Rust ni el servidor. No cuentan en Biblioteca, Descubrir ni «completados».
   - `PRIVACY.md` es el aviso de privacidad que exigen los términos de la Steam Web API (la app lo abre desde la pestaña Usuarios). Si el servidor empieza a guardar otros datos de Steam o cambia de país, hay que actualizarlo **antes** de desplegar. La D1 se creó en Estados Unidos (`--location=enam`), que es lo que dice el aviso.
   - La app no debe parecer respaldada por Valve: el nombre no lleva "Steam" y la UI muestra "no está afiliada con Valve ni con Steam".
   - Hay versiones viejas de la app instaladas llamando a la API: no romper endpoints existentes, y desplegar el Worker antes de publicar la versión de la app que lo usa.

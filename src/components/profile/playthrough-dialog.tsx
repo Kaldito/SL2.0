@@ -13,21 +13,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { type ConsoleRun, CONSOLES } from "@/lib/console";
 import type { Game } from "@/lib/games";
 import { dayOf, type FinishedWhen, type Pick, type Playthrough, resolveFinished } from "@/lib/picks";
 
-/** Una vez que terminó `game`; sin `entry` se agrega otra. */
-export type PlaythroughTarget = { game: Game; pick: Pick; entry?: Playthrough };
+/** Una vez que terminó `game`; sin `entry` se agrega otra. `pick` falta si es un juego de consola que aún no está en el Diario. */
+export type PlaythroughTarget = { game: Game; pick?: Pick; entry?: Playthrough };
 
 /** Edita, agrega o borra una de las veces que terminó un juego ya calificado, sin tocar su estado ni su vuelta en curso. */
 export function PlaythroughDialog({
   target,
   onClose,
   onPicksChange,
+  onConsoleChange,
 }: {
   target: PlaythroughTarget | null;
   onClose: () => void;
   onPicksChange: (next: Pick[] | null) => void;
+  onConsoleChange?: (next: ConsoleRun[]) => void;
 }) {
   // Mientras se anima el cierre `target` ya es `null`: sigue mostrando el último.
   const [last, setLast] = useState(target);
@@ -45,6 +48,12 @@ export function PlaythroughDialog({
               onPicksChange(next);
               onClose();
             }}
+            onConsoleSaved={(next) => {
+              // `null`: el servidor ya no reconoce al usuario, igual que en los de Steam.
+              if (next) onConsoleChange?.(next);
+              else onPicksChange(null);
+              onClose();
+            }}
           />
         )}
       </DialogContent>
@@ -52,7 +61,16 @@ export function PlaythroughDialog({
   );
 }
 
-function PlaythroughForm({ game, pick, entry, onSaved }: PlaythroughTarget & { onSaved: (next: Pick[] | null) => void }) {
+function PlaythroughForm({
+  game,
+  pick,
+  entry,
+  onSaved,
+  onConsoleSaved,
+}: PlaythroughTarget & {
+  onSaved: (next: Pick[] | null) => void;
+  onConsoleSaved: (next: ConsoleRun[] | null) => void;
+}) {
   const [rating, setRating] = useState(entry?.rating ?? 0);
   const [review, setReview] = useState(entry?.review ?? "");
   const [when, setWhen] = useState<FinishedWhen>(
@@ -65,12 +83,32 @@ function PlaythroughForm({ game, pick, entry, onSaved }: PlaythroughTarget & { o
   const [error, setError] = useState<string>();
   const reviewId = useId();
   const finished = resolveFinished(when, entry);
+  // De consola se puede borrar la única: no está en Biblioteca para desmarcarla.
+  const deletable = entry && (game.console || pick!.history!.length > 1);
 
-  async function send(command: "save_playthrough" | "delete_playthrough", args: Record<string, unknown>) {
+  /** Guarda `verdict` o, sin él, borra esta vez. */
+  async function send(verdict?: Record<string, unknown>) {
     setError(undefined);
     setBusy(true);
     try {
-      onSaved(await invoke<Pick[] | null>(command, { appid: game.appid, id: entry?.id ?? null, ...args }));
+      if (game.console) {
+        // `consolePicks` pone el `id` en negativo.
+        const id = entry && -entry.id;
+        onConsoleSaved(
+          await (!verdict
+            ? invoke<ConsoleRun[] | null>("delete_console", { id })
+            : id
+              ? invoke<ConsoleRun[] | null>("edit_console", { id, verdict })
+              : invoke<ConsoleRun[] | null>("add_console", { game: game.console, verdict })),
+        );
+      } else {
+        const target = { appid: game.appid, id: entry?.id ?? null };
+        onSaved(
+          await (verdict
+            ? invoke<Pick[] | null>("save_playthrough", { ...target, verdict })
+            : invoke<Pick[] | null>("delete_playthrough", target)),
+        );
+      }
     } catch (e) {
       setError(String(e));
       setBusy(false);
@@ -82,7 +120,11 @@ function PlaythroughForm({ game, pick, entry, onSaved }: PlaythroughTarget & { o
       <DialogHeader>
         <DialogTitle className="pr-8 break-words">{game.name}</DialogTitle>
         <DialogDescription>
-          {entry ? "Edita esta vez que lo terminaste." : "Agrega otra vez que lo terminaste. No cambia tu partida en curso."}
+          {entry
+            ? "Edita esta vez que lo terminaste."
+            : game.console
+              ? `Agrégalo a tu Diario como terminado en ${CONSOLES[game.console.console]}.`
+              : "Agrega otra vez que lo terminaste. No cambia tu partida en curso."}
         </DialogDescription>
       </DialogHeader>
 
@@ -102,8 +144,8 @@ function PlaythroughForm({ game, pick, entry, onSaved }: PlaythroughTarget & { o
             className="w-full resize-none rounded-xl border border-input bg-background/65 px-3.5 py-2.5 type-body text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
           />
         </div>
-        {pick.steam && <p className="type-caption text-muted-foreground">La reseña que publicaste en Steam no cambia.</p>}
-        {entry && pick.history!.length < 2 && (
+        {pick?.steam && <p className="type-caption text-muted-foreground">La reseña que publicaste en Steam no cambia.</p>}
+        {entry && !deletable && (
           <p className="type-caption text-muted-foreground">
             Es la única vez que lo terminaste: para borrarla, usa «Desmarcar terminado» en Biblioteca.
           </p>
@@ -116,12 +158,12 @@ function PlaythroughForm({ game, pick, entry, onSaved }: PlaythroughTarget & { o
       </div>
 
       <DialogFooter>
-        {entry && pick.history!.length > 1 && (
+        {deletable && (
           <Button
             variant="destructive"
             disabled={busy}
             className="sm:mr-auto"
-            onClick={() => (confirming ? void send("delete_playthrough", {}) : setConfirming(true))}
+            onClick={() => (confirming ? void send() : setConfirming(true))}
           >
             <Trash2 data-icon="inline-start" />
             {confirming ? "Sí, borrar esta vez" : "Borrar"}
@@ -130,7 +172,7 @@ function PlaythroughForm({ game, pick, entry, onSaved }: PlaythroughTarget & { o
         <DialogClose render={<Button variant="outline" disabled={busy} />}>Cancelar</DialogClose>
         <Button
           disabled={!rating || !finished || busy}
-          onClick={() => void send("save_playthrough", { verdict: { rating, review: review.trim() || null, ...finished } })}
+          onClick={() => void send({ rating, review: review.trim() || null, ...finished })}
         >
           {entry ? "Guardar" : "Agregar"}
         </Button>

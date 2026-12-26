@@ -18,7 +18,7 @@ export const steamLogoUrl = (appid: number) => `${STEAM_CDN}/${appid}/logo.png`;
 export const posterCandidates = (appid: number) => candidates(appid, steamPosterUrl(appid), "poster");
 export const thumbnailCandidates = (appid: number) => candidates(appid, steamCapsuleUrl(appid), "capsule");
 export const heroCandidates = (appid: number) => candidates(appid, steamHeroUrl(appid), "hero");
-export const logoCandidates = (appid: number) => [steamLogoUrl(appid)];
+export const logoCandidates = (appid: number) => (appid < 0 ? [] : [steamLogoUrl(appid)]);
 
 type Art = Record<"poster" | "header" | "capsule" | "hero", string | null>;
 
@@ -27,7 +27,15 @@ const pendingArt = new Map<number, Promise<void>>();
 
 function candidates(appid: number, fixed: string, kind: keyof Art) {
   const art = knownArt.get(appid);
+  // De consola: Steam no tiene nada.
+  if (appid < 0) return art?.[kind] ? [art[kind]] : [];
   return [fixed, art?.[kind], steamHeaderUrl(appid), art?.header].filter((url) => url != null);
+}
+
+/** Guarda la portada de IGDB de un juego de consola (`consoleGame`), que también hace de banner. */
+export function registerCover(appid: number, cover: string | null) {
+  const url = cover && `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${cover}.jpg`;
+  knownArt.set(appid, { poster: url, header: null, capsule: url, hero: url });
 }
 
 /** Pide a la tienda el arte del juego, una vez por sesión; al resolverse, los candidatos ya lo incluyen. */

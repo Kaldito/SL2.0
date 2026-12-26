@@ -16,6 +16,7 @@ import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork } from "@/components/
 import { formatRunRoman, ratingEpithet, StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CONSOLES } from "@/lib/console";
 import { type Game, hours, num } from "@/lib/games";
 import { MAX_PLAYTHROUGHS, type Pick, type Playthrough, shortDay } from "@/lib/picks";
 import type { SpotlightTone } from "./campaign-stage";
@@ -264,6 +265,7 @@ export function GameDiary({
                                     Vuelta {formatRunRoman(run)}
                                   </Badge>
                                 )}
+                                {game.console && <Badge variant="outline">{CONSOLES[game.console.console]}</Badge>}
                                 {pick.steam && (
                                   <Badge variant="outline" className="hidden sm:inline-flex">
                                     En Steam

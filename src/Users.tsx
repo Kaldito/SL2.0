@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LoggedAction } from "@/components/profile/visual-chronicle";
+import type { ConsoleRun } from "@/lib/console";
 import type { Game } from "@/lib/games";
 import type { Pick } from "@/lib/picks";
 import { Profile } from "@/Profile";
@@ -10,7 +11,13 @@ import { Profile } from "@/Profile";
 type User = { steam_id: string; persona_name: string; avatar_url: string | null };
 
 /** Lo que otro usuario comparte al activar «Compartir mi perfil» en Ajustes. */
-type SharedProfile = { completed_hours: number; games: Game[]; picks: Pick[]; actions: LoggedAction[] };
+type SharedProfile = {
+  completed_hours: number;
+  games: Game[];
+  picks: Pick[];
+  actions: LoggedAction[];
+  console: ConsoleRun[];
+};
 
 /** El perfil de otro usuario, con sus completados según sus propias horas. */
 function UserProfile({ user, onBack }: { user: User; onBack: () => void }) {
@@ -35,7 +42,7 @@ function UserProfile({ user, onBack }: { user: User; onBack: () => void }) {
           games={shared.games}
           picks={shared.picks}
           completedHours={shared.completed_hours}
-          other={{ profile: { name: user.persona_name, avatar: user.avatar_url ?? "" }, actions: shared.actions }}
+          other={{ profile: { name: user.persona_name, avatar: user.avatar_url ?? "" }, actions: shared.actions, console: shared.console }}
         />
       ) : shared === null ? (
         <p className="type-body text-muted-foreground">{user.persona_name} todavía no comparte su perfil.</p>

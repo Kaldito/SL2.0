@@ -5,6 +5,7 @@ import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork } from "@/components/
 import { MonolithFoilLayers, PlaythroughList, ratingEpithet, StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CONSOLES } from "@/lib/console";
 import { type Game, num } from "@/lib/games";
 import { MAX_PLAYTHROUGHS, type Pick } from "@/lib/picks";
 import type { SpotlightTone } from "./campaign-stage";
@@ -114,7 +115,7 @@ export function VerdictWall({
                       <button
                         type="button"
                         aria-expanded={isSelected}
-                        aria-label={`${game.name} — ${num(rating)} estrellas`}
+                        aria-label={`${game.name}${game.console ? ` (${CONSOLES[game.console.console]})` : ""} — ${num(rating)} estrellas`}
                         onClick={() => setSelectedAppId((cur) => (cur === pick.appid ? null : pick.appid))}
                         className="relative block size-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/65"
                       >
@@ -156,8 +157,10 @@ export function VerdictWall({
                           <span className="line-clamp-2 type-label font-semibold leading-tight text-poster-fg">
                             {game.name}
                           </span>
-                          {pick.steam && (
-                            <span className="type-eyebrow text-[9px] text-poster-fg-muted">En Steam</span>
+                          {(pick.steam || game.console) && (
+                            <span className="type-eyebrow text-[9px] text-poster-fg-muted">
+                              {game.console ? CONSOLES[game.console.console] : "En Steam"}
+                            </span>
                           )}
                         </div>
                       </button>
@@ -245,9 +248,9 @@ function VerdictInspector({
                 {pick.rating >= 4.5 && <Sparkles data-icon="inline-start" />}
                 {num(pick.rating)} ★ · {ratingEpithet(pick.rating)}
               </Badge>
-              {pick.steam && (
+              {(pick.steam || game.console) && (
                 <Badge variant="outline" className="border-poster-pill-border bg-poster-pill text-poster-fg">
-                  En Steam
+                  {game.console ? CONSOLES[game.console.console] : "En Steam"}
                 </Badge>
               )}
             </div>
