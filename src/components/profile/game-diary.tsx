@@ -398,7 +398,7 @@ function DiaryExpandedScene({
     <div className="diary-scene-enter border-t border-border">
       {/* Cabecera cinematográfica con HeroBannerArtwork + GameLogoArtwork */}
       <div className="relative h-36 overflow-hidden sm:h-40">
-        <HeroBannerArtwork appid={pick.appid} className="scale-102" />
+        <HeroBannerArtwork appid={pick.appid} className="absolute inset-0 scale-102" />
         <div
           aria-hidden="true"
           className="absolute inset-0"

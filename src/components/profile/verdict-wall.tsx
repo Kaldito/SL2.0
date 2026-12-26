@@ -232,7 +232,7 @@ function VerdictInspector({
   return (
     <div className="diary-scene-enter overflow-hidden rounded-2xl border border-ember/30 bg-card/90 shadow-lg">
       <div className="relative h-36 overflow-hidden">
-        <HeroBannerArtwork appid={pick.appid} />
+        <HeroBannerArtwork appid={pick.appid} className="absolute inset-0" />
         <div
           aria-hidden="true"
           className="absolute inset-0"
