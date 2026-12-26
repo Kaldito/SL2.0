@@ -66,7 +66,8 @@ export function resolveFinished({ when, day }: FinishedWhen, original?: Playthro
   if (original && dayOf(original.finished_at) === day) return { finished_at: original.finished_at, undated: false };
   // Mediodía: que otra zona horaria no la mueva de día.
   const noon = Math.floor(new Date(`${day}T12:00`).getTime() / 1000);
-  if (!(noon > 0) || day > dayOf(now)) return null;
+  // Escrita a mano puede venir incompleta o no existir (`2025-12`, `2026-02-31`), y `Date` la acepta como otro día.
+  if (!(noon > 0) || dayOf(noon) !== day || day > dayOf(now)) return null;
   return { finished_at: Math.min(noon, now), undated: false };
 }
 

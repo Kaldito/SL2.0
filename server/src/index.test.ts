@@ -1,8 +1,10 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import Worker, { type Env, sign, verify, verifyOpenId } from "./index";
 
 const RETURN_TO = "https://api.example/openid/return";
 const ME = "76561198000000001";
+
+afterEach(() => vi.unstubAllGlobals());
 
 /** Lo que manda Steam al redirigir a `return_to`, emitido hace `ageMs`. */
 function steamResponse(ageMs = 0) {
@@ -91,11 +93,13 @@ async function worker(allowed: number, shared: { completed_hours: number; games:
   const env = {
     DB: db,
     TOKEN_SECRET: "secreto",
+    TWITCH_CLIENT_ID: "twitch-id",
+    TWITCH_CLIENT_SECRET: "twitch-secreto",
     WRITES: { limit: async ({ key }: { key: string }) => ({ success: writes.push(key) <= allowed }) },
   } as unknown as Env;
   const call = (method: string, path: string, body?: string) =>
     Worker.fetch(new Request(`https://api.example${path}`, { method, body, headers: { Authorization: `Bearer ${token}` } }) as never, env);
-  return { call, writes, bound };
+  return { call, writes, bound, env };
 }
 
 test("rechaza appids que no caben en un u32 antes de tocar la D1", async () => {
@@ -278,6 +282,7 @@ test("el perfil de otro usuario sólo se ve si lo comparte", async () => {
     games,
     picks: [{ action: "skip", appid: 570, created_at: 1 }],
     actions: [{ action: "skip", appid: 570, created_at: 1 }],
+    console: [{ action: "skip", appid: 570, created_at: 1 }],
   });
   expect(writes).toHaveLength(0);
   expect((await call("GET", "/users/123")).status).toBe(404);
@@ -333,4 +338,84 @@ test("lo jugado cada día se guarda por equipo y rechaza lo inválido", async ()
   const res = await call("GET", "/playtime");
   expect(Object.keys((await res.json()) as object)).toEqual(["goals", "played"]);
   expect(writes).toHaveLength(spent);
+});
+
+const bloodborne = { igdb_id: 7334, console: "ps5", name: "Bloodborne", cover: "co1rba", rating: 5, undated: true };
+
+test("un juego de consola exige una consola conocida, una portada de IGDB y una calificación con fecha", async () => {
+  const { call, bound, writes } = await worker(99);
+  for (const body of [
+    { ...bloodborne, igdb_id: 0 },
+    { ...bloodborne, console: "epic" },
+    { ...bloodborne, console: "toString" },
+    { ...bloodborne, name: "  " },
+    { ...bloodborne, name: "a".repeat(501) },
+    { ...bloodborne, cover: "https://otra.web/foto.jpg" },
+    { ...bloodborne, cover: "../foto" },
+    { ...bloodborne, rating: 6 },
+    { ...bloodborne, undated: false },
+    { ...bloodborne, played: 1.5 },
+    { ...bloodborne, played: -60 },
+    { ...bloodborne, played: 6_000_001 },
+    null,
+  ]) {
+    expect((await call("POST", "/console", JSON.stringify(body))).status).toBe(400);
+  }
+  expect((await call("POST", "/console", JSON.stringify(bloodborne))).status).toBe(200);
+  expect(bound.at(-2)).toEqual([ME, 7334, "ps5", "Bloodborne", "co1rba", 5, null, expect.any(Number), 1, null]);
+  expect((await call("POST", "/console", JSON.stringify({ ...bloodborne, cover: null }))).status).toBe(200);
+
+  const spent = writes.length;
+  expect((await call("GET", "/console")).status).toBe(200);
+  expect(writes).toHaveLength(spent);
+  expect((await call("POST", "/console/3", JSON.stringify(bloodborne))).status).toBe(404);
+  expect((await call("DELETE", "/console")).status).toBe(404);
+});
+
+test("de un juego de consola se guardan hasta 20 veces, y se edita o borra sólo la propia", async () => {
+  const full = await worker(99, null, 20);
+  expect((await full.call("POST", "/console", JSON.stringify(bloodborne))).status).toBe(409);
+
+  const { call, bound } = await worker(99);
+  const edit = { rating: 4, review: " Difícil ", finished_at: 1_700_000_000, played: 2130 };
+  expect((await call("PUT", "/console/3", JSON.stringify(edit))).status).toBe(200);
+  expect(bound.at(-2)).toEqual([ME, 3, 4, "Difícil", 1_700_000_000, 0, 2130]);
+  expect((await call("PUT", "/console/3", JSON.stringify({ rating: 4 }))).status).toBe(400);
+  expect((await call("DELETE", "/console/3")).status).toBe(200);
+  expect(bound.at(-2)).toEqual([ME, 3]);
+});
+
+test("la búsqueda limpia el texto, pide otro token si Twitch lo revocó y no deja pasar el 401 de IGDB", async () => {
+  const queries: string[] = [];
+  let tokens = 0;
+  let rejected = 1;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: `t${++tokens}`, expires_in: 5000 });
+    queries.push(init.body as string);
+    if (rejected-- > 0) return new Response("", { status: 401 });
+    return Response.json([
+      { id: 7334, name: "Bloodborne", cover: { id: 1, image_id: "co1rba" }, first_release_date: 1427155200 },
+      { id: 8, name: "Sin portada" },
+    ]);
+  });
+  const { call, env } = await worker(99);
+  const res = await call("GET", `/console/search?console=ps5&q=${encodeURIComponent('blood"; where id = 1;\\')}`);
+  expect(await res.json()).toEqual([
+    { igdb_id: 7334, name: "Bloodborne", cover: "co1rba", year: 2015 },
+    { igdb_id: 8, name: "Sin portada", cover: null, year: null },
+  ]);
+  expect(tokens).toBe(2);
+  expect(queries[1]).toContain('search "blood   where id = 1";');
+  expect(queries[1]).toContain("platforms = (167,48)");
+  expect(queries[1]).toContain("game_type = (0,1,2,3,4,6,8,9,10,11,12)");
+
+  rejected = 2;
+  expect((await call("GET", "/console/search?console=xbox&q=halo")).status).toBe(502);
+
+  for (const bad of ["console=epic&q=halo", "console=ps5&q=", "console=ps5&q=%22", "console=ps5"]) {
+    expect((await call("GET", `/console/search?${bad}`)).status).toBe(400);
+  }
+  delete env.TWITCH_CLIENT_SECRET;
+  expect((await call("GET", "/console/search?console=ps5&q=halo")).status).toBe(503);
+  expect((await (await worker(0)).call("GET", "/console/search?console=ps5&q=halo")).status).toBe(429);
 });

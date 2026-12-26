@@ -11,7 +11,7 @@ use steamlibrary_core::{
     profile::{self, Profile},
     reviews,
     sessions::{self, Ended, Slot, Tracker},
-    users::{self, LoggedAction, Pick, Shared, SharedProfile, User, Verdict},
+    users::{self, ConsoleGame, ConsoleMatch, ConsoleRun, LoggedAction, Pick, Shared, SharedProfile, User, Verdict},
 };
 use std::{
     path::PathBuf,
@@ -263,7 +263,10 @@ async fn get_profile(app: AppHandle, session: State<'_, SteamSession>) -> Result
 #[tauri::command]
 async fn get_achievements(app: AppHandle, session: State<'_, SteamSession>, appid: u32) -> Result<Vec<Achievement>, String> {
     let s = live_session(&app, &session).await?;
-    achievements::fetch(&s, appid).await.map_err(|e| e.to_string())
+    achievements::fetch(&s, appid).await.map_err(|e| {
+        log::warn!("no se pudieron cargar los logros de {appid}: {e}");
+        e.to_string()
+    })
 }
 
 /// Las imágenes de un juego en la tienda, para cuando la URL fija del CDN no existe.
@@ -426,6 +429,56 @@ async fn delete_playthrough(
 ) -> Result<Option<Vec<Pick>>, String> {
     let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
     forget_rejected(&app, users::delete_playthrough(SERVER, &token, appid, id).await)
+}
+
+/// Cada vez que el usuario terminó un juego de consola. `None` si todavía no se unió.
+#[tauri::command]
+async fn get_console(app: AppHandle, session: State<'_, SteamSession>) -> Result<Option<Vec<ConsoleRun>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::console(SERVER, &token).await)
+}
+
+/// Agrega una vez que se terminó un juego de consola. Devuelve todas.
+#[tauri::command]
+async fn add_console(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    game: ConsoleGame,
+    verdict: Verdict,
+) -> Result<Option<Vec<ConsoleRun>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::add_console(SERVER, &token, &game, &verdict).await)
+}
+
+/// Edita una de las veces que se terminó un juego de consola. Devuelve todas.
+#[tauri::command]
+async fn edit_console(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    id: i64,
+    verdict: Verdict,
+) -> Result<Option<Vec<ConsoleRun>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::edit_console(SERVER, &token, id, &verdict).await)
+}
+
+/// Borra una de las veces que se terminó un juego de consola. Devuelve todas.
+#[tauri::command]
+async fn delete_console(app: AppHandle, session: State<'_, SteamSession>, id: i64) -> Result<Option<Vec<ConsoleRun>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::delete_console(SERVER, &token, id).await)
+}
+
+/// Busca juegos de una consola en IGDB, a través del servidor. `None` si todavía no se unió.
+#[tauri::command]
+async fn search_console(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    console: String,
+    query: String,
+) -> Result<Option<Vec<ConsoleMatch>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::search_console(SERVER, &token, &console, &query).await)
 }
 
 /// Empieza una vuelta de un juego principal o secundario con su propia meta de horas; `playtime`, las horas totales (en
@@ -985,7 +1038,7 @@ pub fn run() {
         })
         .manage(SteamSession::default())
         .manage(PlaySessions::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, set_goal_toast, close_session_toast, close_goal_toast, #[cfg(debug_assertions)] preview_session_toast, #[cfg(debug_assertions)] preview_goal_toast])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, get_console, add_console, edit_console, delete_console, search_console, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, set_goal_toast, close_session_toast, close_goal_toast, #[cfg(debug_assertions)] preview_session_toast, #[cfg(debug_assertions)] preview_goal_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

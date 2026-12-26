@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpen, FileText, Plus, RotateCw, Search, Sparkles, Star, X } from "lucide-react";
+import { BookOpen, FileText, Gamepad2, Plus, RotateCw, Search, Sparkles, Star, X } from "lucide-react";
 import { cn } from "cn";
 import { PosterArtwork } from "@/components/library/game-artwork";
 import { Badge } from "@/components/ui/badge";
@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { consolePicks, type ConsoleRun, CONSOLES } from "@/lib/console";
 import { type Game, num } from "@/lib/games";
 import { MAX_PLAYTHROUGHS, type Pick } from "@/lib/picks";
 import type { SpotlightTone } from "./campaign-stage";
+import { ConsoleSearchDialog } from "./console-search-dialog";
 import { buildDiaryEntries, GameDiary } from "./game-diary";
 import { PlaythroughDialog, type PlaythroughTarget } from "./playthrough-dialog";
 import { VerdictWall } from "./verdict-wall";
@@ -27,23 +29,29 @@ type YearFilter = "all" | "undated" | number;
 export function GameReviews({
   games,
   picks,
+  consoleRuns,
   other,
   onPicksChange,
+  onConsoleChange,
   onSpotlightChange,
   onSpotlightReset,
 }: {
   games: Game[];
   picks: Pick[] | null | undefined;
+  /** Los juegos de consola que terminó: salen mezclados con los de Steam. */
+  consoleRuns?: ConsoleRun[] | null;
   /** Es el perfil de otro usuario: los textos van en tercera persona y sin controles de edición. */
   other?: boolean;
   /** Sin esto (perfil ajeno) no se pueden editar ni agregar. */
   onPicksChange?: (next: Pick[] | null) => void;
+  onConsoleChange?: (next: ConsoleRun[]) => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
 }) {
   const [view, setView] = useState("diary");
   const [target, setTarget] = useState<PlaythroughTarget | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [consoleOpen, setConsoleOpen] = useState(false);
 
   // Filtros interactivos compartidos entre Diario y Veredictos
   const [yearFilter, setYearFilter] = useState<YearFilter>("all");
@@ -51,15 +59,20 @@ export function GameReviews({
   const [onlyReviewed, setOnlyReviewed] = useState(false);
   const [onlyReplays, setOnlyReplays] = useState(false);
 
+  const onConsole = useMemo(() => consolePicks(consoleRuns ?? []), [consoleRuns]);
+
   const rated = useMemo(
     () =>
-      (picks ?? [])
+      [...(picks ?? []), ...onConsole.picks]
         .filter((p): p is Pick & { rating: number } => p.rating != null)
         .sort((a, b) => b.rating - a.rating),
-    [picks],
+    [picks, onConsole],
   );
 
-  const gameMap = useMemo(() => new Map(games.map((g) => [g.appid, g])), [games]);
+  const gameMap = useMemo(
+    () => new Map([...games, ...onConsole.games].map((g) => [g.appid, g])),
+    [games, onConsole],
+  );
   const gameOf = (appid: number): Game =>
     gameMap.get(appid) ?? { appid, name: `App ${appid}`, owned: false, playtime: 0 };
 
@@ -130,6 +143,34 @@ export function GameReviews({
     [rated],
   );
 
+  const consoleButton = onConsoleChange && picks && (
+    <Button variant="outline" size="sm" onClick={() => setConsoleOpen(true)}>
+      <Gamepad2 data-icon="inline-start" />
+      Agregar de consola
+    </Button>
+  );
+  const dialogs = onPicksChange && (
+    <>
+      <PlaythroughDialog
+        target={target}
+        onClose={() => setTarget(null)}
+        onPicksChange={onPicksChange}
+        onConsoleChange={onConsoleChange}
+      />
+      <QuickRunPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        picks={eligibleForNewRun}
+        gameOf={gameOf}
+        onSelect={(pick) => {
+          setPickerOpen(false);
+          setTarget({ game: gameOf(pick.appid), pick });
+        }}
+      />
+      <ConsoleSearchDialog open={consoleOpen} onClose={() => setConsoleOpen(false)} onSelect={(game) => setTarget({ game })} />
+    </>
+  );
+
   if (!rated.length) {
     return (
       <Card variant="glass" className="flex-row items-center gap-3.5 px-6 py-7">
@@ -139,13 +180,17 @@ export function GameReviews({
         >
           <Star className="size-4.5" />
         </div>
-        <p className="type-body text-muted-foreground">
+        <p className="flex-1 type-body text-muted-foreground">
           {picks === null
             ? "Únete en Usuarios para calificar los juegos que termines."
             : other
               ? "Todavía no ha calificado ningún juego."
               : "Todavía no has calificado ningún juego. Te lo pediremos al terminar uno."}
+          {consoleButton &&
+            " SL2.0 está pensada para usarse con Steam, pero también puedes registrar los juegos de consola que son importantes para ti."}
         </p>
+        {consoleButton}
+        {dialogs}
       </Card>
     );
   }
@@ -189,6 +234,7 @@ export function GameReviews({
                 {avgRating > 0 && ` · ★ ${avgRating.toFixed(1)}`}
               </p>
 
+              {consoleButton}
               {onPicksChange && eligibleForNewRun.length > 0 && (
                 <Button
                   variant="secondary"
@@ -331,21 +377,7 @@ export function GameReviews({
         </TabsContent>
       </Tabs>
 
-      {onPicksChange && (
-        <>
-          <PlaythroughDialog target={target} onClose={() => setTarget(null)} onPicksChange={onPicksChange} />
-          <QuickRunPickerDialog
-            open={pickerOpen}
-            onClose={() => setPickerOpen(false)}
-            picks={eligibleForNewRun}
-            gameOf={gameOf}
-            onSelect={(pick) => {
-              setPickerOpen(false);
-              setTarget({ game: gameOf(pick.appid), pick });
-            }}
-          />
-        </>
-      )}
+      {dialogs}
     </div>
   );
 }
@@ -463,6 +495,7 @@ function QuickRunPickerDialog({
                     <p className="truncate type-label text-foreground">{game.name}</p>
                     <p className="type-caption text-subtle-foreground tabular-nums">
                       {num(runs)} {runs === 1 ? "vuelta" : "vueltas"} · ★ {num(pick.rating)}
+                      {game.console && ` · ${CONSOLES[game.console.console]}`}
                     </p>
                   </div>
                 </button>

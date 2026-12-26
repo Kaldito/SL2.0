@@ -1,18 +1,19 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import {
+  Calendar,
   ChevronDown,
   Clock,
   FileText,
   Pencil,
   Plus,
   RotateCw,
-  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import { cn } from "cn";
-import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { ConsoleBadge, ConsoleWatermark } from "@/components/profile/console-brand";
 import { formatRunRoman, ratingEpithet, StarRating } from "@/components/rate-game-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -229,8 +230,10 @@ export function GameDiary({
                             : ({ boxShadow: "inset 0 1px 0 var(--specular)" } as CSSProperties)
                         }
                       >
+                        {game.console && <ConsoleWatermark console={game.console.console} />}
+
                         {/* Fila compacta y escaneable (alineación fija tipo Letterboxd) */}
-                        <div className="flex items-center gap-3.5 px-3 py-2.5 sm:gap-4 sm:px-3.5">
+                        <div className="relative z-1 flex items-center gap-3.5 px-3 py-2.5 sm:gap-4 sm:px-3.5">
                           <button
                             type="button"
                             aria-expanded={expanded}
@@ -264,6 +267,7 @@ export function GameDiary({
                                     Vuelta {formatRunRoman(run)}
                                   </Badge>
                                 )}
+                                {game.console && <ConsoleBadge console={game.console.console} size="xs" />}
                                 {pick.steam && (
                                   <Badge variant="outline" className="hidden sm:inline-flex">
                                     En Steam
@@ -349,10 +353,9 @@ export function GameDiary({
                           )}
                         </div>
 
-                        {/* Despliegue de Escena Cinematográfica (Inline Cinema Expansion) */}
+                        {/* Despliegue editorial inline */}
                         {expanded && (
                           <DiaryExpandedScene
-                            game={game}
                             pick={pick}
                             entry={entry}
                             run={run}
@@ -374,72 +377,58 @@ export function GameDiary({
 }
 
 function DiaryExpandedScene({
-  game,
-  pick,
   entry,
+  pick,
   run,
   onEdit,
   onAddRun,
 }: {
-  game: Game;
   pick: Pick;
   entry: Playthrough;
   run: number;
   onEdit?: () => void;
   onAddRun?: () => void;
 }) {
-  const [hasLogo, setHasLogo] = useState(false);
   const history = pick.history ?? [];
   const epithet = ratingEpithet(entry.rating);
+  const isMasterpiece = entry.rating >= 4.5;
 
   return (
-    <div className="diary-scene-enter border-t border-border">
-      {/* Cabecera cinematográfica con HeroBannerArtwork + GameLogoArtwork */}
-      <div className="relative h-36 overflow-hidden sm:h-40">
-        <HeroBannerArtwork appid={pick.appid} className="scale-102" />
+    <div className="diary-scene-enter relative overflow-hidden border-t border-border/70 bg-card/95">
+      {/* Atmósfera cromática difuminada derivada del arte del juego (sin recortes bruscos) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <HeroBannerArtwork
+          appid={pick.appid}
+          className="h-full w-full scale-125 opacity-[0.16] blur-2xl saturate-150"
+        />
         <div
-          aria-hidden="true"
           className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(180deg, oklch(0.11 0.016 250 / 28%) 0%, oklch(0.11 0.016 250 / 82%) 72%, oklch(0.11 0.016 250 / 96%) 100%)",
+              "linear-gradient(180deg, transparent 0%, color-mix(in oklch, var(--card) 85%, transparent) 55%, var(--card) 100%)",
           }}
         />
-        <div className="relative z-1 flex h-full flex-col justify-between p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant={entry.rating >= 4.5 ? "ember" : "secondary"}>
-                {entry.rating >= 4.5 && <Sparkles data-icon="inline-start" />}
-                {num(entry.rating)} ★ · {epithet}
-              </Badge>
-              <Badge variant={run > 1 ? "teal" : "outline"} className={run === 1 ? "border-poster-pill-border bg-poster-pill text-poster-fg" : undefined}>
-                {run === 1 ? "Primera vuelta" : `Vuelta ${formatRunRoman(run)}`}
-              </Badge>
-            </div>
-            <span className="rounded-4xl border border-poster-pill-border bg-poster-pill px-2.5 py-0.5 type-caption text-poster-fg tabular-nums backdrop-blur-md">
-              {entry.undated ? "Sin fecha" : shortDay(entry.finished_at)}
-            </span>
-          </div>
-
-          <div className="flex items-end justify-between gap-4">
-            <div className="min-w-0">
-              <GameLogoArtwork appid={pick.appid} onReadyChange={setHasLogo} className="max-h-11 sm:max-h-12" />
-              {!hasLogo && <p className="truncate type-title text-poster-fg">{game.name}</p>}
-            </div>
-            {Boolean(entry.played) && (
-              <span className="shrink-0 type-caption text-poster-fg-muted tabular-nums">
-                {hours(entry.played!)}
-                {entry.goal_hours != null ? ` / ${num(entry.goal_hours)} h` : ""}
-              </span>
-            )}
-          </div>
-        </div>
       </div>
 
       {/* Cuerpo editorial de la reseña + evolución de vueltas */}
-      <div className="flex flex-col gap-4 bg-card/95 p-4 sm:p-5">
+      <div className="relative z-1 flex flex-col gap-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={run > 1 ? "teal" : "outline"}>
+              {run === 1 ? "Primera vuelta" : `Vuelta ${formatRunRoman(run)}`}
+            </Badge>
+            {!isMasterpiece && (
+              <span className="type-caption text-muted-foreground">{epithet}</span>
+            )}
+          </div>
+          <span className="inline-flex items-center gap-1.5 type-caption text-muted-foreground tabular-nums">
+            <Calendar className="size-3.5 text-subtle-foreground" aria-hidden="true" />
+            {entry.undated ? "Sin fecha" : shortDay(entry.finished_at)}
+          </span>
+        </div>
+
         {entry.review ? (
-          <blockquote className="max-w-prose border-l-2 border-ember/45 pl-4 type-body leading-relaxed break-words whitespace-pre-line text-foreground/92">
+          <blockquote className="max-w-prose border-l-2 border-ember/50 pl-4 type-body leading-relaxed break-words whitespace-pre-line text-foreground/92">
             {entry.review}
           </blockquote>
         ) : (

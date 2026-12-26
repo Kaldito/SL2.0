@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.13.0",
+    "items": [
+      {
+        "title": "Agrega a tu Diario juegos de consola",
+        "body": "En Perfil, dentro de «Diario», pulsa «Agregar de consola» y busca un juego que terminaste en PS5, Xbox Series X|S, Switch 2 o sus generaciones anteriores. Ponle calificación, reseña, fecha y, si quieres, las horas que te tomó. Aparece junto a los de Steam en Diario y Veredictos, pero no cuenta en Biblioteca ni en Descubrir. Necesitas haberte unido en Usuarios.",
+        "view": "profile"
+      },
+      {
+        "title": "Tus logros cargan aunque tu perfil no sea público",
+        "body": "Si en Steam tienes tu perfil o los detalles de tus juegos en «Solo amigos», ahora también ves tus logros en Perfil.",
+        "view": "profile"
+      },
+      {
+        "title": "Elige en un calendario cuándo terminaste un juego",
+        "body": "Al registrar o corregir una vez que terminaste un juego, puedes escribir la fecha o elegirla en el calendario. La ventana también tiene un diseño nuevo.",
+        "view": "profile"
+      }
+    ]
+  },
+  {
     "version": "1.12.0",
     "items": [
       {

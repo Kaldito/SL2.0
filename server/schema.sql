@@ -115,6 +115,29 @@ INSERT INTO playthroughs (steam_id, appid, rating, review, finished_at)
 SELECT r.steam_id, r.appid, r.rating, r.review, r.updated_at FROM reviews r
 WHERE NOT EXISTS (SELECT 1 FROM playthroughs t WHERE t.steam_id = r.steam_id AND t.appid = r.appid);
 
+-- Cada vez que el usuario terminó un juego de consola, buscado en IGDB. Aparte de `picks` y `playthroughs`, que son de Steam: las
+-- versiones viejas de la app no los ven y no cuentan en la biblioteca. Como mucho `MAX_PLAYTHROUGHS` por juego y consola.
+CREATE TABLE IF NOT EXISTS console_playthroughs (
+  -- Desempata el orden.
+  id          INTEGER PRIMARY KEY,
+  steam_id    TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  igdb_id     INTEGER NOT NULL,
+  -- Dónde lo jugó (`CONSOLES` en src/index.ts). Sin CHECK, para agregar consolas sin recrear la tabla.
+  console     TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  -- El `image_id` de su portada en IGDB; NULL si no tiene.
+  cover       TEXT,
+  -- De 0.5 a 5 estrellas, en medias estrellas.
+  rating      REAL NOT NULL,
+  review      TEXT,
+  -- Los minutos que le tomó, si los sabe.
+  played      INTEGER,
+  -- Segundos Unix. Con `undated`, sólo cuándo lo registró.
+  finished_at INTEGER NOT NULL,
+  undated     INTEGER NOT NULL DEFAULT 0 CHECK (undated IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS console_playthroughs_by_game ON console_playthroughs (steam_id, igdb_id, console);
+
 -- Historial de lo que hace el usuario en Descubrir y Biblioteca (`ACTIONS` en src/index.ts). Se muestra en Perfil.
 CREATE TABLE IF NOT EXISTS actions (
   -- Da el orden: varias acciones caen en el mismo segundo.
