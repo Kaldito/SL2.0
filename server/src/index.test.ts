@@ -354,12 +354,15 @@ test("un juego de consola exige una consola conocida, una portada de IGDB y una 
     { ...bloodborne, cover: "../foto" },
     { ...bloodborne, rating: 6 },
     { ...bloodborne, undated: false },
+    { ...bloodborne, played: 1.5 },
+    { ...bloodborne, played: -60 },
+    { ...bloodborne, played: 6_000_001 },
     null,
   ]) {
     expect((await call("POST", "/console", JSON.stringify(body))).status).toBe(400);
   }
   expect((await call("POST", "/console", JSON.stringify(bloodborne))).status).toBe(200);
-  expect(bound.at(-2)).toEqual([ME, 7334, "ps5", "Bloodborne", "co1rba", 5, null, expect.any(Number), 1]);
+  expect(bound.at(-2)).toEqual([ME, 7334, "ps5", "Bloodborne", "co1rba", 5, null, expect.any(Number), 1, null]);
   expect((await call("POST", "/console", JSON.stringify({ ...bloodborne, cover: null }))).status).toBe(200);
 
   const spent = writes.length;
@@ -374,9 +377,9 @@ test("de un juego de consola se guardan hasta 20 veces, y se edita o borra sólo
   expect((await full.call("POST", "/console", JSON.stringify(bloodborne))).status).toBe(409);
 
   const { call, bound } = await worker(99);
-  const edit = { rating: 4, review: " Difícil ", finished_at: 1_700_000_000 };
+  const edit = { rating: 4, review: " Difícil ", finished_at: 1_700_000_000, played: 2130 };
   expect((await call("PUT", "/console/3", JSON.stringify(edit))).status).toBe(200);
-  expect(bound.at(-2)).toEqual([ME, 3, 4, "Difícil", 1_700_000_000, 0]);
+  expect(bound.at(-2)).toEqual([ME, 3, 4, "Difícil", 1_700_000_000, 0, 2130]);
   expect((await call("PUT", "/console/3", JSON.stringify({ rating: 4 }))).status).toBe(400);
   expect((await call("DELETE", "/console/3")).status).toBe(200);
   expect(bound.at(-2)).toEqual([ME, 3]);

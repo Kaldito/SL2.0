@@ -130,6 +130,8 @@ CREATE TABLE IF NOT EXISTS console_playthroughs (
   -- De 0.5 a 5 estrellas, en medias estrellas.
   rating      REAL NOT NULL,
   review      TEXT,
+  -- Los minutos que le tomó, si los sabe.
+  played      INTEGER,
   -- Segundos Unix. Con `undated`, sólo cuándo lo registró.
   finished_at INTEGER NOT NULL,
   undated     INTEGER NOT NULL DEFAULT 0 CHECK (undated IN (0, 1))

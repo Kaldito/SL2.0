@@ -12,11 +12,12 @@ export type ConsoleGame = { igdb_id: number; console: Console; name: string; cov
 /** Un resultado de la búsqueda; `year`, cuándo salió. */
 export type ConsoleMatch = Omit<ConsoleGame, "console"> & { year: number | null };
 
-/** Una vez que terminó un juego de consola. `finished_at` en segundos Unix. */
+/** Una vez que terminó un juego de consola. `finished_at` en segundos Unix; `played`, los minutos que le tomó, si los sabe. */
 export type ConsoleRun = ConsoleGame & {
   id: number;
   rating: number;
   review: string | null;
+  played: number | null;
   finished_at: number;
   undated: boolean;
 };
@@ -35,11 +36,11 @@ export function consoleGame({ igdb_id, console, name, cover }: ConsoleGame): Gam
 export function consolePicks(runs: ConsoleRun[]) {
   const games = new Map<number, Game>();
   const picks = new Map<number, Pick & { history: NonNullable<Pick["history"]> }>();
-  for (const { id, rating, review, finished_at, undated, ...rest } of runs) {
+  for (const { id, rating, review, played, finished_at, undated, ...rest } of runs) {
     const game = consoleGame(rest);
     games.set(game.appid, game);
     const history = picks.get(game.appid)?.history ?? [];
-    history.push({ id: -id, undated, rating, review, finished_at, goal_hours: null, played: null, started_at: null });
+    history.push({ id: -id, undated, rating, review, finished_at, goal_hours: null, played, started_at: null });
     picks.set(game.appid, { appid: game.appid, status: "completed", rating, review, history });
   }
   return { games: [...games.values()], picks: [...picks.values()] };

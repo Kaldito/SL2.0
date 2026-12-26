@@ -186,6 +186,8 @@ export function GameReviews({
             : other
               ? "Todavía no ha calificado ningún juego."
               : "Todavía no has calificado ningún juego. Te lo pediremos al terminar uno."}
+          {consoleButton &&
+            " SL2.0 está pensada para usarse con Steam, pero también puedes registrar los juegos de consola que son importantes para ti."}
         </p>
         {consoleButton}
         {dialogs}

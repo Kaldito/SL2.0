@@ -372,16 +372,19 @@ const isConsole = (c: unknown): c is string => typeof c === "string" && Object.h
 /** El `image_id` de una portada en IGDB. Nunca una URL: la app de otros usuarios la carga al ver un perfil compartido. */
 const isCover = (c: unknown): c is string => typeof c === "string" && /^[a-z0-9_]{1,64}$/i.test(c);
 
+/** Lo más que se acepta que le tomó, en minutos: las 100,000 horas que también son el tope de una meta. */
+const MAX_RUN_MINUTES = 6_000_000;
+
 /** Cada vez que terminó un juego de consola, de la más vieja a la más nueva (sin fecha va primero, como en `picksOf`). */
 const consolesOf = (env: Env, steamid: string) =>
   env.DB.prepare(
-    `SELECT id, igdb_id, console, name, cover, rating, review, finished_at, undated FROM console_playthroughs
+    `SELECT id, igdb_id, console, name, cover, rating, review, played, finished_at, undated FROM console_playthroughs
      WHERE steam_id = ?1 ORDER BY undated DESC, finished_at, id`,
   ).bind(steamid);
 
 /**
- * `GET /console` da cada vez que terminó un juego de consola; `POST` agrega una (`{ igdb_id, console, name, cover?, ...Verdict }`), y
- * `PUT` (`Verdict`) y `DELETE /console/<id>` la editan y la borran. Todos responden con la lista completa.
+ * `GET /console` da cada vez que terminó un juego de consola; `POST` agrega una (`{ igdb_id, console, name, cover?, played?, ...Verdict }`), y
+ * `PUT` (`{ played?, ...Verdict }`) y `DELETE /console/<id>` la editan y la borran. Todos responden con la lista completa.
  */
 async function consoles(req: Request, env: Env, id?: string) {
   if (id && !Number.isSafeInteger(Number(id))) return new Response("juego inválido", { status: 400 });
@@ -395,16 +398,18 @@ async function consoles(req: Request, env: Env, id?: string) {
     await env.DB.prepare("DELETE FROM console_playthroughs WHERE steam_id = ?1 AND id = ?2").bind(steamid, Number(id)).run();
   } else if (req.method !== "GET") {
     const body = await req
-      .json<Verdict & { igdb_id?: unknown; console?: unknown; name?: unknown; cover?: unknown }>()
+      .json<Verdict & { igdb_id?: unknown; console?: unknown; name?: unknown; cover?: unknown; played?: unknown }>()
       .catch(() => null);
     const verdict = parseVerdict(body);
     if (!verdict || (verdict.finishedAt === null && !verdict.undated)) return new Response("calificación inválida", { status: 400 });
+    const played = body!.played ?? null;
+    if (!(played === null || (isPlaytime(played) && played <= MAX_RUN_MINUTES))) return new Response("horas inválidas", { status: 400 });
     if (id) {
       await env.DB.prepare(
-        `UPDATE console_playthroughs SET rating = ?3, review = ?4, finished_at = COALESCE(?5, finished_at), undated = ?6
+        `UPDATE console_playthroughs SET rating = ?3, review = ?4, finished_at = COALESCE(?5, finished_at), undated = ?6, played = ?7
          WHERE steam_id = ?1 AND id = ?2`,
       )
-        .bind(steamid, Number(id), verdict.rating, verdict.review, verdict.finishedAt, verdict.undated)
+        .bind(steamid, Number(id), verdict.rating, verdict.review, verdict.finishedAt, verdict.undated, played)
         .run();
     } else {
       const { igdb_id, console, cover = null } = body!;
@@ -420,8 +425,8 @@ async function consoles(req: Request, env: Env, id?: string) {
         .first<number>("n");
       if ((count ?? 0) >= MAX_PLAYTHROUGHS) return new Response("no se puede agregar otra vez", { status: 409 });
       await env.DB.prepare(
-        `INSERT INTO console_playthroughs (steam_id, igdb_id, console, name, cover, rating, review, finished_at, undated)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+        `INSERT INTO console_playthroughs (steam_id, igdb_id, console, name, cover, rating, review, finished_at, undated, played)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
       )
         .bind(
           steamid,
@@ -433,6 +438,7 @@ async function consoles(req: Request, env: Env, id?: string) {
           verdict.review,
           verdict.finishedAt ?? Math.floor(Date.now() / 1000),
           verdict.undated,
+          played,
         )
         .run();
     }

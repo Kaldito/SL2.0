@@ -174,13 +174,15 @@ pub async fn set_replayable(server: &str, token: &str, appid: u32, replayable: b
 }
 
 /// Lo que el usuario dice de una vez que terminó un juego (el servidor lo valida). `finished_at` en segundos Unix; con
-/// `undated` no recuerda cuándo.
+/// `undated` no recuerda cuándo. `played`, los minutos que le tomó, sólo en los de consola.
 #[derive(Serialize, Deserialize)]
 pub struct Verdict {
     pub rating: f64,
     pub review: Option<String>,
     pub finished_at: Option<i64>,
     pub undated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub played: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -221,7 +223,7 @@ pub async fn delete_playthrough(server: &str, token: &str, appid: u32, id: i64) 
 }
 
 /// Una vez que terminó un juego de consola, como la manda `/console`. `cover` es el `image_id` de la portada en IGDB; con
-/// `undated`, `finished_at` es sólo cuándo lo registró.
+/// `undated`, `finished_at` es sólo cuándo lo registró. `played`, los minutos que le tomó, si los sabe.
 #[derive(Serialize, Deserialize)]
 pub struct ConsoleRun {
     pub id: i64,
@@ -229,6 +231,7 @@ pub struct ConsoleRun {
     pub game: ConsoleGame,
     pub rating: f64,
     pub review: Option<String>,
+    pub played: Option<u32>,
     pub finished_at: i64,
     #[serde(default, deserialize_with = "flag")]
     pub undated: bool,
@@ -423,7 +426,7 @@ mod tests {
 
     #[test]
     fn calificar_manda_la_fecha_junto_a_lo_demas() {
-        let verdict = Verdict { rating: 4.5, review: None, finished_at: Some(1560000000), undated: false };
+        let verdict = Verdict { rating: 4.5, review: None, finished_at: Some(1560000000), undated: false, played: None };
         assert_eq!(
             serde_json::to_value(Review { verdict: &verdict, steam: false, playtime: 60 }).unwrap(),
             serde_json::json!({"rating": 4.5, "review": null, "finished_at": 1560000000, "undated": false, "steam": false, "playtime": 60})
@@ -433,15 +436,15 @@ mod tests {
     #[test]
     fn lee_y_manda_los_juegos_de_consola() {
         let shared = r#"{"completed_hours": 20, "games": [], "picks": [], "actions": [], "console": [
-            {"id": 3, "igdb_id": 7334, "console": "ps5", "name": "Bloodborne", "cover": "co1rba", "rating": 5, "review": null, "finished_at": 9, "undated": 1}]}"#;
+            {"id": 3, "igdb_id": 7334, "console": "ps5", "name": "Bloodborne", "cover": "co1rba", "rating": 5, "review": null, "played": 2130, "finished_at": 9, "undated": 1}]}"#;
         let run = serde_json::from_str::<SharedProfile>(shared).unwrap().console.remove(0);
-        assert!(run.undated && run.game.igdb_id == 7334);
+        assert!(run.undated && run.game.igdb_id == 7334 && run.played == Some(2130));
 
-        let verdict = Verdict { rating: 5.0, review: None, finished_at: None, undated: true };
+        let verdict = Verdict { rating: 5.0, review: None, finished_at: None, undated: true, played: run.played };
         assert_eq!(
             serde_json::to_value(NewConsoleRun { game: &run.game, verdict: &verdict }).unwrap(),
             serde_json::json!({"igdb_id": 7334, "console": "ps5", "name": "Bloodborne", "cover": "co1rba",
-                               "rating": 5.0, "review": null, "finished_at": null, "undated": true})
+                               "rating": 5.0, "review": null, "finished_at": null, "undated": true, "played": 2130})
         );
     }
 

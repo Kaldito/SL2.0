@@ -78,11 +78,15 @@ function PlaythroughForm({
       ? { when: entry.undated ? "unknown" : "date", day: entry.undated ? "" : dayOf(entry.finished_at) }
       : { when: "date", day: game.last_played ? dayOf(game.last_played) : "" },
   );
+  const [hours, setHours] = useState(entry?.played ? String(entry.played / 60) : "");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const reviewId = useId();
+  const hoursId = useId();
   const finished = resolveFinished(when, entry);
+  const played = hours ? Math.round(Number(hours) * 60) : null;
+  const playedValid = played === null || (played > 0 && played <= 100_000 * 60);
   // De consola se puede borrar la única: no está en Biblioteca para desmarcarla.
   const deletable = entry && (game.console || pick!.history!.length > 1);
 
@@ -131,6 +135,24 @@ function PlaythroughForm({
       <div className="flex flex-col gap-3.5">
         <StarRating value={rating} onChange={setRating} starClassName="size-6" />
         <FinishedDateField value={when} onChange={setWhen} lastPlayed={game.last_played} />
+        {game.console && (
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-card/55 px-3.5 py-2.5">
+            <label htmlFor={hoursId} className="mr-auto type-label text-foreground">
+              ¿Cuántas horas te tomó? <span className="text-muted-foreground">(opcional)</span>
+            </label>
+            <input
+              id={hoursId}
+              type="number"
+              min={0}
+              step="any"
+              value={hours}
+              aria-invalid={!playedValid}
+              onChange={(e) => setHours(e.target.value)}
+              className="h-8 w-20 rounded-lg border border-input bg-background/65 px-2.5 text-right type-body text-foreground tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65 aria-invalid:border-destructive"
+            />
+            <span className="type-caption text-muted-foreground">h</span>
+          </div>
+        )}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={reviewId} className="type-label text-foreground">
             Reseña <span className="text-muted-foreground">(opcional)</span>
@@ -171,8 +193,8 @@ function PlaythroughForm({
         )}
         <DialogClose render={<Button variant="outline" disabled={busy} />}>Cancelar</DialogClose>
         <Button
-          disabled={!rating || !finished || busy}
-          onClick={() => void send({ rating, review: review.trim() || null, ...finished })}
+          disabled={!rating || !finished || !playedValid || busy}
+          onClick={() => void send({ rating, review: review.trim() || null, ...finished, ...(game.console && { played }) })}
         >
           {entry ? "Guardar" : "Agregar"}
         </Button>

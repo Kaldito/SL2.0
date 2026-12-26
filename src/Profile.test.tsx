@@ -327,6 +327,7 @@ const bloodborne = {
   cover: "co1rba",
   rating: 5,
   review: "Difícil",
+  played: 2130,
   finished_at: noon("2024-03-10"),
   undated: false,
 };
@@ -349,6 +350,7 @@ test("el Diario mezcla los juegos de consola con los de Steam sin sumarlos a com
   const march = await screen.findByRole("region", { name: "marzo de 2024" });
   await within(march).findByText("Bloodborne");
   expect(within(march).getByText("PS5")).toBeTruthy();
+  expect(within(march).getByText("35.5 h")).toBeTruthy();
   const items = within(march).getAllByRole("listitem");
   expect(items).toHaveLength(2);
   expect(items[1].querySelector("img")!.src).toBe("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1rba.jpg");
@@ -359,11 +361,16 @@ test("el Diario mezcla los juegos de consola con los de Steam sin sumarlos a com
   expect(within(march).getAllByRole("button", { expanded: true })).toHaveLength(1);
 
   fireEvent.click(screen.getByRole("button", { name: "Editar Bloodborne" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Guardar" }));
+  const time = await screen.findByLabelText<HTMLInputElement>(/Cuántas horas te tomó/);
+  expect(time.value).toBe("35.5");
+  fireEvent.change(time, { target: { value: "0" } });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Guardar" }).disabled).toBe(true);
+  fireEvent.change(time, { target: { value: "40.2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   await vi.waitFor(() =>
     expect(calls.at(-1)).toEqual([
       "edit_console",
-      { id: 4, verdict: { rating: 5, review: "Difícil", finished_at: bloodborne.finished_at, undated: false } },
+      { id: 4, verdict: { rating: 5, review: "Difícil", finished_at: bloodborne.finished_at, undated: false, played: 2412 } },
     ]),
   );
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -393,6 +400,7 @@ test("busca un juego de consola y lo agrega al Diario vacío", async () => {
   });
   render(<Profile games={games} picks={[]} completedHours={10} onPicksChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole("tab", { name: "Diario" }));
+  expect(screen.getByText(/pensada para usarse con Steam/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Agregar de consola" }));
 
   const search = await screen.findByLabelText("Buscar juego de consola");
@@ -410,7 +418,7 @@ test("busca un juego de consola y lo agrega al Diario vacío", async () => {
   await vi.waitFor(() =>
     expect(calls.at(-1)).toEqual({
       game: { igdb_id: 7334, console: "switch2", name: "Bloodborne", cover: "co1rba" },
-      verdict: { rating: 5, review: null, finished_at: null, undated: true },
+      verdict: { rating: 5, review: null, finished_at: null, undated: true, played: null },
     }),
   );
   expect(await screen.findByRole("region", { name: "marzo de 2024" })).toBeTruthy();

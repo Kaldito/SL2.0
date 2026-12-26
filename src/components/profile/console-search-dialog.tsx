@@ -66,7 +66,8 @@ export function ConsoleSearchDialog({
         <DialogHeader>
           <DialogTitle>Agregar un juego de consola</DialogTitle>
           <DialogDescription>
-            Elige dónde lo jugaste y búscalo. También salen los de generaciones anteriores de esa consola.
+            SL2.0 está pensada para usarse con Steam, pero aquí también puedes registrar los juegos de consola que son
+            importantes para ti. Elige dónde lo jugaste y búscalo; también salen los de generaciones anteriores.
           </DialogDescription>
         </DialogHeader>
 
