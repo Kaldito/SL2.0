@@ -455,6 +455,9 @@ async function twitchAuth(id: string, secret: string) {
   return access_token;
 }
 
+// Los `game_type` de IGDB que se pueden terminar: todos menos mods (5), temporadas (7), paquetes de contenido (13) y actualizaciones (14).
+const FINISHABLE = [0, 1, 2, 3, 4, 6, 8, 9, 10, 11, 12];
+
 /** Lo más largo que se le pasa a la búsqueda de IGDB. */
 const MAX_QUERY = 100;
 
@@ -476,7 +479,7 @@ async function searchConsole(req: Request, env: Env, params: URLSearchParams) {
     fetch("https://api.igdb.com/v4/games", {
       method: "POST",
       headers: { "Client-ID": id, Authorization: `Bearer ${await twitchAuth(id, secret)}` },
-      body: `search "${q}"; fields name, cover.image_id, first_release_date; where platforms = (${CONSOLES[console_]}) & version_parent = null; limit 20;`,
+      body: `search "${q}"; fields name, cover.image_id, first_release_date; where platforms = (${CONSOLES[console_]}) & version_parent = null & game_type = (${FINISHABLE}); limit 20;`,
     });
   let res = await ask();
   if (res.status === 401) {

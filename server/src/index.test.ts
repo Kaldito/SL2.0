@@ -404,6 +404,7 @@ test("la búsqueda limpia el texto, pide otro token si Twitch lo revocó y no de
   expect(tokens).toBe(2);
   expect(queries[1]).toContain('search "blood   where id = 1";');
   expect(queries[1]).toContain("platforms = (167,48)");
+  expect(queries[1]).toContain("game_type = (0,1,2,3,4,6,8,9,10,11,12)");
 
   rejected = 2;
   expect((await call("GET", "/console/search?console=xbox&q=halo")).status).toBe(502);
