@@ -61,6 +61,8 @@ struct UserData {
 struct GameAchievement {
     internal_name: String,
     #[serde(default)]
+    internal_key: u32,
+    #[serde(default)]
     localized_name: String,
     #[serde(default)]
     localized_desc: String,
@@ -77,37 +79,38 @@ struct GameAchievement {
     groupid: u32,
 }
 
+/// Los que el usuario consiguió o lleva a medias.
 #[derive(Deserialize)]
-struct PlayerEnvelope {
-    playerstats: PlayerStats,
+struct UserAchievements {
+    /// No viene si no tiene ninguno.
+    #[serde(default)]
+    achievements: Vec<UserAchievement>,
 }
 
 #[derive(Deserialize)]
-struct PlayerStats {
+struct UserAchievement {
+    /// El mismo de `GameAchievement`: aquí Steam no manda el nombre interno.
     #[serde(default)]
-    achievements: Vec<PlayerAchievement>,
-}
-
-#[derive(Deserialize)]
-struct PlayerAchievement {
-    apiname: String,
-    achieved: u8,
+    internal_key: u32,
+    /// No viene si sólo lleva progreso.
     #[serde(default)]
-    unlocktime: i64,
+    unlocked: bool,
+    #[serde(default)]
+    unlock_time: i64,
 }
 
 /// Primero los conseguidos, del más reciente al más viejo; luego los pendientes, del más común al más raro.
-fn merge(appid: u32, game: GameAchievements, player: Vec<PlayerAchievement>) -> Vec<Achievement> {
+fn merge(appid: u32, game: GameAchievements, player: Vec<UserAchievement>) -> Vec<Achievement> {
     let mut groups = game.groups;
     groups.retain(|g| g.groupid != 0);
     groups.sort_by_key(|g| (g.order, g.groupid));
-    let unlocked: HashMap<String, i64> =
-        player.into_iter().filter(|p| p.achieved == 1).map(|p| (p.apiname, p.unlocktime)).collect();
+    let unlocked: HashMap<u32, i64> =
+        player.into_iter().filter(|p| p.unlocked).map(|p| (p.internal_key, p.unlock_time)).collect();
     let mut all: Vec<Achievement> = game
         .achievements
         .into_iter()
         .map(|a| {
-            let time = unlocked.get(&a.internal_name).copied();
+            let time = unlocked.get(&a.internal_key).copied();
             let group = groups.iter().position(|g| g.groupid == a.groupid);
             let icon = if time.is_some() { a.icon } else { a.icon_gray };
             Achievement {
@@ -131,10 +134,10 @@ fn merge(appid: u32, game: GameAchievements, player: Vec<PlayerAchievement>) -> 
 
 /// Quita los logros de los DLC que el usuario no tiene.
 /// shortcut: Steam no dice qué DLC presta la familia; ésos aparecen cuando el usuario consigue el primer logro del DLC.
-fn without_missing_dlc(mut game: GameAchievements, player: &[PlayerAchievement], owned: &HashSet<u32>) -> GameAchievements {
-    let unlocked: HashSet<&str> = player.iter().filter(|p| p.achieved == 1).map(|p| p.apiname.as_str()).collect();
+fn without_missing_dlc(mut game: GameAchievements, player: &[UserAchievement], owned: &HashSet<u32>) -> GameAchievements {
+    let unlocked: HashSet<u32> = player.iter().filter(|p| p.unlocked).map(|p| p.internal_key).collect();
     let played: HashSet<u32> =
-        game.achievements.iter().filter(|a| unlocked.contains(a.internal_name.as_str())).map(|a| a.groupid).collect();
+        game.achievements.iter().filter(|a| unlocked.contains(&a.internal_key)).map(|a| a.groupid).collect();
     let missing: HashSet<u32> = game
         .groups
         .iter()
@@ -168,26 +171,17 @@ pub async fn fetch(session: &Session, appid: u32) -> Result<Vec<Achievement>> {
             .query(&[("appid", appid_text.as_str()), ("language", "latam")]),
     )
     .await?;
-    // Sin logros, `GetPlayerAchievements` responde con un error 400.
     if game.achievements.is_empty() {
         return Ok(Vec::new());
     }
-    // No usa `call`: esta API no envuelve la respuesta en `response`.
-    let player: PlayerEnvelope = http
-        .get(format!("{API}/ISteamUserStats/GetPlayerAchievements/v1/"))
-        .query(&[
-            ("access_token", session.access_token.as_str()),
-            // Vacía a propósito: vale el token, pero sin el parámetro Steam responde 400.
-            ("key", ""),
-            ("steamid", &session.steamid),
-            ("appid", &appid_text),
-        ])
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    let player = player.playerstats.achievements;
+    // No `ISteamUserStats/GetPlayerAchievements`: con el perfil en «Solo amigos» responde 403 hasta a su dueño.
+    let player: UserAchievements = call(http.get(format!("{API}/IPlayerService/GetUserAchievements/v1/")).query(&[
+        ("access_token", session.access_token.as_str()),
+        ("steamid", &session.steamid),
+        ("appid", &appid_text),
+    ]))
+    .await?;
+    let player = player.achievements;
     let owned =
         if game.groups.iter().any(|g| g.dlcappid != 0) { owned_apps(&http, session).await? } else { HashSet::new() };
     let game = without_missing_dlc(game, &player, &owned);
@@ -202,11 +196,11 @@ mod tests {
     fn junta_ordena_y_no_revela_los_ocultos() {
         let game: GameAchievements = serde_json::from_str(
             r#"{"achievements": [
-                {"internal_name": "raro", "localized_name": "Raro", "localized_desc": "Secreto", "icon": "r.jpg", "icon_gray": "r_gray.jpg", "hidden": true, "player_percent_unlocked": "1.5", "groupid": 1},
-                {"internal_name": "comun", "localized_name": "Común", "localized_desc": "Fácil", "icon": "c.jpg", "icon_gray": "c_gray.jpg", "player_percent_unlocked": "78.1"},
-                {"internal_name": "viejo", "localized_name": "Viejo", "icon": "v.jpg", "icon_gray": "v_gray.jpg", "player_percent_unlocked": "50"},
-                {"internal_name": "nuevo", "localized_name": "Nuevo", "localized_desc": "Era oculto", "icon": "n.jpg", "icon_gray": "n_gray.jpg", "hidden": true, "player_percent_unlocked": "9", "groupid": 2},
-                {"internal_name": "sin_fecha", "icon": "s.jpg"}
+                {"internal_name": "raro", "internal_key": 1, "localized_name": "Raro", "localized_desc": "Secreto", "icon": "r.jpg", "icon_gray": "r_gray.jpg", "hidden": true, "player_percent_unlocked": "1.5", "groupid": 1},
+                {"internal_name": "comun", "internal_key": 2, "localized_name": "Común", "localized_desc": "Fácil", "icon": "c.jpg", "icon_gray": "c_gray.jpg", "player_percent_unlocked": "78.1"},
+                {"internal_name": "viejo", "internal_key": 3, "localized_name": "Viejo", "icon": "v.jpg", "icon_gray": "v_gray.jpg", "player_percent_unlocked": "50"},
+                {"internal_name": "nuevo", "internal_key": 4, "localized_name": "Nuevo", "localized_desc": "Era oculto", "icon": "n.jpg", "icon_gray": "n_gray.jpg", "hidden": true, "player_percent_unlocked": "9", "groupid": 2},
+                {"internal_name": "sin_fecha", "internal_key": 5, "icon": "s.jpg"}
             ], "groups": [
                 {"groupid": 0},
                 {"groupid": 1, "localized_name": "Segundo DLC", "order": 2},
@@ -214,17 +208,17 @@ mod tests {
             ]}"#,
         )
         .unwrap();
-        let player: PlayerEnvelope = serde_json::from_str(
-            r#"{"playerstats": {"steamID": "76561198000000001", "success": true, "achievements": [
-                {"apiname": "raro", "achieved": 0, "unlocktime": 0},
-                {"apiname": "viejo", "achieved": 1, "unlocktime": 1600000000},
-                {"apiname": "nuevo", "achieved": 1, "unlocktime": 1700000000},
-                {"apiname": "sin_fecha", "achieved": 1, "unlocktime": 0}
-            ]}}"#,
+        let player: UserAchievements = serde_json::from_str(
+            r#"{"achievements": [
+                {"internal_key": 1, "progress_int": 3},
+                {"internal_key": 3, "unlocked": true, "unlock_time": 1600000000},
+                {"internal_key": 4, "unlocked": true, "unlock_time": 1700000000},
+                {"internal_key": 5, "unlocked": true, "unlock_time": 0}
+            ]}"#,
         )
         .unwrap();
 
-        let got = merge(400, game, player.playerstats.achievements);
+        let got = merge(400, game, player.achievements);
 
         let ids: Vec<_> = got.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(ids, ["nuevo", "viejo", "sin_fecha", "comun", "raro"]);
@@ -241,12 +235,12 @@ mod tests {
     fn quita_los_logros_de_los_dlc_que_no_tiene() {
         let game: GameAchievements = serde_json::from_str(
             r#"{"achievements": [
-                {"internal_name": "base", "groupid": 0},
-                {"internal_name": "gratis", "groupid": 1},
-                {"internal_name": "propio", "groupid": 2},
-                {"internal_name": "ajeno", "groupid": 3},
-                {"internal_name": "prestado_si", "groupid": 4},
-                {"internal_name": "prestado_no", "groupid": 4}
+                {"internal_name": "base", "internal_key": 6, "groupid": 0},
+                {"internal_name": "gratis", "internal_key": 7, "groupid": 1},
+                {"internal_name": "propio", "internal_key": 8, "groupid": 2},
+                {"internal_name": "ajeno", "internal_key": 9, "groupid": 3},
+                {"internal_name": "prestado_si", "internal_key": 10, "groupid": 4},
+                {"internal_name": "prestado_no", "internal_key": 11, "groupid": 4}
             ], "groups": [
                 {"groupid": 0, "dlcappid": 0},
                 {"groupid": 1},
@@ -256,8 +250,8 @@ mod tests {
             ]}"#,
         )
         .unwrap();
-        let player: Vec<PlayerAchievement> = serde_json::from_str(
-            r#"[{"apiname": "ajeno", "achieved": 0}, {"apiname": "prestado_si", "achieved": 1}]"#,
+        let player: Vec<UserAchievement> = serde_json::from_str(
+            r#"[{"internal_key": 9, "progress_int": 1}, {"internal_key": 10, "unlocked": true}]"#,
         )
         .unwrap();
 

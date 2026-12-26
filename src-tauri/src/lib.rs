@@ -263,7 +263,10 @@ async fn get_profile(app: AppHandle, session: State<'_, SteamSession>) -> Result
 #[tauri::command]
 async fn get_achievements(app: AppHandle, session: State<'_, SteamSession>, appid: u32) -> Result<Vec<Achievement>, String> {
     let s = live_session(&app, &session).await?;
-    achievements::fetch(&s, appid).await.map_err(|e| e.to_string())
+    achievements::fetch(&s, appid).await.map_err(|e| {
+        log::warn!("no se pudieron cargar los logros de {appid}: {e}");
+        e.to_string()
+    })
 }
 
 /// Las imágenes de un juego en la tienda, para cuando la URL fija del CDN no existe.
