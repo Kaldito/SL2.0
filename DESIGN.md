@@ -28,6 +28,8 @@ colors:
     teal: "#2CC5B3"
     teal_text: "#50DFCF"
     teal_foreground: "#061E1B"
+    violet: "#B496FF"
+    violet_text: "#CFB7FF"
     destructive: "#E5484D"
     destructive_text: "#FF7579"
     destructive_foreground: "#FFFFFF"
@@ -52,6 +54,8 @@ colors:
     teal: "#0C7A6E"
     teal_text: "#0A6B60"
     teal_foreground: "#FFFFFF"
+    violet: "#7D57CD"
+    violet_text: "#6641AD"
     destructive: "#CF2E35"
     destructive_text: "#C4252C"
     destructive_foreground: "#FFFFFF"
@@ -128,6 +132,7 @@ components:
    - **Cobalt** (`#1C74E8` / `#64B5FF`) guía el foco, los enlaces y las acciones estándar.
    - **Ember Gold** (`#F5A524` / `#F8B94B`) se reserva **exclusivamente** para el **Juego Principal (`main`)**, el ritual de **Descubrir (`Elige por mí`)** y la meta/trofeo de completado.
    - **Ice Teal** (`#2CC5B3` / `#50DFCF`) identifica al **Juego Secundario (`secondary`)** sin competir con el foco principal.
+   - En la **Carta Estelar** de Meta, los hitos llevan forma además de color: ▸ `Empezado` en Ice Teal, ◆ `100 %` en Ember y ● `Terminado` en **Violet**, que se reserva para ese hito.
 
 ### Identidad y restricción legal (Steam Web API)
 
@@ -184,6 +189,9 @@ components:
 | `--teal-foreground` | `oklch(0.19 0.035 180)` | `#061E1B` | Texto sobre `--teal` sólido | — |
 | `--teal-soft` | `oklch(0.755 0.125 178 / 14%)` | — | Fondo suave badge `Secundario` | — |
 | `--teal-text` | `oklch(0.825 0.120 178)` | `#50DFCF` | Texto/iconos Teal sobre oscuro | **10.4:1** sobre canvas (AAA) |
+| `--violet` | `oklch(0.745 0.155 295)` | `#B496FF` | Marca del hito `Terminado` en la Carta Estelar | **8.2:1** sobre canvas |
+| `--violet-soft` | `oklch(0.745 0.155 295 / 15%)` | — | Fondo suave badge y filtro `Terminado` | — |
+| `--violet-text` | `oklch(0.835 0.135 295)` | `#CFB7FF` | Texto/iconos Violet sobre oscuro | **11.1:1** sobre canvas (AAA) |
 | `--destructive` | `oklch(0.635 0.205 23)` | `#E5484D` | Destructivo sólido | — |
 | `--destructive-soft` | `oklch(0.635 0.205 23 / 15%)` | — | Fondo suave destructivo / error | — |
 | `--destructive-text` | `oklch(0.74 0.175 22)` | `#FF7579` | Texto de error (`role="alert"`) y botón destructivo suave | **7.1:1** sobre canvas (AAA) |
@@ -225,6 +233,9 @@ components:
 | `--teal-foreground` | `oklch(0.99 0 0)` | `#FFFFFF` | Texto sobre `--teal` | — |
 | `--teal-soft` | `oklch(0.525 0.108 178 / 12%)` | — | Fondo suave badge `Secundario` | — |
 | `--teal-text` | `oklch(0.495 0.105 178)` | `#0A6B60` | Texto/iconos Teal en claro | **5.9:1** sobre canvas (AA+) |
+| `--violet` | `oklch(0.555 0.175 295)` | `#7D57CD` | Marca del hito `Terminado` en la Carta Estelar | **4.7:1** sobre canvas |
+| `--violet-soft` | `oklch(0.555 0.175 295 / 12%)` | — | Fondo suave badge y filtro `Terminado` | — |
+| `--violet-text` | `oklch(0.475 0.165 295)` | `#6641AD` | Texto/iconos Violet en claro | **6.6:1** sobre canvas (AA+) |
 | `--destructive` | `oklch(0.535 0.200 24)` | `#CF2E35` | Destructivo sólido | **5.5:1** con `#FFFFFF` |
 | `--destructive-soft` | `oklch(0.535 0.200 24 / 10%)` | — | Fondo suave destructivo / error | — |
 | `--destructive-text` | `oklch(0.505 0.200 24)` | `#C4252C` | Texto de error | **5.7:1** sobre canvas (AA+) |
