@@ -125,9 +125,8 @@ function MilestoneIcon({ kind, className }: { kind: MilestoneKind; className?: s
   return <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", MILESTONE_META[kind].textClass, className)} />;
 }
 
-/** Extrae hitos reales disponibles en el historial de partidas (`started_at` y `finished_at`). */
-function collectRealMilestones(games: Game[], picks: Pick[] | null | undefined): CalendarMilestone[] {
-  if (!picks?.length) return [];
+/** Los hitos de verdad: cuándo empezó y terminó cada vuelta, del historial, y cuándo llegó al 100 %, de las sesiones. */
+function collectRealMilestones(games: Game[], picks: Pick[] | null | undefined, hundred: Playtime["hundred"] = []): CalendarMilestone[] {
   const nameOf = (appid: number) => games.find((g) => g.appid === appid)?.name ?? `App ${appid}`;
   const out: CalendarMilestone[] = [];
   const seen = new Set<string>();
@@ -137,7 +136,8 @@ function collectRealMilestones(games: Game[], picks: Pick[] | null | undefined):
     seen.add(key);
     out.push(m);
   };
-  for (const pick of picks) {
+  for (const { day, appid } of hundred) push({ day, kind: "hundred", appid, gameName: nameOf(appid) });
+  for (const pick of picks ?? []) {
     const gameName = nameOf(pick.appid);
     for (const run of pick.history ?? []) {
       if (run.started_at && run.started_at > 0) {
@@ -1443,7 +1443,7 @@ function StarfieldMonth({
 type GoalPanelProps = GamesProps & {
   /** `null`: todavía no se une al servidor. `undefined`: cargando. */
   playtime: Playtime | null | undefined;
-  /** Hitos extra (p. ej. 100 % o pruebas) que se suman a los reales del historial. */
+  /** Hitos extra que se suman a los de verdad. */
   milestones?: CalendarMilestone[];
   error?: string;
   onChange?: (next: Playtime | null) => void;
@@ -1505,7 +1505,7 @@ export function GoalPanel({
   const hasActiveGames = Boolean(resolveSlot(games, picks, "main") || resolveSlot(games, picks, "secondary"));
 
   const allMilestones = [
-    ...collectRealMilestones(games, picks),
+    ...collectRealMilestones(games, picks, playtime.hundred),
     ...(milestones ?? []),
     ...(import.meta.env.DEV && demoMode ? buildDemoMilestones(now, games) : []),
   ];

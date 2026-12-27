@@ -36,6 +36,13 @@ pub struct Played {
     pub seconds: u64,
 }
 
+/// El día en que un juego llegó al 100 % de su meta de horas. Lo saca el servidor de las sesiones.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hundred {
+    pub day: String,
+    pub appid: u32,
+}
+
 /// Una sesión con el progreso y la meta que tenía el juego al empezarla: con ellas se arma cómo avanzó cada día.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlaySession {
@@ -71,6 +78,9 @@ impl From<Ended> for PlaySession {
 pub struct Remote {
     pub goals: Vec<Goal>,
     pub played: Vec<DevicePlayed>,
+    /// Un servidor sin actualizar no lo manda.
+    #[serde(default)]
+    pub hundred: Vec<Hundred>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -87,11 +97,12 @@ impl Remote {
     }
 }
 
-/// Las metas, de la más vieja a la más nueva, y lo jugado cada día entre todos los equipos.
+/// Las metas, de la más vieja a la más nueva, lo jugado cada día entre todos los equipos y cuándo llegó cada juego al 100 %.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Playtime {
     pub goals: Vec<Goal>,
     pub played: Vec<Played>,
+    pub hundred: Vec<Hundred>,
 }
 
 pub fn now() -> OffsetDateTime {
@@ -200,7 +211,7 @@ impl Log {
         let goal = remote.goal_on(day)?;
         // Sólo lo de ese día: se pregunta varias veces por segundo.
         let played = remote.played.iter().filter(|p| p.played.day == day).cloned().collect();
-        let all = self.merge(steamid, &Remote { goals: Vec::new(), played });
+        let all = self.merge(steamid, &Remote { played, ..Remote::default() });
         let seconds: u64 = all.played.iter().filter(|p| p.day == day).map(|p| p.seconds).sum();
         Some(seconds >= u64::from(goal.minutes) * 60)
     }
@@ -226,6 +237,7 @@ impl Log {
         Playtime {
             goals: remote.goals.clone(),
             played: played.map(|((day, appid), seconds)| Played { day, appid, seconds }).collect(),
+            hundred: remote.hundred.clone(),
         }
     }
 }
@@ -320,9 +332,10 @@ mod tests {
                 on(log.device(), played("2026-12-23", 400, 60)),
                 on("otro", played("2026-12-23", 400, 100)),
             ],
+            hundred: vec![Hundred { day: "2026-12-22".into(), appid: 400 }],
         };
         let merged = log.merge(ME, &remote);
-        assert_eq!(merged.goals, remote.goals);
+        assert_eq!((merged.goals, merged.hundred), (remote.goals, remote.hundred));
         assert_eq!(
             merged.played,
             [played("2026-12-22", 400, 500), played("2026-12-23", 400, 190), played("2026-12-23", 620, 30)]
@@ -402,7 +415,7 @@ mod tests {
     fn avisa_una_vez_al_cumplir_la_meta_contando_los_otros_equipos() {
         let today = "2026-12-23";
         let mut log = Log::default();
-        let mut remote = Remote { goals: vec![goal("2026-12-22", 2)], played: vec![on("otro", played(today, 620, 60))] };
+        let mut remote = Remote { goals: vec![goal("2026-12-22", 2)], played: vec![on("otro", played(today, 620, 60))], ..Remote::default() };
         let mut watch = GoalWatch::default();
         play(&mut log, today, 400, 50);
         assert!(!watch.crossed(today, log.goal_met(ME, &remote, today)));
@@ -449,5 +462,10 @@ mod tests {
         .unwrap();
         assert_eq!(remote.played, [on("a", played("2026-12-22", 400, 90))]);
         assert_eq!(remote.goals, [goal("2026-12-22", 60), goal("2026-12-23", 0)]);
+        assert_eq!(remote.hundred, []); // el servidor de antes
+
+        let remote: Remote =
+            serde_json::from_str(r#"{"goals": [], "played": [], "hundred": [{"day": "2026-12-22", "appid": 400}]}"#).unwrap();
+        assert_eq!(remote.hundred, [Hundred { day: "2026-12-22".into(), appid: 400 }]);
     }
 }

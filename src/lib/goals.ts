@@ -5,8 +5,12 @@ import { dayOf } from "@/lib/picks";
 /** La meta que vale desde `day` (`AAAA-MM-DD`) hasta la siguiente: minutos al día (0 si la quitó) y días por semana. */
 export type Goal = { day: string; minutes: number; days: number };
 
-/** Las metas, de la más vieja a la más nueva, y lo jugado cada día al principal y al secundario. */
-export type Playtime = { goals: Goal[]; played: { day: string; appid: number; seconds: number }[] };
+/** Las metas, de la más vieja a la más nueva, lo jugado cada día al principal y al secundario, y qué día llegó cada juego al 100 %. */
+export type Playtime = {
+  goals: Goal[];
+  played: { day: string; appid: number; seconds: number }[];
+  hundred?: { day: string; appid: number }[];
+};
 
 /** Lo que recibe la ventana del aviso de meta cumplida (`GoalToast` en src-tauri/src/lib.rs). */
 export type GoalReached = { day: string; playtime: Playtime };

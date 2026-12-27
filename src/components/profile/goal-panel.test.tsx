@@ -207,6 +207,13 @@ test("muestra máximo 3 marcas por día aunque coincidan muchos hitos, los detal
   expect(day23.className).toContain("opacity-30");
 });
 
+test("marca el día en que un juego llegó al 100 %, aunque no haya historial", () => {
+  const hundred = [{ day: "2026-12-22", appid: 620 }];
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={{ ...playtime, hundred }} />);
+  fireEvent.click(screen.getByRole("button", { name: "martes, 22 de diciembre: Cumplido, 1 h 15 min, 1 hito" }));
+  expect(screen.getByRole("list", { name: "Hitos de ese día" }).textContent).toBe("Portal 2100 %");
+});
+
 test("el interruptor de datos de prueba pobla hitos de ejemplo en el mes actual", () => {
   render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
   expect(screen.queryByRole("list", { name: "Hitos de ese día" })).toBeNull();

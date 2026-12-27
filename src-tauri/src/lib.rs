@@ -916,6 +916,7 @@ async fn preview_goal_toast(app: AppHandle, kind: String) -> Result<(), String> 
         goals: vec![Goal { day: day(30), minutes: 60, days: if kind == "day" { 7 } else { 1 } }],
         // Los de semanas pasadas dan una racha.
         played: if kind == "week" { [21, 14, 7, 0].map(played).into() } else { [2, 1, 0].map(played).into() },
+        hundred: Vec::new(),
     };
     goal_toast(&app, &GoalToast { day: day(0), playtime }).await.map_err(|e| e.to_string())
 }
