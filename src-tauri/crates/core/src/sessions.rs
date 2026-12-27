@@ -7,6 +7,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use windows_registry::CURRENT_USER;
 use windows_sys::{
     Win32::{
@@ -24,6 +25,8 @@ use windows_sys::{
     core::BOOL,
 };
 
+use crate::playtime::now;
+
 /// Las más cortas no cuentan: cierres por error, reinicios o un lanzador que se cierra al abrir el juego.
 const MIN_SESSION: Duration = Duration::from_secs(5 * 60);
 /// Lo más que suma una consulta: si el equipo se suspende con el juego abierto, ese tiempo no se jugó.
@@ -40,18 +43,34 @@ pub struct Slot {
     pub goal_hours: f64,
 }
 
-/// Una sesión que acaba de terminar: el juego con los minutos que tenía antes de ella y los que duró.
+/// Una sesión que acaba de terminar (o que sigue, en `Tracker::open`): el juego con los minutos que tenía antes de ella y los
+/// que duró.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Ended {
     #[serde(flatten)]
     pub game: Slot,
     pub session: u32,
+    #[serde(skip)]
+    pub started: OffsetDateTime,
 }
 
 struct Playing {
     /// Los minutos que tenía cuando se vio abierto.
     before: u32,
     played: Duration,
+    started: OffsetDateTime,
+}
+
+impl Playing {
+    /// La sesión hasta ahora, si ya es bastante larga para contar.
+    fn session(&self, slot: &Slot) -> Option<Ended> {
+        (self.played >= MIN_SESSION).then(|| Ended {
+            // El menor: a media sesión la app pudo recargar las horas de Steam (que ya traen parte de ella) o empezar una vuelta.
+            game: Slot { minutes: self.before.min(slot.minutes), ..slot.clone() },
+            session: (self.played.as_secs() / 60) as u32,
+            started: self.started,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -72,21 +91,24 @@ impl Tracker {
         let mut ended = Vec::new();
         for slot in &mut self.slots {
             if is_running(slot.appid) {
-                let playing =
-                    self.playing.entry(slot.appid).or_insert(Playing { before: slot.minutes, played: Duration::ZERO });
+                let playing = self.playing.entry(slot.appid).or_insert_with(|| Playing {
+                    before: slot.minutes,
+                    played: Duration::ZERO,
+                    started: now(),
+                });
                 playing.played += elapsed.min(MAX_STEP);
-            } else if let Some(Playing { before, played }) = self.playing.remove(&slot.appid)
-                && played >= MIN_SESSION
-            {
-                let session = (played.as_secs() / 60) as u32;
-                // El menor: a media sesión la app pudo recargar las horas de Steam (que ya traen parte de ella) o empezar una vuelta.
-                let game = Slot { minutes: before.min(slot.minutes), ..slot.clone() };
+            } else if let Some(session) = self.playing.remove(&slot.appid).and_then(|p| p.session(slot)) {
                 // La app puede estar en la bandeja, sin ventana que mande el progreso nuevo antes de la próxima sesión.
-                slot.minutes = game.minutes + session;
-                ended.push(Ended { game, session });
+                slot.minutes = session.game.minutes + session.session;
+                ended.push(session);
             }
         }
         ended
+    }
+
+    /// Las sesiones en curso: se guardan de a poco, por si el equipo se apaga con el juego abierto.
+    pub fn open(&self) -> Vec<Ended> {
+        self.slots.iter().filter_map(|slot| self.playing.get(&slot.appid)?.session(slot)).collect()
     }
 
     /// El juego abierto según la última consulta. Si lo están los dos cuenta el principal, que va primero: así el tiempo de
@@ -226,6 +248,11 @@ mod tests {
         t
     }
 
+    /// Cierra el juego: lo que tenía antes de cada sesión y lo que duró.
+    fn close(t: &mut Tracker) -> Vec<(Slot, u32)> {
+        t.tick(STEP, |_| false).into_iter().map(|e| (e.game, e.session)).collect()
+    }
+
     fn play(t: &mut Tracker, minutes: u32) {
         for _ in 0..minutes * 30 {
             assert_eq!(t.tick(STEP, |id| id == 400), []);
@@ -236,10 +263,24 @@ mod tests {
     fn avisa_una_vez_al_cerrar_y_la_siguiente_sesion_parte_de_ahi() {
         let mut t = tracking(portal(60, 10.0));
         play(&mut t, 30);
-        assert_eq!(t.tick(STEP, |_| false), [Ended { game: portal(60, 10.0), session: 30 }]);
-        assert_eq!(t.tick(STEP, |_| false), []);
+        assert_eq!(close(&mut t), [(portal(60, 10.0), 30)]);
+        assert_eq!(close(&mut t), []);
         play(&mut t, 10);
-        assert_eq!(t.tick(STEP, |_| false), [Ended { game: portal(90, 10.0), session: 10 }]);
+        assert_eq!(close(&mut t), [(portal(90, 10.0), 10)]);
+    }
+
+    #[test]
+    fn la_sesion_en_curso_se_ve_desde_los_5_minutos_y_al_cerrar_es_la_misma() {
+        let mut t = tracking(portal(60, 10.0));
+        play(&mut t, 4);
+        assert_eq!(t.open(), []);
+        play(&mut t, 4);
+        let open = t.open();
+        assert_eq!((&open[0].game, open[0].session), (&portal(60, 10.0), 8));
+        play(&mut t, 2);
+        let ended = t.tick(STEP, |_| false);
+        assert_eq!((ended[0].started, ended[0].session), (open[0].started, 10));
+        assert_eq!(t.open(), []);
     }
 
     #[test]
@@ -295,11 +336,11 @@ mod tests {
         let mut t = tracking(portal(60, 10.0));
         play(&mut t, 30);
         t.track(vec![portal(80, 10.0)]);
-        assert_eq!(t.tick(STEP, |_| false), [Ended { game: portal(60, 10.0), session: 30 }]);
+        assert_eq!(close(&mut t), [(portal(60, 10.0), 30)]);
         // Empezó una vuelta con su propia meta.
         play(&mut t, 30);
         t.track(vec![portal(0, 5.0)]);
-        assert_eq!(t.tick(STEP, |_| false), [Ended { game: portal(0, 5.0), session: 30 }]);
+        assert_eq!(close(&mut t), [(portal(0, 5.0), 30)]);
         // Dejó de ser principal.
         play(&mut t, 30);
         t.track(vec![]);

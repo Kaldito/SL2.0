@@ -20,7 +20,7 @@ import type { Game } from "@/lib/games";
 import { goalToastEnabled, setGoalToast } from "@/lib/goals";
 import { type EndedSession, FINISH_KEY, slotsOf } from "@/lib/sessions";
 
-// Horas mínimas para contar un juego como completado; se cambia en Ajustes.
+// La meta de horas por juego (su 100 %); se cambia en Ajustes.
 function savedCompletedHours() {
   const h = Number(localStorage.getItem("completedHours"));
   return h > 0 ? h : 10;
@@ -244,6 +244,7 @@ function App() {
               playtime={playtime}
               playtimeError={playtimeError}
               onPlaytimeChange={setPlaytime}
+              onFinish={setFinishing}
             />
           </div>
         )}

@@ -55,7 +55,7 @@ function server(picks: Pick[] | null = []) {
 const random = vi.spyOn(Math, "random");
 afterEach(() => random.mockReset());
 
-test("sin unirse sólo se puede tirar otra vez, sin repetir el juego, y recuerda el filtro de sin completar", async () => {
+test("sin unirse sólo se puede tirar otra vez, sin repetir el juego, y recuerda el filtro de la meta", async () => {
   server(null);
   random.mockReturnValue(0);
 
@@ -71,11 +71,11 @@ test("sin unirse sólo se puede tirar otra vez, sin repetir el juego, y recuerda
   expect(screen.getByText("Portal")).toBeTruthy();
   expect(screen.getByText("10 h jugadas")).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("checkbox", { name: /Sólo juegos sin completar/ }));
-  expect(screen.getByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Sólo juegos que no llegan a tu meta/ }));
+  expect(screen.getByText(/entre tus 2 juegos que no llegan a tu meta/)).toBeTruthy();
   unmount();
   render(<Discover games={games} completedHours={10} />);
-  expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /Sólo juegos sin completar/ })).checked).toBe(true);
+  expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /Sólo juegos que no llegan a tu meta/ })).checked).toBe(true);
 });
 
 test("vetar guarda el juego y tira otra vez; aceptar lo deja como principal y ya no se tira por él", async () => {
@@ -190,7 +190,7 @@ test("un juego terminado que vuelve a jugar no se puede volver a terminar, sólo
   await waitFor(() => expect(calls).toEqual([{ appid: 620, status: null }]));
 });
 
-test("uno marcado «aún no lo termino» entra en los sin completar aunque pase de la meta", async () => {
+test("uno marcado «que salga en Descubrir» entra con el filtro aunque pase de la meta", async () => {
   localStorage.setItem("skipCompleted", "true");
   // Portal pasa de la meta (10 h) pero no lo ha terminado; Portal 2 también tiene la marca, pero está vetado.
   server([
@@ -199,7 +199,7 @@ test("uno marcado «aún no lo termino» entra en los sin completar aunque pase 
   ]);
 
   render(<Discover games={games} completedHours={10} />);
-  expect(await screen.findByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
+  expect(await screen.findByText(/entre tus 2 juegos que no llegan a tu meta/)).toBeTruthy();
   localStorage.removeItem("skipCompleted");
 });
 
@@ -213,7 +213,7 @@ test("uno que volvería a jugar sale aunque esté terminado o pase la meta, con 
   random.mockReturnValue(0.99);
 
   render(<Discover games={games} completedHours={10} />);
-  expect(await screen.findByText(/entre tus 2 juegos sin completar/)).toBeTruthy();
+  expect(await screen.findByText(/entre tus 2 juegos que no llegan a tu meta/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Elige por mí" }));
   expect(await screen.findByText("Ya lo terminaste")).toBeTruthy();
   expect(screen.getByRole("img", { name: "4 estrellas de 5" })).toBeTruthy();

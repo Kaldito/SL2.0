@@ -33,7 +33,8 @@ test("muestra el avatar, el nombre y los juegos principal y secundario con horas
   expect(main).toContain("50 %");
   const secondary = screen.getByRole("group", { name: "Secundario" }).textContent;
   expect(secondary).toContain("Portal 2");
-  expect(secondary).toContain("100 %");
+  // Pasó la meta: sigue contando.
+  expect(secondary).toContain("150 %");
   expect(secondary).toContain("Listo para trofeo");
 });
 

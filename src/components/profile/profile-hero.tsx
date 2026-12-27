@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { GoalHeroCapsule } from "@/components/profile/goal-hero-capsule";
 import { type Game, hours, num } from "@/lib/games";
 import type { Playtime } from "@/lib/goals";
-import { isFinished, type Pick, progressOf } from "@/lib/picks";
+import { goalProgress, isFinished, type Pick, progressOf } from "@/lib/picks";
 
 export type SteamProfile = { name: string; avatar: string };
 
@@ -92,7 +92,7 @@ type ProfileHeroProps = {
   main: Game | undefined;
   secondary: Game | undefined;
   completedHours: number;
-  /** Es el perfil de otro usuario: en lugar del saludo muestra con cuántas horas cuenta sus juegos como completados. */
+  /** Es el perfil de otro usuario: en lugar del saludo muestra su meta de horas por juego. */
   other?: boolean;
   playtime?: Playtime | null;
   goalActive?: boolean;
@@ -124,9 +124,7 @@ export function ProfileHero({
   const greeting = useMemo(() => temporalGreeting(), []);
 
   const stats = useMemo(() => {
-    const targetMinutes = completedHours * 60;
     const completedSet = new Set<number>();
-    const unfinished = new Set(picks?.filter((p) => p.unfinished).map((p) => p.appid));
     // Fuera de juego: sus horas cuentan, pero no es sin jugar ni completado ni entra en el porcentaje.
     const sidelined = new Set(picks?.filter((p) => p.sidelined).map((p) => p.appid));
     if (picks) {
@@ -141,7 +139,6 @@ export function ProfileHero({
       totalPlaytime += g.playtime;
       if (sidelined.has(g.appid)) continue;
       countedGames += 1;
-      if (targetMinutes > 0 && g.playtime >= targetMinutes && !unfinished.has(g.appid)) completedSet.add(g.appid);
     }
 
     const completedCount = completedSet.size;
@@ -149,7 +146,7 @@ export function ProfileHero({
     const slotProgress = (game: Game | undefined) => {
       if (!game) return null;
       const { minutes, goalHours } = progressOf(game, picks?.find((p) => p.appid === game.appid), completedHours);
-      return goalHours > 0 ? Math.min(100, Math.round((minutes / (goalHours * 60)) * 100)) : 100;
+      return goalProgress(minutes, goalHours).fill;
     };
     const libraryCompletionPct = countedGames > 0 ? Math.min(100, Math.round((completedCount / countedGames) * 100)) : 0;
 
@@ -234,7 +231,7 @@ export function ProfileHero({
               )}
               aria-hidden="true"
             />
-            <span>{other ? `Meta de completado · ${num(completedHours)} h` : `${greeting} · Tu santuario`}</span>
+            <span>{other ? `Meta por juego · ${num(completedHours)} h` : `${greeting} · Tu santuario`}</span>
           </p>
 
           <h1

@@ -59,6 +59,10 @@
   --color-teal-soft: var(--teal-soft);
   --color-teal-text: var(--teal-text);
 
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-violet-text: var(--violet-text);
+
   --color-poster-surface: var(--poster-surface);
   --color-poster-pill: var(--poster-pill);
   --color-poster-pill-border: var(--poster-pill-border);
@@ -129,6 +133,10 @@
   --teal-foreground: oklch(0.99 0 0);
   --teal-soft: oklch(0.525 0.108 178 / 12%);
   --teal-text: oklch(0.495 0.105 178);
+
+  --violet: oklch(0.555 0.175 295);
+  --violet-soft: oklch(0.555 0.175 295 / 12%);
+  --violet-text: oklch(0.475 0.165 295);
 
   --destructive: oklch(0.535 0.200 24);
   --destructive-soft: oklch(0.535 0.200 24 / 10%);
@@ -286,6 +294,10 @@
   --teal-foreground: oklch(0.19 0.035 180);
   --teal-soft: oklch(0.755 0.125 178 / 14%);
   --teal-text: oklch(0.825 0.120 178);
+
+  --violet: oklch(0.745 0.155 295);
+  --violet-soft: oklch(0.745 0.155 295 / 15%);
+  --violet-text: oklch(0.835 0.135 295);
 
   --destructive: oklch(0.635 0.205 23);
   --destructive-soft: oklch(0.635 0.205 23 / 15%);
@@ -3179,5 +3191,170 @@
   .console-pill-btn:hover:not([data-active="true"]) .console-pill-logo,
   .group\/plate:hover .console-watermark {
     transform: none;
+  }
+}
+
+/* ==========================================================================
+   El Observatorio (Pestaña Meta): Osa Mayor interactiva y Ocular del Día
+   ========================================================================== */
+
+.observatory-star-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 220ms var(--ease-spring),
+    opacity 180ms var(--ease-out-expo);
+}
+
+.observatory-star-node[data-interactive="true"]:hover {
+  transform: scale(1.14);
+}
+
+.observatory-star-lit {
+  filter: drop-shadow(0 0 4px color-mix(in oklch, var(--primary-text) 32%, transparent));
+}
+
+.dark .observatory-star-lit {
+  filter: drop-shadow(0 0 7px color-mix(in oklch, var(--primary-text) 65%, transparent));
+}
+
+.observatory-star-focus {
+  opacity: 0;
+  transition: opacity 140ms var(--ease-out-expo);
+}
+
+.observatory-star-node:focus-visible .observatory-star-focus {
+  opacity: 0.85;
+}
+
+@keyframes observatory-star-pulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.15);
+  }
+}
+
+.observatory-star-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: observatory-star-pulse 3.2s ease-in-out infinite;
+}
+
+.observatory-reticle {
+  transition: transform 380ms var(--ease-spring);
+}
+
+@keyframes observatory-reticle-lock-in {
+  0% {
+    opacity: 0.55;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.observatory-reticle-lock {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: observatory-reticle-lock-in 320ms var(--ease-spring) both;
+}
+
+@keyframes observatory-reticle-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.observatory-reticle-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: observatory-reticle-spin 18s linear infinite;
+}
+
+@keyframes observatory-reticle-ripple {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.85);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+.observatory-reticle-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: observatory-reticle-ripple 2.6s var(--ease-out-expo) infinite;
+}
+
+@keyframes observatory-reticle-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.observatory-reticle-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: observatory-reticle-glow 3.4s ease-in-out infinite;
+}
+
+@keyframes observatory-back-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.observatory-back-pill {
+  animation: observatory-back-in 180ms var(--ease-out-expo) both;
+}
+
+.observatory-ring-arc {
+  transition:
+    stroke-dasharray 500ms var(--ease-out-expo),
+    stroke-dashoffset 500ms var(--ease-out-expo),
+    opacity 220ms var(--ease-out-expo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .observatory-star-node,
+  .observatory-star-focus,
+  .observatory-reticle,
+  .observatory-ring-arc {
+    transition: none;
+  }
+  .observatory-star-node[data-interactive="true"]:hover {
+    transform: none;
+  }
+  .observatory-star-halo,
+  .observatory-reticle-lock,
+  .observatory-reticle-orbit,
+  .observatory-reticle-ripple,
+  .observatory-reticle-glow,
+  .observatory-back-pill {
+    animation: none;
+  }
+  .observatory-reticle-ripple {
+    opacity: 0;
   }
 }

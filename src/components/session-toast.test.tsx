@@ -35,17 +35,17 @@ test("dice cuánto avanzó en la sesión y al pulsarlo abre la app", async () =>
   await waitFor(() => expect(calls).toEqual([{ open: true }]));
 });
 
-test("al llegar a la meta ofrece calificarlo; si ya la había pasado sólo dice lo que jugó", async () => {
+test("al llegar a la meta ofrece calificarlo; si ya la había pasado sigue contando sin volver a ofrecerlo", async () => {
   const calls = closes();
   const { unmount } = render(<SessionToast session={session(580, 25)} />);
-  expect(screen.getByText("+25 min · 96.7 % → 100 %")).toBeTruthy();
+  expect(screen.getByText("+25 min · 96.7 % → 100.8 %")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "¿Lo terminaste?" }));
   expect(localStorage.getItem(FINISH_KEY)).toBe("400");
   await waitFor(() => expect(calls).toEqual([{ open: true }]));
   unmount();
 
   render(<SessionToast session={session(700, 25)} />);
-  expect(screen.getByText("+25 min")).toBeTruthy();
+  expect(screen.getByText("+25 min · 116.7 % → 120.8 %")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "¿Lo terminaste?" })).toBeNull();
 });
 

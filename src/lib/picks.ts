@@ -26,7 +26,7 @@ export type Pick = {
   appid: number;
   status: Slot | "banned" | "completed" | "unfinished" | "sidelined";
   replay?: boolean;
-  /** Pasó la meta de horas sin terminarlo; si no tiene otro estado, `status` es `unfinished`. */
+  /** Puede salir en Descubrir aunque ya pasó la meta de horas; si no tiene otro estado, `status` es `unfinished`. */
   unfinished?: boolean;
   /** Fuera de juego: no se puede terminar y no cuenta como sin jugar, en curso ni completado; sin otro estado, `status` es `sidelined`. */
   sidelined?: boolean;
@@ -83,6 +83,15 @@ export function progressOf(game: Game, pick: Pick | undefined, completedHours: n
   return pick?.goal_hours != null
     ? { minutes: Math.max(0, game.playtime - (pick.start_playtime ?? 0)), goalHours: pick.goal_hours }
     : { minutes: game.playtime, goalHours: completedHours };
+}
+
+/**
+ * Cuánto lleva de la meta. `percent` sigue subiendo después de 100 y no dice 100 antes de llegar; `fill` es lo que se llena la
+ * barra y `notch`, dónde queda la meta en ella cuando ya la pasó.
+ */
+export function goalProgress(minutes: number, goalHours: number) {
+  const exact = goalHours > 0 ? (minutes / (goalHours * 60)) * 100 : 100;
+  return { percent: Math.floor(exact), fill: Math.min(100, exact), notch: exact > 100 ? 10_000 / exact : null };
 }
 
 /** Lo terminó, aunque lo esté volviendo a jugar. */

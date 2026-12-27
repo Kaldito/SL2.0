@@ -118,7 +118,7 @@ test("la búsqueda filtra por nombre sin importar mayúsculas ni acentos", async
 });
 
 test("filtra por categoría y alterna entre portadas y lista recordando la vista", async () => {
-  server([]);
+  server([{ appid: 400, status: "completed" } as Pick]);
 
   const { unmount } = render(<Library games={games} completedHours={10} />);
   await screen.findByText("Portal");
@@ -139,11 +139,14 @@ test("filtra por categoría y alterna entre portadas y lista recordando la vista
   expect(screen.getByRole("button", { name: "Vista en lista" }).getAttribute("aria-pressed")).toBe("true");
 });
 
-test("fuera de juego saca al juego de completados y en curso, con su propio filtro, y se puede revertir", async () => {
+test("llegar a la meta de horas no completa el juego, y fuera de juego lo saca de en curso, con su propio filtro, y se puede revertir", async () => {
   const { saved } = server([]);
 
   render(<Library games={games} completedHours={10} />);
   await screen.findByText("Portal");
+  // Tiene 10 h, justo la meta.
+  expect(screen.getByRole("button", { name: /Completados/ }).textContent).toContain("0");
+  expect(screen.getByRole("button", { name: /En curso/ }).textContent).toContain("1");
   expect(screen.queryByRole("button", { name: /Fuera de juego/ })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Ver detalles de Portal" }));
@@ -168,14 +171,14 @@ test("fuera de juego saca al juego de completados y en curso, con su propio filt
   // Sin juegos fuera de juego, el filtro desaparece y vuelve a Todos.
   expect(screen.queryByRole("button", { name: /Fuera de juego/ })).toBeNull();
   expect(screen.getByText("Hitman 2: Silent Assassin")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /Completados/ }).textContent).toContain("1");
+  expect(screen.getByRole("button", { name: /En curso/ }).textContent).toContain("1");
   expect(saved).toEqual([
     { appid: 400, sidelined: true },
     { appid: 400, sidelined: false },
   ]);
 });
 
-test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno que ya alcanzó la meta, sólo calificarlo", async () => {
+test("Quick Look abre los detalles de un juego que alcanzó la meta y deja al usuario decidir si lo terminó", async () => {
   const { saved } = server([]);
 
   render(<Library games={games} completedHours={10} />);
@@ -185,13 +188,13 @@ test("Quick Look abre los detalles del juego y no ofrece terminar ni vetar uno q
   const dialog = await screen.findByRole("dialog");
   expect(dialog.textContent).toContain("Portal");
   expect(dialog.textContent).toContain("10 h");
-  expect(screen.queryByRole("button", { name: "¡Lo terminé!" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Vetar de Descubrir" })).toBeNull();
+  expect(dialog.textContent).toContain("Llegaste a tu meta.");
+  expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Calificar" }));
+  fireEvent.click(screen.getByRole("button", { name: "¡Lo terminé!" }));
   fireEvent.click(await screen.findByRole("radio", { name: "5 estrellas" }));
   fireEvent.click(screen.getByRole("button", { name: "Consagrar y terminar" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Calificar" })).toBeNull());
+  await screen.findByRole("button", { name: "Desmarcar terminado" });
   expect(saved).toEqual([{ appid: 400, verdict: { rating: 5, review: null, finished_at: null, undated: true }, steam: false, playtime: 600 }]);
   expect(screen.getByRole("img", { name: "5 estrellas de 5" })).toBeTruthy();
 });
@@ -438,8 +441,8 @@ test("Hold-to-Veto ignora toques cortos accidentales y sella el veto al mantener
   }
 });
 
-test("uno completado por horas se puede marcar como «volvería a jugarlo» sin dejar de contar como completado", async () => {
-  const { saved } = server([]);
+test("uno terminado se puede marcar como «volvería a jugarlo»", async () => {
+  const { saved } = server([{ appid: 400, status: "completed" } as Pick]);
 
   render(<Library games={games} completedHours={10} />);
   fireEvent.click(await screen.findByRole("button", { name: "Ver detalles de Portal" }));
@@ -449,9 +452,6 @@ test("uno completado por horas se puede marcar como «volvería a jugarlo» sin 
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Volvería a jugarlo" }).getAttribute("aria-pressed")).toBe("true"),
   );
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(screen.getByRole("button", { name: /Completados/ }).textContent).toContain("1");
   expect(saved).toEqual([{ appid: 400, replayable: true }]);
 });
 

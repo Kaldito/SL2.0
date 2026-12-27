@@ -164,7 +164,7 @@ export const Library = memo(function Library({
 
     for (const g of games) {
       const pick = pickByApp.get(g.appid);
-      const isDone = isGameCompleted(g, completedHours, pick);
+      const isDone = isGameCompleted(pick);
       const isSidelined = Boolean(pick?.sidelined);
       totalMinutes += g.playtime;
       if (g.playtime > 0 && (!topPlayed || g.playtime > topPlayed.playtime)) topPlayed = g;
@@ -195,7 +195,7 @@ export const Library = memo(function Library({
     };
 
     return { total, counted, played, playedPct, completed, completedPct, totalMinutes, counts, topPlayed };
-  }, [games, completedHours, pickByApp]);
+  }, [games, pickByApp]);
 
   // Si un filtro opcional (p. ej. Vetados) queda vacío tras cambiar un pick, volvemos a "all".
   useEffect(() => {
@@ -334,9 +334,9 @@ export const Library = memo(function Library({
         case "unplayed":
           return g.playtime === 0 && !pick?.sidelined;
         case "playing":
-          return g.playtime > 0 && !pick?.sidelined && !isGameCompleted(g, completedHours, pick);
+          return g.playtime > 0 && !pick?.sidelined && !isGameCompleted(pick);
         case "completed":
-          return isGameCompleted(g, completedHours, pick);
+          return isGameCompleted(pick);
         case "family":
           return !g.owned;
         case "banned":
@@ -348,7 +348,7 @@ export const Library = memo(function Library({
       }
     });
     return filtered.sort(LIBRARY_SORTS[sort][1]);
-  }, [games, foldedNameByApp, deferredQuery, filter, sort, completedHours, pickByApp]);
+  }, [games, foldedNameByApp, deferredQuery, filter, sort, pickByApp]);
 
   const virtualWindow = useVirtualWindow({
     listRef,
@@ -608,7 +608,6 @@ export const Library = memo(function Library({
               key={g.appid}
               game={g}
               pick={pickByApp.get(g.appid)}
-              completedHours={completedHours}
               canPick={canPick}
               compact={density === "compact"}
               afterglowKey={afterglow?.appid === g.appid ? afterglow.key : 0}

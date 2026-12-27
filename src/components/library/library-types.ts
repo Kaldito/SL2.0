@@ -36,15 +36,8 @@ export function savedGridDensity(): GridDensity {
   return saved === "cozy" || saved === "compact" ? saved : "standard";
 }
 
-export function isGameCompleted(game: Game, completedHours: number, pick?: Pick): boolean {
-  return !pick?.sidelined && (isFinished(pick) || (game.playtime >= completedHours * 60 && !pick?.unfinished));
-}
-
-export function progressPercent(playtimeMinutes: number, completedHours: number): number {
-  const target = completedHours * 60;
-  if (target <= 0) return 100;
-  return Math.min(100, Math.round((playtimeMinutes / target) * 100));
-}
+/** Sólo cuenta lo que el usuario marcó como terminado: llegar a la meta de horas no lo completa. */
+export const isGameCompleted = (pick?: Pick) => !pick?.sidelined && isFinished(pick);
 
 export const GRID_DENSITY_CLASSES: Record<GridDensity, string> = {
   cozy: "grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4",

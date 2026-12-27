@@ -36,8 +36,8 @@ export const ACTION_TEXT: Record<Action, string | null> = {
   change: "Cambiaste de juego y soltaste",
   drop: "Dejaste de jugar",
   want_secondary: "Pediste un juego secundario",
-  only_uncompleted_on: "Activaste «sólo sin completar»",
-  only_uncompleted_off: "Desactivaste «sólo sin completar»",
+  only_uncompleted_on: "Activaste el filtro de tu meta de horas",
+  only_uncompleted_off: "Desactivaste el filtro de tu meta de horas",
   library_main: null,
   library_secondary: null,
 };
@@ -53,8 +53,8 @@ const OTHER_ACTION_TEXT: Record<Action, string | null> = {
   change: "Cambió de juego y soltó",
   drop: "Dejó de jugar",
   want_secondary: "Pidió un juego secundario",
-  only_uncompleted_on: "Activó «sólo sin completar»",
-  only_uncompleted_off: "Desactivó «sólo sin completar»",
+  only_uncompleted_on: "Activó el filtro de su meta de horas",
+  only_uncompleted_off: "Desactivó el filtro de su meta de horas",
   library_main: null,
   library_secondary: null,
 };

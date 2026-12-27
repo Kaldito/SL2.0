@@ -36,6 +36,7 @@ export default {
     if (req.method === "GET" && url.pathname === "/actions") return history(req, env);
     if ((req.method === "PUT" || req.method === "DELETE") && url.pathname === "/profile") return share(req, env);
     if ((req.method === "GET" || req.method === "PUT") && url.pathname === "/playtime") return playtime(req, env);
+    if (req.method === "PUT" && url.pathname === "/sessions") return saveSessions(req, env);
     if (req.method === "PUT" && url.pathname === "/goal") return setGoal(req, env);
     if (req.method === "GET" && url.pathname === "/console/search") return searchConsole(req, env, url.searchParams);
     const consoleRun = url.pathname.match(/^\/console(?:\/(\d+))?$/);
@@ -91,6 +92,22 @@ async function users(req: Request, env: Env) {
   return Response.json(results);
 }
 
+/**
+ * Pone `campaigns` al día con `picks`: cierra las de los juegos que ya no están en su lugar y abre las de los nuevos. Va al final
+ * del mismo batch que cambia `picks`. `finished`: el juego que se cierra porque lo terminó, si es por eso.
+ */
+const syncCampaigns = (env: Env, steamid: string, now: number, finished: number | null = null) => [
+  env.DB.prepare(
+    `UPDATE campaigns SET ended_at = ?2, finished = appid IS ?3 WHERE steam_id = ?1 AND ended_at IS NULL AND NOT EXISTS
+       (SELECT 1 FROM picks p WHERE p.steam_id = ?1 AND p.appid = campaigns.appid AND p.status = campaigns.slot)`,
+  ).bind(steamid, now, finished),
+  env.DB.prepare(
+    `INSERT INTO campaigns (steam_id, appid, slot, started_at)
+     SELECT p.steam_id, p.appid, p.status, p.updated_at FROM picks p WHERE p.steam_id = ?1 AND p.status IN ('main', 'secondary')
+       AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.steam_id = ?1 AND c.slot = p.status AND c.ended_at IS NULL)`,
+  ).bind(steamid),
+];
+
 const STATUSES = ["main", "secondary", "banned", "completed"];
 
 /**
@@ -125,13 +142,14 @@ async function picks(req: Request, env: Env, appid?: string) {
            WHERE steam_id = ?1 AND status = ?2 AND appid != ?3 AND replay = 1`,
         ).bind(steamid, status, Number(appid), now),
         upsert,
+        ...syncCampaigns(env, steamid, now),
       ]);
     } else if (status === "banned") {
       // Vetado ya no cuenta como terminado: su calificación no vale.
       const unrated = env.DB.prepare("DELETE FROM reviews WHERE steam_id = ?1 AND appid = ?2").bind(steamid, Number(appid));
-      await env.DB.batch([upsert, unrated]);
+      await env.DB.batch([upsert, unrated, ...syncCampaigns(env, steamid, now)]);
     } else {
-      await upsert.run();
+      await env.DB.batch([upsert, ...syncCampaigns(env, steamid, now, Number(appid))]);
     }
   } else if (appid && req.method === "DELETE") {
     // Si lo estaba volviendo a jugar, regresa a terminado con su calificación. Primero el DELETE: el UPDATE deja `replay` en 0.
@@ -139,6 +157,7 @@ async function picks(req: Request, env: Env, appid?: string) {
       env.DB.prepare("DELETE FROM picks WHERE steam_id = ?1 AND appid = ?2 AND replay = 0").bind(steamid, Number(appid)),
       env.DB.prepare("UPDATE picks SET status = 'completed', replay = 0, updated_at = ?3 WHERE steam_id = ?1 AND appid = ?2 AND replay = 1")
         .bind(steamid, Number(appid), now),
+      ...syncCampaigns(env, steamid, now),
     ]);
   } else if (appid || req.method !== "GET") {
     return new Response("no encontrado", { status: 404 });
@@ -356,6 +375,7 @@ async function rate(req: Request, env: Env, appid: string) {
          (SELECT id FROM playthroughs WHERE steam_id = ?1 AND appid = ?2 ORDER BY id DESC LIMIT ?3)`,
     ).bind(steamid, Number(appid), MAX_PLAYTHROUGHS),
     syncReview(env, steamid, appid),
+    ...syncCampaigns(env, steamid, now, Number(appid)),
   ]);
   const { results } = await picksOf(env, steamid).all();
   return Response.json(results);
@@ -564,7 +584,10 @@ function isDay(day: unknown, maxAge = Infinity): day is string {
   return time <= Date.now() + DAY_MS && time >= Date.now() - maxAge * DAY_MS && new Date(time).toISOString().startsWith(day);
 }
 
-/** Cuántos totales se aceptan por petición (`MAX_SENT` en crates/core/src/playtime.rs de la app). */
+/** El número al azar que distingue a cada equipo del usuario. */
+const isDevice = (d: unknown): d is string => typeof d === "string" && /^[0-9a-f]{16}$/.test(d);
+
+/** Cuántos totales o sesiones se aceptan por petición (`MAX_SENT` en crates/core/src/playtime.rs de la app). */
 const MAX_PLAYED = 100;
 
 type Played = { day: string; appid: number; seconds: number };
@@ -572,18 +595,27 @@ type Played = { day: string; appid: number; seconds: number };
 const isPlayed = (p: Partial<Played> | null): p is Played =>
   p != null && isDay(p.day) && isAppid(p.appid) && Number.isInteger(p.seconds) && p.seconds! >= 0 && p.seconds! <= 86_400;
 
-/** Las metas del usuario, de la más vieja a la más nueva, y lo que jugó cada día por juego y equipo. */
+/** Las metas del usuario, de la más vieja a la más nueva, lo que jugó cada día por juego y equipo, y qué día llegó cada juego al 100 %. */
 async function playtimeOf(env: Env, steamid: string) {
   // shortcut: manda todo el historial (unas dos filas por día); si llega a pesar, pedirlo por año.
-  const [goals, played] = await env.DB.batch([
+  const [goals, played, hundred] = await env.DB.batch([
     env.DB.prepare("SELECT day, minutes, days FROM goals WHERE steam_id = ?1 ORDER BY day").bind(steamid),
     env.DB.prepare("SELECT device, day, appid, seconds FROM play_days WHERE steam_id = ?1 ORDER BY day").bind(steamid),
+    // La sesión en la que pasó la meta. Si ya la había pasado antes de la primera guardada, no se sabe cuándo fue.
+    env.DB.prepare(
+      `SELECT day, appid FROM (
+         SELECT day, appid, started_at, minutes + played >= goal_hours * 60 AS reached,
+                COALESCE(LAG(minutes + played >= goal_hours * 60) OVER (PARTITION BY appid ORDER BY started_at),
+                         minutes >= goal_hours * 60) AS already
+         FROM play_sessions WHERE steam_id = ?1
+       ) WHERE reached AND NOT already ORDER BY started_at`,
+    ).bind(steamid),
   ]);
-  return Response.json({ goals: goals.results, played: played.results });
+  return Response.json({ goals: goals.results, played: played.results, hundred: hundred.results });
 }
 
 /**
- * `GET /playtime`: las metas y lo jugado cada día. `PUT` con `{ device, played: [{ day, appid, seconds }] }` guarda el total de
+ * `GET /playtime`: las metas, lo jugado cada día y cuándo llegó cada juego al 100 %. `PUT` con `{ device, played: [{ day, appid, seconds }] }` guarda el total de
  * ese equipo en cada día y juego (nunca baja: repetirlo o que llegue en desorden no cambia nada) y responde igual.
  */
 async function playtime(req: Request, env: Env) {
@@ -596,8 +628,7 @@ async function playtime(req: Request, env: Env) {
     const device = body?.device;
     const played = body?.played;
     if (
-      typeof device !== "string" ||
-      !/^[0-9a-f]{16}$/.test(device) ||
+      !isDevice(device) ||
       !Array.isArray(played) ||
       played.length > MAX_PLAYED ||
       !played.every(isPlayed)
@@ -614,6 +645,52 @@ async function playtime(req: Request, env: Env) {
       .run();
   }
   return playtimeOf(env, steamid);
+}
+
+type PlaySession = { day: string; started_at: number; appid: number; slot: string; minutes: number; played: number; goal_hours: number };
+
+const isPlaySession = (s: Partial<PlaySession> | null): s is PlaySession =>
+  s != null &&
+  isDay(s.day) &&
+  Number.isInteger(s.started_at) &&
+  s.started_at! > 0 &&
+  s.started_at! * 1000 <= Date.now() + DAY_MS &&
+  isAppid(s.appid) &&
+  (s.slot === "main" || s.slot === "secondary") &&
+  isPlaytime(s.minutes) &&
+  isPlaytime(s.played) &&
+  s.minutes + s.played <= MAX_RUN_MINUTES &&
+  typeof s.goal_hours === "number" &&
+  s.goal_hours > 0 &&
+  s.goal_hours <= 100_000;
+
+/**
+ * `PUT /sessions` con `{ device, sessions: PlaySession[] }`: guarda las sesiones de ese equipo. Una en curso se manda varias
+ * veces y vale la más larga: repetirla o que llegue en desorden no la acorta.
+ */
+async function saveSessions(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const body = await req.json<{ device?: unknown; sessions?: unknown }>().catch(() => null);
+  const device = body?.device;
+  const sessions = body?.sessions;
+  if (!isDevice(device) || !Array.isArray(sessions) || sessions.length > MAX_PLAYED || !sessions.every(isPlaySession)) {
+    return new Response("sesiones inválidas", { status: 400 });
+  }
+  // Una sola consulta con WHERE, como en `playtime`.
+  await env.DB.prepare(
+    `INSERT INTO play_sessions (steam_id, device, started_at, appid, day, slot, minutes, played, goal_hours)
+     SELECT ?1, ?2, value ->> 'started_at', value ->> 'appid', value ->> 'day', value ->> 'slot', value ->> 'minutes',
+            value ->> 'played', value ->> 'goal_hours' FROM json_each(?3) WHERE true
+     ON CONFLICT (steam_id, device, started_at, appid) DO UPDATE
+     SET slot = excluded.slot, minutes = excluded.minutes, played = excluded.played, goal_hours = excluded.goal_hours
+     WHERE excluded.played >= play_sessions.played`,
+  )
+    .bind(steamid, device, JSON.stringify(sessions))
+    .run();
+  return new Response(null, { status: 204 });
 }
 
 /**

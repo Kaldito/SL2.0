@@ -4,10 +4,10 @@ import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
-import type { Pick, Slot } from "@/lib/picks";
+import { goalProgress, type Pick, type Slot } from "@/lib/picks";
 import { RowThumbnail } from "./game-artwork";
 import type { LaunchOrigin } from "./game-quick-look-dialog";
-import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
+import { isGameCompleted, SLOT_LABELS } from "./library-types";
 
 type GameRowProps = {
   game: Game;
@@ -34,8 +34,8 @@ export const GameRow = memo(function GameRow({
   onAmbientBlur,
 }: GameRowProps) {
   const status = pick?.status;
-  const completed = isGameCompleted(game, completedHours, pick);
-  const progress = progressPercent(game.playtime, completedHours);
+  const completed = isGameCompleted(pick);
+  const progress = goalProgress(game.playtime, completedHours).fill;
   const isMain = status === "main";
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";

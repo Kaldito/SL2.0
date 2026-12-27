@@ -35,6 +35,8 @@ type ProfileProps = {
   playtime?: Playtime | null;
   playtimeError?: string;
   onPlaytimeChange?: (next: Playtime | null) => void;
+  /** Abre la calificación de un juego en curso para terminarlo. */
+  onFinish?: (appid: number) => void;
 };
 
 /**
@@ -56,6 +58,7 @@ export function Profile({
   playtime,
   playtimeError,
   onPlaytimeChange,
+  onFinish,
 }: ProfileProps) {
   const [ignite] = useState(() => !other && !hasPlayedIgnition);
   const [tab, setTab] = useState("playing");
@@ -243,7 +246,6 @@ export function Profile({
           <LibraryTrail
             games={games}
             picks={picks}
-            completedHours={completedHours}
             excludeAppIds={excludeFromTrail}
             other={Boolean(other)}
             onOpenLibrary={onOpenLibrary}
@@ -256,6 +258,9 @@ export function Profile({
           <TabsContent value="goal">
             <GoalPanel
               games={games}
+              picks={picks}
+              completedHours={completedHours}
+              onFinish={onFinish}
               // Sin unirse no se le pregunta al servidor.
               playtime={picks === null ? null : playtime}
               error={playtimeError}

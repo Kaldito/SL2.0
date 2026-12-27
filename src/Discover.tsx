@@ -189,7 +189,7 @@ export function Discover({
         const pick = picks?.find((p) => p.appid === g.appid);
         // «Volvería a jugarlo» sale aunque lo haya terminado o pasado la meta, salvo que esté en juego, vetado o fuera de juego.
         if (pick?.replayable) return !pick.sidelined && (pick.status === "completed" || pick.status === "unfinished");
-        // Uno marcado «aún no lo termino» sale aunque haya pasado la meta.
+        // Uno marcado «que salga en Descubrir» sale aunque haya pasado la meta.
         return (!pick || pick.status === "unfinished") && !(skipCompleted && isCompleted(g) && !pick?.unfinished);
       }),
     [games, isCompleted, picks, skipCompleted],
@@ -359,11 +359,11 @@ export function Discover({
               {slot === "main" ? "¿No sabes qué jugar?" : "Elige un juego secundario"}
             </h2>
             <p className="type-body text-muted-foreground tabular-nums">
-              Deja que el azar elija entre tus {num(pool.length)} juegos{skipCompleted && " sin completar"}.
+              Deja que el azar elija entre tus {num(pool.length)} juegos{skipCompleted && " que no llegan a tu meta"}.
             </p>
           </div>
 
-          {/* Cápsula Liquid Glass Switch para el filtro de sin completar */}
+          {/* Cápsula Liquid Glass Switch para el filtro de la meta de horas */}
           <label className="group inline-flex cursor-pointer items-center gap-3 rounded-4xl liquid-glass py-1.5 pr-4 pl-2.5 type-label text-foreground select-none transition-[border-color,background-color] duration-140 hover:border-border-strong">
             <input
               type="checkbox"
@@ -390,7 +390,7 @@ export function Discover({
               />
             </span>
             <span className="text-muted-foreground transition-colors group-hover:text-foreground">
-              Sólo juegos sin completar (menos de {num(completedHours)} h)
+              Sólo juegos que no llegan a tu meta (menos de {num(completedHours)} h)
             </span>
           </label>
 

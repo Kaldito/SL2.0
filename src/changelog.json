@@ -1,5 +1,39 @@
 [
   {
+    "version": "1.14.0",
+    "items": [
+      {
+        "title": "Meta estrena diseño",
+        "body": "En Perfil, dentro de «Meta», tu semana es una constelación: elige un día para ver cuánto jugaste, a qué y cuánto avanzaste en cada juego. Desde ahora también se registra lo que juegas a tu principal y a tu secundario aunque no tengas una meta diaria. Necesitas haberte unido en Usuarios.",
+        "view": "profile"
+      },
+      {
+        "title": "Tus juegos, marcados en el calendario",
+        "body": "El calendario de «Meta» señala qué día empezaste un juego, cuándo llegó al 100 % de tu meta de horas y cuándo lo terminaste. Con los filtros de arriba ves sólo una de esas marcas. El 100 % aparece en los juegos que lleguen a partir de esta versión.",
+        "view": "profile"
+      },
+      {
+        "title": "Tú decides cuándo está completado un juego",
+        "body": "Llegar a tu meta de horas ya no completa un juego: sólo cuentan los que marcaste como terminados, así que tu número de completados puede bajar. Si ya terminaste alguno de los que faltan, ábrelo en Biblioteca y márcalo.",
+        "view": "library"
+      },
+      {
+        "title": "El progreso sigue después del 100 %",
+        "body": "Si sigues jugando después de llegar a tu meta de horas, el porcentaje sigue subiendo y una muesca en la barra señala dónde estaba la meta.",
+        "view": "library"
+      },
+      {
+        "title": "La app vuelve a abrir al instante",
+        "body": "Si cierras la ventana y la abres de nuevo antes de 10 minutos, aparece de inmediato y como la dejaste. Al abrir tu juego principal o el secundario se cierra por completo para liberar memoria."
+      },
+      {
+        "title": "Cambió el aviso de privacidad",
+        "body": "Ahora guardamos en el servidor cuánto juegas a tu principal y a tu secundario, cada sesión de 5 minutos o más y desde cuándo los tienes elegidos, aunque no tengas una meta diaria. Sólo lo ves tú. Puedes leer el aviso completo en Usuarios.",
+        "view": "users"
+      }
+    ]
+  },
+  {
     "version": "1.13.0",
     "items": [
       {

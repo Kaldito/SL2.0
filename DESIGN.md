@@ -28,6 +28,8 @@ colors:
     teal: "#2CC5B3"
     teal_text: "#50DFCF"
     teal_foreground: "#061E1B"
+    violet: "#B496FF"
+    violet_text: "#CFB7FF"
     destructive: "#E5484D"
     destructive_text: "#FF7579"
     destructive_foreground: "#FFFFFF"
@@ -52,6 +54,8 @@ colors:
     teal: "#0C7A6E"
     teal_text: "#0A6B60"
     teal_foreground: "#FFFFFF"
+    violet: "#7D57CD"
+    violet_text: "#6641AD"
     destructive: "#CF2E35"
     destructive_text: "#C4252C"
     destructive_foreground: "#FFFFFF"
@@ -128,6 +132,7 @@ components:
    - **Cobalt** (`#1C74E8` / `#64B5FF`) guía el foco, los enlaces y las acciones estándar.
    - **Ember Gold** (`#F5A524` / `#F8B94B`) se reserva **exclusivamente** para el **Juego Principal (`main`)**, el ritual de **Descubrir (`Elige por mí`)** y la meta/trofeo de completado.
    - **Ice Teal** (`#2CC5B3` / `#50DFCF`) identifica al **Juego Secundario (`secondary`)** sin competir con el foco principal.
+   - En la **Carta Estelar** de Meta, los hitos llevan forma además de color: ▸ `Empezado` en Ice Teal, ◆ `100 %` en Ember y ● `Terminado` en **Violet**, que se reserva para ese hito.
 
 ### Identidad y restricción legal (Steam Web API)
 
@@ -184,6 +189,9 @@ components:
 | `--teal-foreground` | `oklch(0.19 0.035 180)` | `#061E1B` | Texto sobre `--teal` sólido | — |
 | `--teal-soft` | `oklch(0.755 0.125 178 / 14%)` | — | Fondo suave badge `Secundario` | — |
 | `--teal-text` | `oklch(0.825 0.120 178)` | `#50DFCF` | Texto/iconos Teal sobre oscuro | **10.4:1** sobre canvas (AAA) |
+| `--violet` | `oklch(0.745 0.155 295)` | `#B496FF` | Marca del hito `Terminado` en la Carta Estelar | **8.2:1** sobre canvas |
+| `--violet-soft` | `oklch(0.745 0.155 295 / 15%)` | — | Fondo suave badge y filtro `Terminado` | — |
+| `--violet-text` | `oklch(0.835 0.135 295)` | `#CFB7FF` | Texto/iconos Violet sobre oscuro | **11.1:1** sobre canvas (AAA) |
 | `--destructive` | `oklch(0.635 0.205 23)` | `#E5484D` | Destructivo sólido | — |
 | `--destructive-soft` | `oklch(0.635 0.205 23 / 15%)` | — | Fondo suave destructivo / error | — |
 | `--destructive-text` | `oklch(0.74 0.175 22)` | `#FF7579` | Texto de error (`role="alert"`) y botón destructivo suave | **7.1:1** sobre canvas (AAA) |
@@ -225,6 +233,9 @@ components:
 | `--teal-foreground` | `oklch(0.99 0 0)` | `#FFFFFF` | Texto sobre `--teal` | — |
 | `--teal-soft` | `oklch(0.525 0.108 178 / 12%)` | — | Fondo suave badge `Secundario` | — |
 | `--teal-text` | `oklch(0.495 0.105 178)` | `#0A6B60` | Texto/iconos Teal en claro | **5.9:1** sobre canvas (AA+) |
+| `--violet` | `oklch(0.555 0.175 295)` | `#7D57CD` | Marca del hito `Terminado` en la Carta Estelar | **4.7:1** sobre canvas |
+| `--violet-soft` | `oklch(0.555 0.175 295 / 12%)` | — | Fondo suave badge y filtro `Terminado` | — |
+| `--violet-text` | `oklch(0.475 0.165 295)` | `#6641AD` | Texto/iconos Violet en claro | **6.6:1** sobre canvas (AA+) |
 | `--destructive` | `oklch(0.535 0.200 24)` | `#CF2E35` | Destructivo sólido | **5.5:1** con `#FFFFFF` |
 | `--destructive-soft` | `oklch(0.535 0.200 24 / 10%)` | — | Fondo suave destructivo / error | — |
 | `--destructive-text` | `oklch(0.505 0.200 24)` | `#C4252C` | Texto de error | **5.7:1** sobre canvas (AA+) |
@@ -397,7 +408,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 4. **`SettingsDialog`** (`src/components/settings-dialog.tsx`)
    - Modal centrado de Nivel 3 Floating Modal (`rounded-2xl bg-glass-surface-strong backdrop-blur-2xl`) estilo Preferencias de macOS:
      - **Apariencia**: selector segmentado cristalino `Oscuro / Claro`.
-     - **Progreso y Descubrir**: umbral de horas para considerar completado un juego (`tabular-nums`).
+     - **Progreso y Descubrir**: meta de horas por juego, el 100 % de su progreso (`tabular-nums`).
      - **Cuenta y Privacidad**: interruptor `Compartir mi perfil` (apagado por defecto), enlace a `Aviso de privacidad` y acción `Cerrar sesión`.
      - **Acerca de SL2.0**: `Ver novedades` (abre `WhatsNewDialog` con las de todas las versiones) y aviso legal de no afiliación con Valve ni con Steam.
 5. **`AuthScreen`** (`src/components/auth-screen.tsx`)
@@ -418,7 +429,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 
 ## 8. Blueprints de las Vistas (Evolución sobre el Spatial Shell)
 
-- **Perfil («El Pórtico»)**: primera pestaña y experiencia de entrada *zero-scroll* (`1360×880`) con coreografía de ignición en 4 tiempos (una vez por sesión), medallón orbital Liquid Glass con dos anillos SVG de progreso (afuera el principal en Ember o, sin principal, la biblioteca completada en Cobalt; adentro el secundario en Ice Teal, sólo si hay), saludo temporal + **Editorial Metric Strip** fusionado en la misma franja con las pestañas `Tabs` (`variant="glass"`): **En curso** (escenario dual asimétrico con Principal en `Cinema Stage` 3D con anillo de horas hacia la meta, paralaje y micro-brasas Ember, Secundario satélite en Ice Teal con *Spotlight Shift* ambiental; ambos con la **Cinta Magnética de Reliquias** incrustada en su base —efecto lupa Dock, visor editorial en vivo, brillo Foil prismático en logros `< 10 %`, «Próximos objetivos» cuando el contador está en `0` y expansión a **Bóveda In-Situ** con scroll interno, filtros, modo **Espectro de Rareza** con conseguidos y porcentaje por categoría, Inspector de Reliquia y botón **Expandir**, que hace crecer la tarjeta hasta convertirla en modal— y **Vitrina de Estela** compacta de trofeos/más jugados con memoria cromática), **Meta** (sólo en el perfil propio, con un resumen sin caja a la derecha del encabezado que la abre: hoy, la semana y la racha en una tarjeta de cristal, y calendario mensual de lunes a domingo con una columna por semana y el desglose por juego del día elegido; en **Cobalt**, también los días extra, porque Ember es del principal y Teal del secundario; sólo la racha va en Ember. Cada estado lleva icono además de color), **Diario** (barra de comando `liquid-glass` con histograma Ember de calificaciones y filtros por año, «Con reseña» y «Rejugados»; dos vistas en `Tabs`: **Diario**, cada vez que terminó un juego agrupada por mes, con sello de calendario, póster 2:3 y despliegue in-situ, y al final «Sin fecha»; y **Veredictos**, muro de pósters 2:3 por calificación, del mejor al peor, con Foil desde 4.5★; los juegos de consola, que se agregan con «Agregar de consola», salen mezclados en ambas con el nombre de su consola en un `Badge` neutro, sin logotipos ni colores de marca) e **Historial** (**Rituales del Oráculo**: las acciones de una misma sesión agrupadas con su desenlace al frente y los pasos desplegables, o **Cronología** minuto a minuto; ambas con capítulos temporales y línea luminosa codificada por semántica).
+- **Perfil («El Pórtico»)**: primera pestaña y experiencia de entrada *zero-scroll* (`1360×880`) con coreografía de ignición en 4 tiempos (una vez por sesión), medallón orbital Liquid Glass con dos anillos SVG de progreso (afuera el principal en Ember o, sin principal, la biblioteca completada en Cobalt; adentro el secundario en Ice Teal, sólo si hay), saludo temporal + **Editorial Metric Strip** fusionado en la misma franja con las pestañas `Tabs` (`variant="glass"`): **En curso** (escenario dual asimétrico con Principal en `Cinema Stage` 3D con anillo de horas hacia la meta, paralaje y micro-brasas Ember, Secundario satélite en Ice Teal con *Spotlight Shift* ambiental; ambos con la **Cinta Magnética de Reliquias** incrustada en su base —efecto lupa Dock, visor editorial en vivo, brillo Foil prismático en logros `< 10 %`, «Próximos objetivos» cuando el contador está en `0` y expansión a **Bóveda In-Situ** con scroll interno, filtros, modo **Espectro de Rareza** con conseguidos y porcentaje por categoría, Inspector de Reliquia y botón **Expandir**, que hace crecer la tarjeta hasta convertirla en modal— y **Vitrina de Estela** compacta de trofeos/más jugados con memoria cromática), **Meta («El Observatorio»)** (sólo en el perfil propio, con un resumen sin caja a la derecha del encabezado que la abre: escenario asimétrico con la **Osa Mayor interactiva** de la semana directamente sobre el lienzo —en coherencia con «El Cenit»—, controles flotantes compactos para ajustar la meta y alternar la campana del aviso en vivo, y la racha Ember integrada al pie; a la derecha, el **Ocular del Día** en cristal líquido con anillo radial compuesto —Principal en Ember, Secundario en Ice Teal, excedente en arco exterior— y las sesiones de ese día con su avance de campaña; abajo, la **Carta Estelar del Mes** por semanas con nodos que escalan según horas jugadas, enlaces Cobalt entre días cumplidos e hilo vertical **Ember** conectando semanas en racha), **Diario** (barra de comando `liquid-glass` con histograma Ember de calificaciones y filtros por año, «Con reseña» y «Rejugados»; dos vistas en `Tabs`: **Diario**, cada vez que terminó un juego agrupada por mes, con sello de calendario, póster 2:3 y despliegue in-situ, y al final «Sin fecha»; y **Veredictos**, muro de pósters 2:3 por calificación, del mejor al peor, con Foil desde 4.5★; los juegos de consola, que se agregan con «Agregar de consola», salen mezclados en ambas con el nombre de su consola en un `Badge` neutro, sin logotipos ni colores de marca) e **Historial** (**Rituales del Oráculo**: las acciones de una misma sesión agrupadas con su desenlace al frente y los pasos desplegables, o **Cronología** minuto a minuto; ambas con capítulos temporales y línea luminosa codificada por semántica).
 - **Biblioteca**: encabezado editorial (`type-hero`) directamente sobre el lienzo + **Editorial Metric Strip** (cifras grandes `tabular-nums` con separadores finos, sin 4 cajas KPI de SaaS) + barra flotante de búsqueda/ordenación + filas limpias `GameRow` (y listo para grid de portadas 2:3 edge-to-edge).
 - **Descubrir**: escenario teatral a pantalla completa centrado verticalmente con spotlight Ember (`Card spotlight`), barra de progreso y `Switch` en cápsula de cristal.
 - **Usuarios**: encabezado editorial + galería limpia de miembros en tarjetas translúcidas, u onboarding centrado en `Card glass`.

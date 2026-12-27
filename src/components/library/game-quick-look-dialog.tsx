@@ -52,9 +52,9 @@ import {
 } from "@/components/ui/dialog";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
-import { hasRun, isFinished, type Pick, progressOf, type Slot } from "@/lib/picks";
+import { goalProgress, hasRun, isFinished, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork, PosterBloomImage, RowThumbnail } from "./game-artwork";
-import { isGameCompleted, progressPercent, SLOT_LABELS } from "./library-types";
+import { isGameCompleted, SLOT_LABELS } from "./library-types";
 
 /** Duración necesaria manteniendo pulsado para sellar el veto sin clics accidentales. */
 const HOLD_VETO_MS = 650;
@@ -108,7 +108,7 @@ export type GameQuickLookDialogProps = {
   onBan: (game: Game) => void;
   /** Quita el estado del juego (veto o terminado). */
   onClear: (game: Game) => void;
-  /** Marca o desmarca «aún no lo termino» en uno que pasó la meta de horas. */
+  /** Deja o no que salga en Descubrir uno que ya pasó la meta de horas. */
   onUnfinished: (game: Game, unfinished: boolean) => void;
   /** Marca o desmarca «fuera de juego»: no se puede terminar y no cuenta en sin jugar, en curso ni completados. */
   onSidelined: (game: Game, sidelined: boolean) => void;
@@ -489,18 +489,17 @@ export function GameQuickLookDialog({
   }
 
   const status = pick?.status;
-  const completed = isGameCompleted(game, completedHours, pick);
+  const completed = isGameCompleted(pick);
   // En una vuelta, el progreso es el de la vuelta: sus minutos contra su meta.
   const run = hasRun(pick);
   const { minutes: playedMinutes, goalHours } = progressOf(game, pick, completedHours);
   const targetMinutes = goalHours * 60;
   const reachedGoal = playedMinutes >= targetMinutes;
-  const progress = progressPercent(playedMinutes, goalHours);
+  const { percent, fill, notch } = goalProgress(playedMinutes, goalHours);
   const remainingMinutes = Math.max(0, targetMinutes - playedMinutes);
   const extraMinutes = Math.max(0, playedMinutes - targetMinutes);
   const overdriveRatio = targetMinutes > 0 ? playedMinutes / targetMinutes : 1;
   const isOverdrive = targetMinutes > 0 && overdriveRatio >= 1.5;
-  const goalNotchPct = isOverdrive ? Math.max(8, Math.min(88, Math.round((1 / overdriveRatio) * 100))) : null;
 
   const isMain = status === "main";
   const isSecondary = status === "secondary";
@@ -509,7 +508,7 @@ export function GameQuickLookDialog({
   const isSidelined = Boolean(pick?.sidelined);
   const rating = pick?.rating;
   const reviewText = pick?.review?.trim();
-  const canRate = rating == null && (isMarkedCompleted || (reachedGoal && !status));
+  const canRate = rating == null && isMarkedCompleted;
 
   const baseIntent: ChromaticIntent = isMain || completed
     ? "ember"
@@ -842,7 +841,7 @@ export function GameQuickLookDialog({
                       </Badge>
                     )}
                     <span className="type-caption text-muted-foreground">
-                      {run ? "Meta de esta vuelta" : "Meta"}: {num(goalHours)} h ({progress} %)
+                      {run ? "Meta de esta vuelta" : "Meta"}: {num(goalHours)} h ({percent} %)
                     </span>
                   </div>
                 </div>
@@ -855,14 +854,14 @@ export function GameQuickLookDialog({
                       "relicario-bar-sweep h-full rounded-4xl transition-[width] duration-300 ease-out",
                       completed || isMain ? "bg-ember" : isSecondary ? "bg-teal" : "bg-primary",
                     )}
-                    style={{ width: `${progress}%` }}
+                    style={{ width: `${fill}%` }}
                   />
-                  {goalNotchPct !== null && (
+                  {notch !== null && (
                     <span
                       aria-hidden="true"
                       title={`Umbral de la meta original (${num(goalHours)} h)`}
                       className="pointer-events-none absolute inset-y-0 w-0.5 bg-background/90"
-                      style={{ left: `${goalNotchPct}%` }}
+                      style={{ left: `${notch}%` }}
                     />
                   )}
                 </div>
@@ -887,7 +886,10 @@ export function GameQuickLookDialog({
                     ) : game.playtime === 0 ? (
                       <span>Todavía sin estrenar.</span>
                     ) : reachedGoal ? (
-                      <span>Pasaste la meta, pero aún no lo terminas.</span>
+                      <span>
+                        {extraMinutes > 0 ? `Pasaste tu meta por ${hours(extraMinutes)}.` : "Llegaste a tu meta."} Tú decides cuándo está
+                        terminado.
+                      </span>
                     ) : (
                       <span>Faltan {hours(remainingMinutes)} para alcanzar la meta.</span>
                     )}
@@ -1183,24 +1185,18 @@ export function GameQuickLookDialog({
                               <Button
                                 variant="outline"
                                 size="sm"
+                                className={cn(pick?.unfinished && "border-ember/40 bg-ember-soft text-ember-text")}
                                 disabled={busy}
+                                aria-pressed={Boolean(pick?.unfinished)}
+                                title="Puede salir en Descubrir aunque ya pasó tu meta de horas."
                                 onClick={() => onUnfinished(game, !pick?.unfinished)}
                               >
-                                {pick?.unfinished ? (
-                                  <>
-                                    <RotateCcw data-icon="inline-start" />
-                                    Contar como terminado
-                                  </>
-                                ) : (
-                                  <>
-                                    <Hourglass data-icon="inline-start" />
-                                    Aún no lo termino
-                                  </>
-                                )}
+                                <Hourglass data-icon="inline-start" />
+                                Que salga en Descubrir
                               </Button>
                             )}
 
-                            {completed && !isMain && !isSecondary && (
+                            {(completed || pick?.replayable) && !isMain && !isSecondary && (
                               <Button
                                 variant="outline"
                                 size="sm"
