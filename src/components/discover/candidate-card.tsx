@@ -3,10 +3,11 @@ import { Ban, Flame, RotateCcw, Sparkles, Swords, Trophy, Users } from "lucide-r
 import { cn } from "cn";
 import { PosterArtwork, PosterBloomImage, RowThumbnail } from "@/components/library/game-artwork";
 import { StarRating } from "@/components/rate-game-dialog";
+import { GoalTrack } from "@/components/goal-track";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
-import { isFinished, type Pick, type Slot } from "@/lib/picks";
+import { goalProgress, isFinished, type Pick, type Slot } from "@/lib/picks";
 import { MiniOracleDie3D, TwinMiniDice } from "./oracle-die";
 
 type CandidateStageProps = {
@@ -54,7 +55,7 @@ export function CandidateStage({
   const isMain = slot === "main";
   const targetMinutes = completedHours * 60;
   const completed = candidate.playtime >= targetMinutes;
-  const progressPct = targetMinutes > 0 ? Math.min(100, Math.round((candidate.playtime / targetMinutes) * 100)) : 100;
+  const { percent } = goalProgress(candidate.playtime, completedHours);
   const remainingMinutes = Math.max(0, targetMinutes - candidate.playtime);
 
   const handlePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
@@ -228,18 +229,14 @@ export function CandidateStage({
                       : `Te faltan ${hours(remainingMinutes)} para tu meta de ${num(completedHours)} h`}
                 </span>
                 <span className={cn("font-medium", isMain ? "text-ember-text" : "text-teal-text")}>
-                  {progressPct} %
+                  {percent} %
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted">
-                <div
-                  className={cn(
-                    "h-full rounded-4xl transition-[width] duration-400 ease-[var(--ease-out-expo)]",
-                    isMain ? "bg-ember" : "bg-teal",
-                  )}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+              <GoalTrack
+                minutes={candidate.playtime}
+                goalHours={completedHours}
+                className={cn("transition-[width] duration-400 ease-[var(--ease-out-expo)]", isMain ? "bg-ember" : "bg-teal")}
+              />
             </div>
 
             {/* Acciones jerarquizadas (máximo 1 botón sólido ember) */}

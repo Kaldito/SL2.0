@@ -72,9 +72,10 @@ function useFill(from: number, to: number) {
  */
 export function SessionToast({ session: s }: { session: ToastSession }) {
   const goal = s.goal_hours * 60;
-  const percentOf = (minutes: number) => (goal > 0 ? Math.min(100, (minutes / goal) * 100) : 100);
-  const before = percentOf(s.minutes);
-  const after = percentOf(s.minutes + s.session);
+  const percentOf = (minutes: number) => (goal > 0 ? (minutes / goal) * 100 : 100);
+  // La barra se detiene en 100; el texto sigue contando.
+  const [exactBefore, exactAfter] = [percentOf(s.minutes), percentOf(s.minutes + s.session)];
+  const [before, after] = [Math.min(100, exactBefore), Math.min(100, exactAfter)];
   const reached = before < 100 && after >= 100;
   const main = s.slot === "main";
 
@@ -117,9 +118,7 @@ export function SessionToast({ session: s }: { session: ToastSession }) {
   const today = goalSummary(s.playtime);
   const deltaStart = Math.min(before, percent);
   const deltaWidth = Math.max(0, percent - deltaStart);
-  const sessionText = `+${s.session < 60 ? `${s.session} min` : hours(s.session)}${
-    before < 100 ? ` · ${num(before)} % → ${num(after)} %` : ""
-  }`;
+  const sessionText = `+${s.session < 60 ? `${s.session} min` : hours(s.session)} · ${num(exactBefore)} % → ${num(exactAfter)} %`;
 
   return (
     <div

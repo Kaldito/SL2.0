@@ -10,7 +10,6 @@ import type { SpotlightTone } from "./campaign-stage";
 type LibraryTrailProps = {
   games: Game[];
   picks: Pick[] | null | undefined;
-  completedHours: number;
   excludeAppIds: number[];
   /** Es el perfil de otro usuario: los textos van en tercera persona. */
   other?: boolean;
@@ -28,7 +27,6 @@ type LibraryTrailProps = {
 export function LibraryTrail({
   games,
   picks,
-  completedHours,
   excludeAppIds,
   other,
   onOpenLibrary,
@@ -38,27 +36,15 @@ export function LibraryTrail({
   const showcase = useMemo(() => {
     if (games.length === 0) return null;
 
-    const targetMinutes = completedHours * 60;
     const pickedCompleted = new Set(
       (picks ?? []).filter(isFinished).map((p) => p.appid),
     );
-    const unfinished = new Set((picks ?? []).filter((p) => p.unfinished).map((p) => p.appid));
     const sidelined = new Set((picks ?? []).filter((p) => p.sidelined).map((p) => p.appid));
     const excluded = new Set(excludeAppIds);
 
     const trophies = games
-      .filter(
-        (g) =>
-          !sidelined.has(g.appid) &&
-          (pickedCompleted.has(g.appid) ||
-            (targetMinutes > 0 && g.playtime >= targetMinutes && !unfinished.has(g.appid))),
-      )
-      .sort((a, b) => {
-        const aPicked = pickedCompleted.has(a.appid) ? 1 : 0;
-        const bPicked = pickedCompleted.has(b.appid) ? 1 : 0;
-        if (aPicked !== bPicked) return bPicked - aPicked;
-        return b.playtime - a.playtime;
-      });
+      .filter((g) => !sidelined.has(g.appid) && pickedCompleted.has(g.appid))
+      .sort((a, b) => b.playtime - a.playtime);
 
     if (trophies.length > 0) {
       return {
@@ -83,7 +69,7 @@ export function LibraryTrail({
       items,
       tone: "cobalt" as SpotlightTone,
     };
-  }, [completedHours, excludeAppIds, games, other, picks]);
+  }, [excludeAppIds, games, other, picks]);
 
   if (!showcase || showcase.items.length === 0) return null;
 

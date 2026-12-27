@@ -2,11 +2,12 @@ import type { MouseEvent } from "react";
 import { ArrowUpRight, Flame, Plus, RefreshCw, Trophy, X } from "lucide-react";
 import { cn } from "cn";
 import { HeroBannerArtwork, PosterArtwork } from "@/components/library/game-artwork";
+import { GoalTrack } from "@/components/goal-track";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
-import { hasRun, type Pick, progressOf, type Slot } from "@/lib/picks";
+import { goalProgress, hasRun, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { TwinMiniDice } from "./oracle-die";
 
 type ActiveCampaignCardProps = {
@@ -57,7 +58,7 @@ export function ActiveCampaignCard({
   // Lo volvía a jugar desde antes de que las vueltas tuvieran meta: no se vuelve a terminar, sólo se deja (y regresa a terminado).
   const legacyReplay = Boolean(pick?.replay) && !run;
   const replay = run || legacyReplay;
-  const progressPct = targetMinutes > 0 ? Math.min(100, Math.round((minutes / targetMinutes) * 100)) : 100;
+  const { percent } = goalProgress(minutes, goalHours);
 
   return (
     <section aria-label={label} className="w-full text-left">
@@ -147,18 +148,14 @@ export function ActiveCampaignCard({
                   {hours(minutes)} / {num(goalHours)} h{run && " en esta vuelta"}
                 </span>
                 <span className={cn("font-medium", isMain ? "text-ember-text" : "text-teal-text")}>
-                  {progressPct} %
+                  {percent} %
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted">
-                <div
-                  className={cn(
-                    "h-full rounded-4xl transition-[width] duration-400 ease-[var(--ease-out-expo)]",
-                    isMain ? "bg-ember" : "bg-teal",
-                  )}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+              <GoalTrack
+                minutes={minutes}
+                goalHours={goalHours}
+                className={cn("transition-[width] duration-400 ease-[var(--ease-out-expo)]", isMain ? "bg-ember" : "bg-teal")}
+              />
             </div>
 
             {/* Acciones */}

@@ -121,10 +121,10 @@ export function SettingsDialog({
               <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <div className="min-w-0">
                   <label htmlFor="completed-hours-input" className="type-label text-foreground">
-                    Horas para contar un juego como completado
+                    Meta de horas por juego
                   </label>
                   <p className="type-caption text-muted-foreground">
-                    Define cuándo se habilita el logro y el filtro de sin completar.
+                    Es el 100 % de tu progreso. Al llegar, tú decides si ya lo terminaste.
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">

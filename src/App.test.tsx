@@ -120,7 +120,7 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
   expect(names()).toEqual(["Portal", "Hitman 2: Silent Assassin", "Team Fortress 2"]);
 });
 
-test("Ajustes se abre como modal flotante, actualiza las horas de completado en vivo y recuerda el valor", async () => {
+test("Ajustes se abre como modal flotante, actualiza la meta de horas en vivo, sin completar juegos, y recuerda el valor", async () => {
   mockIPC((cmd) => {
     if (cmd === "restore_session") return true;
     if (cmd === "get_library") {
@@ -134,19 +134,23 @@ test("Ajustes se abre como modal flotante, actualiza las horas de completado en 
 
   const { unmount } = render(<App />);
   await openLibrary();
-  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("1");
+  const completed = () => screen.getByText("completados").previousElementSibling?.textContent;
+  expect(completed()).toBe("0");
 
   fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
   const dialog = await screen.findByRole("dialog");
-  const input = within(dialog).getByRole("spinbutton", { name: "Horas para contar un juego como completado" });
+  const input = within(dialog).getByRole("spinbutton", { name: "Meta de horas por juego" });
   fireEvent.change(input, { target: { value: "2" } });
   fireEvent.change(input, { target: { value: "" } }); // un campo vacío no cambia el valor
-  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("3");
+  expect(completed()).toBe("0");
+  expect(localStorage.getItem("completedHours")).toBe("2");
 
   unmount();
   render(<App />);
   await openLibrary();
-  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("3");
+  fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+  const saved = within(await screen.findByRole("dialog")).getByRole<HTMLInputElement>("spinbutton", { name: "Meta de horas por juego" });
+  expect(saved.value).toBe("2");
 });
 
 test("la cápsula flotante refleja el juego activo en vivo, navega a Descubrir y se repliega ahí", async () => {

@@ -27,18 +27,18 @@ afterEach(() => {
 });
 
 test("muestra cómo van hoy y la semana, y al elegir un día, cuánto jugó a cada juego", () => {
-  render(<GoalPanel games={games} playtime={playtime} />);
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
   expect(screen.getByText("Te faltan 3 días para cumplir tu semana.")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "martes, 22 de diciembre: Cumplido, 1 h 15 min" }));
   const list = within(screen.getByRole("list", { name: "Juegos de ese día" })).getAllByRole("listitem");
-  expect(list.map((li) => li.textContent)).toEqual(["Portal45 min", "Portal 230 min"]);
+  expect(list.map((li) => li.textContent)).toEqual(["Portal45 min · +7.5 %", "Portal 230 min · +5 %"]);
   expect(screen.getByRole("button", { name: /^lunes, 21 de diciembre: Sin jugar/ })).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: /^jueves, 24 de diciembre/ }).disabled).toBe(true);
 });
 
 test("el calendario va del mes de la primera meta al actual", () => {
-  render(<GoalPanel games={games} playtime={playtime} />);
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
   const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
   expect(button("Mes siguiente").disabled).toBe(true);
   fireEvent.click(button("Mes anterior"));
@@ -57,7 +57,7 @@ test("pone la meta en horas y minutos, y no deja guardar una imposible", async (
     }
   });
   const onChange = vi.fn();
-  render(<GoalPanel games={games} playtime={{ goals: [], played: [] }} onChange={onChange} />);
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={{ goals: [], played: [] }} onChange={onChange} />);
   fireEvent.click(screen.getByRole("button", { name: "Poner una meta" }));
   const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Guardar meta" });
   const type = (name: string, value: string) => fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
@@ -82,7 +82,7 @@ test("quitar la meta la guarda en cero, y si falla lo dice sin cerrar", async ()
     saved.push(args);
     return playtime;
   });
-  render(<GoalPanel games={games} playtime={playtime} />);
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
   fireEvent.click(screen.getByRole("button", { name: "Cambiar meta" }));
   const remove = await screen.findByRole<HTMLButtonElement>("button", { name: "Quitar meta" });
   fireEvent.click(remove);
@@ -92,9 +92,36 @@ test("quitar la meta la guarda en cero, y si falla lo dice sin cerrar", async ()
   await waitFor(() => expect(saved).toEqual([{ minutes: 0, days: 4 }]));
 });
 
+test("muestra el progreso de los juegos en curso y lo de hoy, sigue después del 100 % y ofrece terminarlo sin hacerlo solo", () => {
+  const onFinish = vi.fn();
+  render(
+    <GoalPanel
+      games={games}
+      picks={[
+        { appid: 400, status: "main" },
+        { appid: 620, status: "secondary" },
+      ]}
+      completedHours={10}
+      playtime={{ goals: [], played: playtime.played }}
+      onFinish={onFinish}
+    />,
+  );
+  const [main, secondary] = within(screen.getByRole("list", { name: "Progreso de tus juegos" })).getAllByRole("listitem");
+  expect(main.textContent).toBe("PrincipalPortal50 %5 h de 10 h · Hoy +20 min (+3.3 %)Faltan 5 h");
+  expect(secondary.textContent).toContain("150 %15 h de 10 hMeta cumplida · +5 h");
+  fireEvent.click(within(secondary).getByRole("button", { name: "¿Lo terminaste?" }));
+  expect(onFinish).toHaveBeenCalledWith(620);
+});
+
+test("sin una meta diaria también muestra lo que jugó cada día", () => {
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={{ goals: [], played: playtime.played }} />);
+  fireEvent.click(screen.getByRole("button", { name: "martes, 22 de diciembre: Sin meta, 1 h 15 min" }));
+  expect(within(screen.getByRole("list", { name: "Juegos de ese día" })).getAllByRole("listitem")).toHaveLength(2);
+});
+
 test("sin unirse invita a hacerlo", () => {
   const onOpenUsers = vi.fn();
-  render(<GoalPanel games={games} playtime={null} onOpenUsers={onOpenUsers} />);
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={null} onOpenUsers={onOpenUsers} />);
   fireEvent.click(screen.getByRole("button", { name: "Ir a Usuarios" }));
   expect(onOpenUsers).toHaveBeenCalled();
 });
@@ -114,12 +141,12 @@ test("el aviso al cumplir la meta viene prendido, y apagarlo se guarda y se le d
   mockIPC((cmd, args) => {
     if (cmd === "set_goal_toast") calls.push(args);
   });
-  const { unmount } = render(<GoalPanel games={games} playtime={playtime} />);
+  const { unmount } = render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
   const toggle = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /Avisarme al cumplir/ });
   expect(toggle().checked).toBe(true);
   fireEvent.click(toggle());
   await waitFor(() => expect(calls).toEqual([{ enabled: false }]));
   unmount();
-  render(<GoalPanel games={games} playtime={playtime} />);
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
   expect(toggle().checked).toBe(false);
 });

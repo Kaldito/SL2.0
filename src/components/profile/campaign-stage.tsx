@@ -8,11 +8,12 @@ import {
   type Achievement,
   type AchievementsByGame,
 } from "@/components/profile/achievements-panel";
+import { GoalTrack } from "@/components/goal-track";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Game, hours, num } from "@/lib/games";
-import { type Pick, progressOf } from "@/lib/picks";
+import { goalProgress, type Pick, progressOf } from "@/lib/picks";
 
 export type SpotlightTone = "ember" | "teal" | "cobalt";
 
@@ -41,9 +42,8 @@ const EMBER_MOTES: readonly {
 
 function calcProgress(playtime: number, completedHours: number) {
   const targetMinutes = completedHours * 60;
-  const progress = targetMinutes > 0 ? Math.min(100, Math.round((playtime / targetMinutes) * 100)) : 100;
-  const remainingMinutes = Math.max(0, targetMinutes - playtime);
-  return { progress, remainingMinutes };
+  const { percent, fill } = goalProgress(playtime, completedHours);
+  return { percent, fill, trophyReady: playtime >= targetMinutes, remainingMinutes: Math.max(0, targetMinutes - playtime) };
 }
 
 /**
@@ -80,9 +80,8 @@ function MainCinemaCard({
   const [trackingStage, setTrackingStage] = useState(false);
   const [tiltingPoster, setTiltingPoster] = useState(false);
 
-  const { progress, remainingMinutes } = calcProgress(game.playtime, completedHours);
-  const trophyReady = progress === 100;
-  const gaugeOffset = GAUGE_CIRCUMFERENCE * (1 - progress / 100);
+  const { percent, fill, trophyReady, remainingMinutes } = calcProgress(game.playtime, completedHours);
+  const gaugeOffset = GAUGE_CIRCUMFERENCE * (1 - fill / 100);
 
   const handleStageMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
     const el = stageRef.current;
@@ -309,7 +308,7 @@ function MainCinemaCard({
                 />
               </svg>
               <span className="absolute inset-0 flex items-center justify-center font-mono text-[11px] font-semibold text-ember-text tabular-nums">
-                {trophyReady ? <Trophy className="size-4 text-ember-text" /> : `${progress}%`}
+                {trophyReady ? <Trophy className="size-4 text-ember-text" /> : `${percent}%`}
               </span>
             </div>
           </div>
@@ -320,14 +319,9 @@ function MainCinemaCard({
               <span className="text-muted-foreground">
                 {hours(game.playtime)} / {num(completedHours)} h
               </span>
-              <span className="font-medium text-ember-text">{progress} %</span>
+              <span className="font-medium text-ember-text">{percent} %</span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted/90">
-              <div
-                className="profile-bar-fill h-full rounded-4xl bg-ember"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+            <GoalTrack minutes={game.playtime} goalHours={completedHours} className="profile-bar-fill bg-ember" />
           </div>
 
           {(onOpenDiscover || onSwap) && (
@@ -380,8 +374,7 @@ function SecondarySatelliteCard({
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
 }) {
-  const { progress, remainingMinutes } = calcProgress(game.playtime, completedHours);
-  const trophyReady = progress === 100;
+  const { percent, trophyReady, remainingMinutes } = calcProgress(game.playtime, completedHours);
 
   return (
     <Card
@@ -457,14 +450,9 @@ function SecondarySatelliteCard({
               <span className="text-muted-foreground">
                 {hours(game.playtime)} / {num(completedHours)} h
               </span>
-              <span className="font-medium text-teal-text">{progress} %</span>
+              <span className="font-medium text-teal-text">{percent} %</span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-4xl bg-muted/90">
-              <div
-                className="profile-bar-fill h-full rounded-4xl bg-teal"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+            <GoalTrack minutes={game.playtime} goalHours={completedHours} className="profile-bar-fill bg-teal" />
           </div>
         </div>
 

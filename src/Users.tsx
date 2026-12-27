@@ -19,7 +19,7 @@ type SharedProfile = {
   console: ConsoleRun[];
 };
 
-/** El perfil de otro usuario, con sus completados según sus propias horas. */
+/** El perfil de otro usuario, con su propia meta de horas. */
 function UserProfile({ user, onBack }: { user: User; onBack: () => void }) {
   // `null`: no comparte su perfil.
   const [shared, setShared] = useState<SharedProfile | null>();
