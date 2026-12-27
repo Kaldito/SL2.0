@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.14.1",
+    "items": [
+      {
+        "title": "Llegar a tu meta vuelve a completar el juego",
+        "body": "Los juegos que llegan a tu meta de horas cuentan otra vez como completados, además de los que marcaste como terminados. Si alguno no debería contar, ábrelo en Biblioteca y elige «No contar como completado». Los que ya tenías con «Que salga en Descubrir» quedan sin contar.",
+        "view": "library"
+      },
+      {
+        "title": "Decide qué pasa al cambiar tu meta de horas",
+        "body": "Si cambias la meta en Ajustes, la app te muestra qué juegos dejan de contar o empiezan a contar como completados, y eliges cuáles se quedan. Para elegir necesitas haberte unido en Usuarios."
+      }
+    ]
+  },
+  {
     "version": "1.14.0",
     "items": [
       {
