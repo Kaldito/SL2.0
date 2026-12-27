@@ -140,25 +140,27 @@ test("calificar exige de 0.5 a 5 en medias estrellas y una reseña opcional de h
   expect((await call("PUT", "/picks/0/review", JSON.stringify({ rating: 4 }))).status).toBe(400);
 
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 0.5 }))).status).toBe(200);
-  expect(bound.at(-6)).toEqual([ME, 570, 0.5, null, 0, expect.any(Number)]);
+  expect(bound.at(-8)).toEqual([ME, 570, 0.5, null, 0, expect.any(Number)]);
 
   expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4.5, review: "  Buenísimo  " }))).status).toBe(200);
   // El pick, la última reseña, esta vez en `playthroughs` (sin `playtime`, como las versiones viejas), cerrar la vuelta, el
-  // tope por juego, la reseña vigente y la lista.
-  expect(bound.slice(-7)).toEqual([
+  // tope por juego, la reseña vigente, lo que cierra y abre en `campaigns` y la lista.
+  expect(bound.slice(-9)).toEqual([
     [ME, 570, expect.any(Number)],
     [ME, 570, 4.5, "Buenísimo", 0, expect.any(Number)],
     [ME, 570, 4.5, "Buenísimo", null, expect.any(Number), 0],
     [ME, 570],
     [ME, 570, 20],
     [ME, 570, expect.any(Number)],
+    [ME, expect.any(Number), 570],
+    [ME],
     [ME],
   ]);
   // Una reseña en blanco no se guarda.
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 1, review: "   " }));
-  expect(bound.at(-6)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
+  expect(bound.at(-8)).toEqual([ME, 570, 1, null, 0, expect.any(Number)]);
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 2, review: "Meh", steam: true, playtime: 600 }));
-  expect(bound.slice(-6, -4)).toEqual([
+  expect(bound.slice(-8, -6)).toEqual([
     [ME, 570, 2, "Meh", 1, expect.any(Number)],
     [ME, 570, 2, "Meh", 600, expect.any(Number), 0],
   ]);
@@ -172,9 +174,9 @@ test("calificar acepta cuándo lo terminó o que no lo recuerda", async () => {
     expect((await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4, ...extra }))).status).toBe(400);
   }
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4, finished_at: 1_560_000_000 }));
-  expect(bound.at(-5)).toEqual([ME, 570, 4, null, null, 1_560_000_000, 0]);
+  expect(bound.at(-7)).toEqual([ME, 570, 4, null, null, 1_560_000_000, 0]);
   await call("PUT", "/picks/570/review", JSON.stringify({ rating: 4, undated: true }));
-  expect(bound.at(-5)).toEqual([ME, 570, 4, null, null, expect.any(Number), 1]);
+  expect(bound.at(-7)).toEqual([ME, 570, 4, null, null, expect.any(Number), 1]);
 });
 
 test("agrega, edita y borra una vez terminado, siempre del usuario que pregunta", async () => {
@@ -214,15 +216,17 @@ test("empezar una vuelta exige una meta y las horas que lleva", async () => {
 test("volver a jugar uno terminado conserva su calificación; vetarlo la borra", async () => {
   const { call, bound } = await worker(99);
   const now = expect.any(Number);
-  // El upsert (se arma primero), el que estaba de principal se quita o, si lo volvía a jugar, regresa a terminado; y la lista.
+  // Lo que cierra y abre en `campaigns`, y la lista.
+  const rest = [[ME, now, null], [ME], [ME]];
+  // El upsert (se arma primero), el que estaba de principal se quita o, si lo volvía a jugar, regresa a terminado.
   await call("PUT", "/picks/570", "main");
-  expect(bound.slice(-4)).toEqual([[ME, 570, "main", now], [ME, "main", 570], [ME, "main", 570, now], [ME]]);
+  expect(bound.slice(-6)).toEqual([[ME, 570, "main", now], [ME, "main", 570], [ME, "main", 570, now], ...rest]);
   // Dejarlo: se borra o regresa a terminado.
   await call("DELETE", "/picks/570");
-  expect(bound.slice(-3)).toEqual([[ME, 570], [ME, 570, now], [ME]]);
+  expect(bound.slice(-5)).toEqual([[ME, 570], [ME, 570, now], ...rest]);
   // Sólo el veto toca `reviews`.
   await call("PUT", "/picks/570", "banned");
-  expect(bound.slice(-3)).toEqual([[ME, 570, "banned", now], [ME, 570], [ME]]);
+  expect(bound.slice(-5)).toEqual([[ME, 570, "banned", now], [ME, 570], ...rest]);
 });
 
 test("marcar «aún no lo termino» y quitarlo responden con la lista y gastan una escritura", async () => {
@@ -338,6 +342,31 @@ test("lo jugado cada día se guarda por equipo y rechaza lo inválido", async ()
   const res = await call("GET", "/playtime");
   expect(Object.keys((await res.json()) as object)).toEqual(["goals", "played"]);
   expect(writes).toHaveLength(spent);
+});
+
+test("cada sesión se guarda con su progreso y su meta, y rechaza las inválidas", async () => {
+  const { call, bound } = await worker(99);
+  const device = "0123456789abcdef";
+  const session = { day: "2026-12-01", started_at: 1_796_100_000, appid: 400, slot: "main", minutes: 480, played: 90, goal_hours: 10 };
+  for (const body of [
+    { device: "mi-pc", sessions: [session] },
+    { device, sessions: session },
+    { device, sessions: [{ ...session, day: "2026-02-31" }] },
+    { device, sessions: [{ ...session, started_at: 1.5 }] },
+    { device, sessions: [{ ...session, started_at: 99_999_999_999 }] },
+    { device, sessions: [{ ...session, appid: 0 }] },
+    { device, sessions: [{ ...session, slot: "banned" }] },
+    { device, sessions: [{ ...session, minutes: -1 }] },
+    { device, sessions: [{ ...session, played: "90" }] },
+    { device, sessions: [{ ...session, goal_hours: 0 }] },
+    { device, sessions: [null] },
+    { device, sessions: Array(101).fill(session) },
+    null,
+  ]) {
+    expect((await call("PUT", "/sessions", JSON.stringify(body))).status).toBe(400);
+  }
+  expect((await call("PUT", "/sessions", JSON.stringify({ device, sessions: [session] }))).status).toBe(204);
+  expect(bound.at(-1)).toEqual([ME, device, JSON.stringify([session])]);
 });
 
 const bloodborne = { igdb_id: 7334, console: "ps5", name: "Bloodborne", cover: "co1rba", rating: 5, undated: true };

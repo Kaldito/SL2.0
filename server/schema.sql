@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS goals (
   PRIMARY KEY (steam_id, day)
 );
 
--- Cuánto jugó cada día a los juegos que tenía como principal o secundario, mientras tiene una meta. Un total por equipo
+-- Cuánto jugó cada día a los juegos que tenía como principal o secundario, tenga o no una meta. Un total por equipo
 -- (`device`, un número al azar que inventa la app): así reenviarlo no lo suma dos veces.
 CREATE TABLE IF NOT EXISTS play_days (
   steam_id TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
@@ -172,6 +172,47 @@ CREATE TABLE IF NOT EXISTS play_days (
   device   TEXT NOT NULL,
   seconds  INTEGER NOT NULL,
   PRIMARY KEY (steam_id, day, appid, device)
+);
+
+-- Cada vez que un juego fue el principal o el secundario: cuándo lo eligió, cuándo lo dejó y si fue porque lo terminó. Pasarlo de
+-- uno al otro cierra una y abre otra. Lo mantiene `syncCampaigns` (src/index.ts).
+CREATE TABLE IF NOT EXISTS campaigns (
+  id         INTEGER PRIMARY KEY,
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  appid      INTEGER NOT NULL,
+  slot       TEXT NOT NULL CHECK (slot IN ('main', 'secondary')),
+  -- Segundos Unix; `ended_at` es NULL mientras siga ahí.
+  started_at INTEGER NOT NULL,
+  ended_at   INTEGER,
+  -- 1: la cerró porque lo terminó. La fecha que puso el usuario está en `playthroughs`.
+  finished   INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS campaigns_one_per_slot ON campaigns (steam_id, slot) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS campaigns_by_user ON campaigns (steam_id, started_at);
+-- Los que ya estaban elegidos cuando se creó esta tabla. Se puede correr de nuevo sin duplicar.
+INSERT INTO campaigns (steam_id, appid, slot, started_at)
+SELECT p.steam_id, p.appid, p.status, p.updated_at FROM picks p
+WHERE p.status IN ('main', 'secondary')
+  AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.steam_id = p.steam_id AND c.slot = p.status AND c.ended_at IS NULL);
+
+-- Cada sesión de 5 minutos o más con el principal o el secundario, para graficar el progreso. Llegó al 100 % en la primera con
+-- `minutes + played >= goal_hours * 60`, a los `goal_hours * 60 - minutes` minutos de empezarla.
+CREATE TABLE IF NOT EXISTS play_sessions (
+  steam_id   TEXT NOT NULL REFERENCES users (steam_id) ON DELETE CASCADE,
+  -- El mismo de `play_days`.
+  device     TEXT NOT NULL,
+  -- Segundos Unix.
+  started_at INTEGER NOT NULL,
+  appid      INTEGER NOT NULL,
+  -- El día en que empezó, como en `play_days`; una que pasa de las 4 a. m. cuenta entera para la noche anterior.
+  day        TEXT NOT NULL,
+  slot       TEXT NOT NULL CHECK (slot IN ('main', 'secondary')),
+  -- El progreso que llevaba al empezarla (el de la vuelta, si estaba en una) y lo que duró, en minutos.
+  minutes    INTEGER NOT NULL,
+  played     INTEGER NOT NULL,
+  -- La meta que tenía entonces: cambiarla después no cambia el porcentaje de esta sesión.
+  goal_hours REAL NOT NULL,
+  PRIMARY KEY (steam_id, device, started_at, appid)
 );
 
 -- El perfil que el usuario comparte con los demás (lo activa en Ajustes). Sin fila, no lo comparte y nadie ve
