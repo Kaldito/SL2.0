@@ -370,7 +370,20 @@ async fn set_pick(
     forget_rejected(&app, users::set_pick(SERVER, &token, appid, status.as_deref()).await)
 }
 
-/// Marca que un juego todavía no se termina aunque pasó la meta de horas, o le quita la marca. Devuelve todos los elegidos.
+/// Al cambiar la meta de horas, conserva varios juegos como terminados (`completed`) o hace que no cuenten (`unfinished`).
+/// Devuelve todos los elegidos.
+#[tauri::command]
+async fn mark_picks(
+    app: AppHandle,
+    session: State<'_, SteamSession>,
+    status: String,
+    appids: Vec<u32>,
+) -> Result<Option<Vec<Pick>>, String> {
+    let Some(token) = server_token(&app, &session).await? else { return Ok(None) };
+    forget_rejected(&app, users::mark_picks(SERVER, &token, &status, &appids).await)
+}
+
+/// Marca que un juego no cuenta como completado aunque pasó la meta de horas, o le quita la marca. Devuelve todos los elegidos.
 #[tauri::command]
 async fn set_unfinished(
     app: AppHandle,
@@ -1126,7 +1139,7 @@ pub fn run() {
         })
         .manage(SteamSession::default())
         .manage(PlaySessions::default())
-        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, get_console, add_console, edit_console, delete_console, search_console, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, set_goal_toast, close_session_toast, close_goal_toast, #[cfg(debug_assertions)] preview_session_toast, #[cfg(debug_assertions)] preview_goal_toast])
+        .invoke_handler(tauri::generate_handler![login, restore_session, logout, get_library, get_profile, get_achievements, get_art, register, list_users, get_picks, set_pick, mark_picks, set_unfinished, set_sidelined, set_replayable, rate_game, save_playthrough, delete_playthrough, get_console, add_console, edit_console, delete_console, search_console, start_run, publish_steam_review, delete_steam_review, log_action, get_actions, get_playtime, set_goal, share_profile, get_user_profile, open_privacy, get_autostart, set_autostart, track_slots, set_goal_toast, close_session_toast, close_goal_toast, #[cfg(debug_assertions)] preview_session_toast, #[cfg(debug_assertions)] preview_goal_toast])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

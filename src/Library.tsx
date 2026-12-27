@@ -10,7 +10,6 @@ import { GameRow } from "@/components/library/game-row";
 import { LibraryToolbar, type FilterCounts } from "@/components/library/library-toolbar";
 import {
   GRID_DENSITY_CLASSES,
-  isGameCompleted,
   LIBRARY_SORTS,
   savedGridDensity,
   savedLibrarySort,
@@ -24,7 +23,7 @@ import {
 import { useVirtualWindow } from "@/components/library/use-virtual-window";
 import { type Pick, type Slot, track } from "@/Discover";
 import { type Game, hours, num } from "@/lib/games";
-import { hasRun, needsRun, resolveSlot } from "@/lib/picks";
+import { hasRun, isGameCompleted, needsRun, resolveSlot } from "@/lib/picks";
 import { RateGameDialog } from "@/components/rate-game-dialog";
 import { choosePick, RunGoalDialog } from "@/components/run-goal-dialog";
 
@@ -164,7 +163,7 @@ export const Library = memo(function Library({
 
     for (const g of games) {
       const pick = pickByApp.get(g.appid);
-      const isDone = isGameCompleted(pick);
+      const isDone = isGameCompleted(g, pick, completedHours);
       const isSidelined = Boolean(pick?.sidelined);
       totalMinutes += g.playtime;
       if (g.playtime > 0 && (!topPlayed || g.playtime > topPlayed.playtime)) topPlayed = g;
@@ -195,7 +194,7 @@ export const Library = memo(function Library({
     };
 
     return { total, counted, played, playedPct, completed, completedPct, totalMinutes, counts, topPlayed };
-  }, [games, pickByApp]);
+  }, [games, pickByApp, completedHours]);
 
   // Si un filtro opcional (p. ej. Vetados) queda vacío tras cambiar un pick, volvemos a "all".
   useEffect(() => {
@@ -334,9 +333,9 @@ export const Library = memo(function Library({
         case "unplayed":
           return g.playtime === 0 && !pick?.sidelined;
         case "playing":
-          return g.playtime > 0 && !pick?.sidelined && !isGameCompleted(pick);
+          return g.playtime > 0 && !pick?.sidelined && !isGameCompleted(g, pick, completedHours);
         case "completed":
-          return isGameCompleted(pick);
+          return isGameCompleted(g, pick, completedHours);
         case "family":
           return !g.owned;
         case "banned":
@@ -348,7 +347,7 @@ export const Library = memo(function Library({
       }
     });
     return filtered.sort(LIBRARY_SORTS[sort][1]);
-  }, [games, foldedNameByApp, deferredQuery, filter, sort, pickByApp]);
+  }, [games, foldedNameByApp, deferredQuery, filter, sort, pickByApp, completedHours]);
 
   const virtualWindow = useVirtualWindow({
     listRef,
@@ -438,7 +437,12 @@ export const Library = memo(function Library({
     async (g: Game, nextStatus: Pick["status"] | null, action?: "ban" | "drop") => {
       setError(undefined);
       setBusy(true);
+      const pick = picksRef.current?.find((p) => p.appid === g.appid);
       try {
+        // Al desmarcar un terminado que pasó la meta: sin esto seguiría contando por sus horas.
+        if (nextStatus === null && pick?.status === "completed" && !pick.unfinished && g.playtime >= completedHours * 60) {
+          await invoke("set_unfinished", { appid: g.appid, unfinished: true });
+        }
         updatePicks(await invoke<Pick[] | null>("set_pick", { appid: g.appid, status: nextStatus }));
         if (action) track(action, g.appid);
       } catch (e) {
@@ -447,7 +451,7 @@ export const Library = memo(function Library({
         setBusy(false);
       }
     },
-    [updatePicks],
+    [completedHours, updatePicks],
   );
 
   const handleDrop = useCallback((g: Game) => updateStatus(g, null, "drop"), [updateStatus]);
@@ -608,6 +612,7 @@ export const Library = memo(function Library({
               key={g.appid}
               game={g}
               pick={pickByApp.get(g.appid)}
+              completedHours={completedHours}
               canPick={canPick}
               compact={density === "compact"}
               afterglowKey={afterglow?.appid === g.appid ? afterglow.key : 0}

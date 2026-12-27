@@ -151,7 +151,19 @@ pub async fn set_pick(server: &str, token: &str, appid: u32, status: Option<&str
     send(req, token).await
 }
 
-/// Marca que el usuario no ha terminado un juego aunque pasó su meta de horas, o le quita la marca. Devuelve todos los
+#[derive(Serialize)]
+struct Marked<'a> {
+    status: &'a str,
+    appids: &'a [u32],
+}
+
+/// Al cambiar la meta de horas: `completed` conserva esos juegos como terminados y `unfinished` hace que no cuenten como
+/// completados. Devuelve todos los juegos elegidos.
+pub async fn mark_picks(server: &str, token: &str, status: &str, appids: &[u32]) -> Result<Option<Vec<Pick>>> {
+    send(reqwest::Client::new().put(format!("{server}/picks")).json(&Marked { status, appids }), token).await
+}
+
+/// Marca que un juego no cuenta como completado aunque pasó la meta de horas, o le quita la marca. Devuelve todos los
 /// juegos elegidos.
 pub async fn set_unfinished(server: &str, token: &str, appid: u32, unfinished: bool) -> Result<Option<Vec<Pick>>> {
     let url = format!("{server}/picks/{appid}/unfinished");

@@ -61,6 +61,23 @@ test("guarda cuándo empezó y dejó cada juego, y distingue terminarlo de solta
   expect(campaigns().at(-1)).toBe("400 secondary: dejado");
 });
 
+test("al cambiar la meta conserva o deja de contar varios juegos a la vez, sin tocar los que ya tienen un estado", async () => {
+  const { call, sqlite } = await worker();
+  await call("PUT", "/picks/400", "main");
+  await call("PUT", "/picks/570", "banned");
+  await call("PUT", "/picks", JSON.stringify({ status: "completed", appids: [400, 570, 620, 440] }));
+  const res = await call("PUT", "/picks", JSON.stringify({ status: "unfinished", appids: [400, 730] }));
+  const picks = (await res.json()) as Row[];
+  expect(picks.map((p) => `${p.appid} ${p.status} ${p.unfinished}`).sort()).toEqual([
+    "400 main 1",
+    "440 completed 0",
+    "570 banned 0",
+    "620 completed 0",
+    "730 unfinished 1",
+  ]);
+  expect(sqlite.prepare("SELECT count(*) AS n FROM picks").get()!.n).toBe(4);
+});
+
 test("pasar de principal a secundario cierra uno y abre el otro, y el esquema recoge a los que ya estaban", async () => {
   const { call, campaigns, sqlite } = await worker();
   sqlite.prepare("INSERT INTO picks (steam_id, appid, status, updated_at) VALUES (?, 400, 'main', 7)").run(ME);

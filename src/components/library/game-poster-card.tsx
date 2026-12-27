@@ -6,14 +6,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
-import type { Pick, Slot } from "@/lib/picks";
+import { isGameCompleted, type Pick, type Slot } from "@/lib/picks";
 import { PosterArtwork, PosterBloomImage } from "./game-artwork";
 import type { LaunchOrigin } from "./game-quick-look-dialog";
-import { isGameCompleted, SLOT_LABELS } from "./library-types";
+import { SLOT_LABELS } from "./library-types";
 
 type GamePosterCardProps = {
   game: Game;
   pick?: Pick;
+  completedHours: number;
   canPick: boolean;
   compact?: boolean;
   afterglowKey?: number;
@@ -33,6 +34,7 @@ type GamePosterCardProps = {
 export const GamePosterCard = memo(function GamePosterCard({
   game,
   pick,
+  completedHours,
   canPick,
   compact = false,
   afterglowKey = 0,
@@ -47,7 +49,7 @@ export const GamePosterCard = memo(function GamePosterCard({
   const [visualsActive, setVisualsActive] = useState(false);
 
   const status = pick?.status;
-  const completed = isGameCompleted(pick);
+  const completed = isGameCompleted(game, pick, completedHours);
   const isMain = status === "main";
   const isSecondary = status === "secondary";
   const isBanned = status === "banned";

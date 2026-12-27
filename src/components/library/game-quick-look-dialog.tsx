@@ -52,9 +52,9 @@ import {
 } from "@/components/ui/dialog";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type Game, hours, num } from "@/lib/games";
-import { goalProgress, hasRun, isFinished, type Pick, progressOf, type Slot } from "@/lib/picks";
+import { goalProgress, hasRun, isFinished, isGameCompleted, type Pick, progressOf, type Slot } from "@/lib/picks";
 import { GameLogoArtwork, HeroBannerArtwork, PosterArtwork, PosterBloomImage, RowThumbnail } from "./game-artwork";
-import { isGameCompleted, SLOT_LABELS } from "./library-types";
+import { SLOT_LABELS } from "./library-types";
 
 /** Duración necesaria manteniendo pulsado para sellar el veto sin clics accidentales. */
 const HOLD_VETO_MS = 650;
@@ -108,7 +108,7 @@ export type GameQuickLookDialogProps = {
   onBan: (game: Game) => void;
   /** Quita el estado del juego (veto o terminado). */
   onClear: (game: Game) => void;
-  /** Deja o no que salga en Descubrir uno que ya pasó la meta de horas. */
+  /** Hace que uno que ya pasó la meta de horas no cuente como completado (y pueda salir en Descubrir), o que vuelva a contar. */
   onUnfinished: (game: Game, unfinished: boolean) => void;
   /** Marca o desmarca «fuera de juego»: no se puede terminar y no cuenta en sin jugar, en curso ni completados. */
   onSidelined: (game: Game, sidelined: boolean) => void;
@@ -489,7 +489,7 @@ export function GameQuickLookDialog({
   }
 
   const status = pick?.status;
-  const completed = isGameCompleted(pick);
+  const completed = isGameCompleted(game, pick, completedHours);
   // En una vuelta, el progreso es el de la vuelta: sus minutos contra su meta.
   const run = hasRun(pick);
   const { minutes: playedMinutes, goalHours } = progressOf(game, pick, completedHours);
@@ -506,6 +506,8 @@ export function GameQuickLookDialog({
   const isBanned = status === "banned";
   const isMarkedCompleted = status === "completed";
   const isSidelined = Boolean(pick?.sidelined);
+  // Lo marcó como terminado, no sólo llegó a la meta de horas.
+  const finished = !isSidelined && isFinished(pick);
   const rating = pick?.rating;
   const reviewText = pick?.review?.trim();
   const canRate = rating == null && isMarkedCompleted;
@@ -887,8 +889,8 @@ export function GameQuickLookDialog({
                       <span>Todavía sin estrenar.</span>
                     ) : reachedGoal ? (
                       <span>
-                        {extraMinutes > 0 ? `Pasaste tu meta por ${hours(extraMinutes)}.` : "Llegaste a tu meta."} Tú decides cuándo está
-                        terminado.
+                        {extraMinutes > 0 ? `Pasaste tu meta por ${hours(extraMinutes)}.` : "Llegaste a tu meta."}
+                        {pick?.unfinished && " Elegiste que no cuente como completado."}
                       </span>
                     ) : (
                       <span>Faltan {hours(remainingMinutes)} para alcanzar la meta.</span>
@@ -1152,7 +1154,7 @@ export function GameQuickLookDialog({
                                 Desmarcar terminado
                               </Button>
                             ) : (
-                              (!completed || run) && (
+                              (!finished || run) && (
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -1188,11 +1190,11 @@ export function GameQuickLookDialog({
                                 className={cn(pick?.unfinished && "border-ember/40 bg-ember-soft text-ember-text")}
                                 disabled={busy}
                                 aria-pressed={Boolean(pick?.unfinished)}
-                                title="Puede salir en Descubrir aunque ya pasó tu meta de horas."
+                                title="Aunque ya pasó tu meta de horas, no cuenta como completado y puede salir en Descubrir."
                                 onClick={() => onUnfinished(game, !pick?.unfinished)}
                               >
                                 <Hourglass data-icon="inline-start" />
-                                Que salga en Descubrir
+                                No contar como completado
                               </Button>
                             )}
 
@@ -1237,7 +1239,7 @@ export function GameQuickLookDialog({
                           Quitar veto
                         </Button>
                       ) : (
-                        !completed && (
+                        !finished && (
                           <HoldToVetoButton
                             disabled={busy}
                             onIntentChange={(active) => setHoverIntent(active ? "veto" : null)}

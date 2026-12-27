@@ -246,6 +246,20 @@ test("marcar «aún no lo termino» y quitarlo responden con la lista y gastan u
   expect(writes).toEqual([ME, ME, ME, ME]);
 });
 
+test("marcar varios juegos a la vez rechaza lo inválido sin guardar nada", async () => {
+  const { call, bound } = await worker(99);
+  for (const body of [
+    {},
+    { status: "main", appids: [570] },
+    { status: "completed", appids: 570 },
+    { status: "completed", appids: [570, 0] },
+    { status: "unfinished", appids: Array(5001).fill(570) },
+  ]) {
+    expect((await call("PUT", "/picks", JSON.stringify(body))).status).toBe(400);
+  }
+  expect(bound.every((args) => args.length === 1)).toBe(true); // sólo `authorize`
+});
+
 test("el historial se lee sin gastar escrituras", async () => {
   const { call, writes } = await worker(0);
   const res = await call("GET", "/actions");

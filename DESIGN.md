@@ -408,7 +408,7 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 4. **`SettingsDialog`** (`src/components/settings-dialog.tsx`)
    - Modal centrado de Nivel 3 Floating Modal (`rounded-2xl bg-glass-surface-strong backdrop-blur-2xl`) estilo Preferencias de macOS:
      - **Apariencia**: selector segmentado cristalino `Oscuro / Claro`.
-     - **Progreso y Descubrir**: meta de horas por juego, el 100 % de su progreso (`tabular-nums`).
+     - **Progreso y Descubrir**: meta de horas por juego, el 100 % de su progreso (`tabular-nums`). Se guarda al confirmarla (Enter o salir del campo); si cambia qué juegos cuentan como completados, abre `GoalChangeDialog` con un interruptor por juego, todos activados.
      - **Cuenta y Privacidad**: interruptor `Compartir mi perfil` (apagado por defecto), enlace a `Aviso de privacidad` y acción `Cerrar sesión`.
      - **Acerca de SL2.0**: `Ver novedades` (abre `WhatsNewDialog` con las de todas las versiones) y aviso legal de no afiliación con Valve ni con Steam.
 5. **`AuthScreen`** (`src/components/auth-screen.tsx`)

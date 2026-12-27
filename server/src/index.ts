@@ -30,6 +30,7 @@ export default {
     if ((req.method === "PUT" || req.method === "DELETE") && marked) return mark(req, env, marked[1], marked[2] as Mark);
     const run = url.pathname.match(/^\/picks\/(\d+)\/run$/);
     if (req.method === "PUT" && run) return startRun(req, env, run[1]);
+    if (req.method === "PUT" && url.pathname === "/picks") return markMany(req, env);
     const pick = url.pathname.match(/^\/picks(?:\/(\d+))?$/);
     if (pick) return picks(req, env, pick[1]);
     if (req.method === "POST" && url.pathname === "/actions") return action(req, env);
@@ -219,6 +220,37 @@ async function mark(req: Request, env: Env, appid: string, table: Mark) {
         )
       : env.DB.prepare(`DELETE FROM ${table} WHERE steam_id = ?1 AND appid = ?2`).bind(steamid, Number(appid));
   await stmt.run();
+  const { results } = await picksOf(env, steamid).all();
+  return Response.json(results);
+}
+
+/** Cuántos juegos se marcan de una vez, como mucho. */
+const MAX_MARKED = 5000;
+
+/**
+ * `PUT /picks` con `{ status, appids }`, al cambiar la meta de horas: `completed` los conserva como terminados, sin tocar los que
+ * ya tienen un estado, y `unfinished` hace que no cuenten. Juntos, para no chocar con el límite de escrituras ni quedar a medias.
+ */
+async function markMany(req: Request, env: Env) {
+  const steamid = await authorize(req, env);
+  if (!steamid) return unauthorized();
+  const limited = await throttle(env, steamid);
+  if (limited) return limited;
+  const body = await req.json<{ status?: unknown; appids?: unknown }>().catch(() => null);
+  const appids = body?.appids;
+  if (
+    (body?.status !== "completed" && body?.status !== "unfinished") ||
+    !Array.isArray(appids) ||
+    appids.length > MAX_MARKED ||
+    !appids.every(isAppid)
+  ) {
+    return new Response("juegos inválidos", { status: 400 });
+  }
+  const insert =
+    body.status === "completed"
+      ? "INSERT OR IGNORE INTO picks (steam_id, appid, status, updated_at) SELECT ?1, value, 'completed', ?3 FROM json_each(?2)"
+      : "INSERT OR IGNORE INTO unfinished (steam_id, appid, updated_at) SELECT ?1, value, ?3 FROM json_each(?2)";
+  await env.DB.prepare(insert).bind(steamid, JSON.stringify(appids), Math.floor(Date.now() / 1000)).run();
   const { results } = await picksOf(env, steamid).all();
   return Response.json(results);
 }

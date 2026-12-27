@@ -1,5 +1,5 @@
 import type { Game } from "@/lib/games";
-import { isFinished, type Pick, type Slot } from "@/lib/picks";
+import type { Slot } from "@/lib/picks";
 
 export type LibraryFilter = "all" | "unplayed" | "playing" | "completed" | "family" | "banned" | "sidelined";
 export type LibraryViewMode = "grid" | "list";
@@ -35,9 +35,6 @@ export function savedGridDensity(): GridDensity {
   const saved = localStorage.getItem("libraryDensity");
   return saved === "cozy" || saved === "compact" ? saved : "standard";
 }
-
-/** Sólo cuenta lo que el usuario marcó como terminado: llegar a la meta de horas no lo completa. */
-export const isGameCompleted = (pick?: Pick) => !pick?.sidelined && isFinished(pick);
 
 export const GRID_DENSITY_CLASSES: Record<GridDensity, string> = {
   cozy: "grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4",

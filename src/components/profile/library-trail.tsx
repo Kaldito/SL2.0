@@ -4,12 +4,13 @@ import { cn } from "cn";
 import { PosterArtwork } from "@/components/library/game-artwork";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
-import { isFinished, type Pick } from "@/lib/picks";
+import { isFinished, isGameCompleted, type Pick } from "@/lib/picks";
 import type { SpotlightTone } from "./campaign-stage";
 
 type LibraryTrailProps = {
   games: Game[];
   picks: Pick[] | null | undefined;
+  completedHours: number;
   excludeAppIds: number[];
   /** Es el perfil de otro usuario: los textos van en tercera persona. */
   other?: boolean;
@@ -27,6 +28,7 @@ type LibraryTrailProps = {
 export function LibraryTrail({
   games,
   picks,
+  completedHours,
   excludeAppIds,
   other,
   onOpenLibrary,
@@ -36,15 +38,16 @@ export function LibraryTrail({
   const showcase = useMemo(() => {
     if (games.length === 0) return null;
 
-    const pickedCompleted = new Set(
-      (picks ?? []).filter(isFinished).map((p) => p.appid),
-    );
-    const sidelined = new Set((picks ?? []).filter((p) => p.sidelined).map((p) => p.appid));
+    const pickByApp = new Map(picks?.map((p) => [p.appid, p]));
     const excluded = new Set(excludeAppIds);
 
     const trophies = games
-      .filter((g) => !sidelined.has(g.appid) && pickedCompleted.has(g.appid))
-      .sort((a, b) => b.playtime - a.playtime);
+      .filter((g) => isGameCompleted(g, pickByApp.get(g.appid), completedHours))
+      // Primero los que marcó como terminados.
+      .sort(
+        (a, b) =>
+          Number(isFinished(pickByApp.get(b.appid))) - Number(isFinished(pickByApp.get(a.appid))) || b.playtime - a.playtime,
+      );
 
     if (trophies.length > 0) {
       return {
@@ -69,7 +72,7 @@ export function LibraryTrail({
       items,
       tone: "cobalt" as SpotlightTone,
     };
-  }, [excludeAppIds, games, other, picks]);
+  }, [completedHours, excludeAppIds, games, other, picks]);
 
   if (!showcase || showcase.items.length === 0) return null;
 

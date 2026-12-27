@@ -46,7 +46,7 @@ test("si el registro falla muestra el error y deja reintentar", async () => {
   expect(screen.getByRole("button", { name: "Unirme con Steam" }).hasAttribute("disabled")).toBe(false);
 });
 
-test("al elegir a otro usuario muestra su perfil con su propia meta, sin completar los juegos que la pasan", async () => {
+test("al elegir a otro usuario muestra su perfil con sus completados según su propia meta", async () => {
   mockIPC((cmd, args) => {
     if (cmd === "list_users") return registered;
     if (cmd === "get_user_profile") {
@@ -69,8 +69,8 @@ test("al elegir a otro usuario muestra su perfil con su propia meta, sin complet
 
   expect(await screen.findByRole("heading", { name: "Gordon" })).toBeTruthy();
   expect(screen.getByText("Meta por juego · 2 h")).toBeTruthy();
-  // Portal (2.5 h) pasa su meta de 2 h, pero no lo marcó como terminado.
-  expect(screen.getByText("completados").previousElementSibling?.textContent).toBe("0");
+  // Portal (2.5 h) cuenta con su meta de 2 h; con la de 10 h por defecto no contaría.
+  expect(screen.getByText("completado").previousElementSibling?.textContent).toBe("1");
   expect(screen.getByRole("group", { name: "Principal" }).textContent).toContain("Le faltan 1 h para su meta");
   fireEvent.click(screen.getByRole("tab", { name: "Historial" }));
   expect((await screen.findByText(/Eligió como principal/)).textContent).toContain("Portal 2");

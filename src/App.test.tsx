@@ -120,9 +120,15 @@ test("ordena la biblioteca por nombre o por horas jugadas y recuerda el orden el
   expect(names()).toEqual(["Portal", "Hitman 2: Silent Assassin", "Team Fortress 2"]);
 });
 
-test("Ajustes se abre como modal flotante, actualiza la meta de horas en vivo, sin completar juegos, y recuerda el valor", async () => {
-  mockIPC((cmd) => {
+test("al bajar la meta en Ajustes avisa qué juegos se completan, deja excluir algunos y recuerda el valor", async () => {
+  const marked: unknown[] = [];
+  mockIPC((cmd, args) => {
     if (cmd === "restore_session") return true;
+    if (cmd === "get_picks") return [];
+    if (cmd === "mark_picks") {
+      marked.push(args);
+      return (args as { appids: number[] }).appids.map((appid) => ({ appid, status: "unfinished", unfinished: true }));
+    }
     if (cmd === "get_library") {
       return [
         { appid: 400, name: "Portal", owned: true, playtime: 600 },
@@ -135,22 +141,86 @@ test("Ajustes se abre como modal flotante, actualiza la meta de horas en vivo, s
   const { unmount } = render(<App />);
   await openLibrary();
   const completed = () => screen.getByText("completados").previousElementSibling?.textContent;
-  expect(completed()).toBe("0");
+  expect(completed()).toBe("1");
 
-  fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
-  const dialog = await screen.findByRole("dialog");
-  const input = within(dialog).getByRole("spinbutton", { name: "Meta de horas por juego" });
+  const input = await goalInput();
+  fireEvent.change(input, { target: { value: "" } });
+  fireEvent.blur(input); // un campo vacío regresa al valor de antes
+  expect(input.value).toBe("10");
   fireEvent.change(input, { target: { value: "2" } });
-  fireEvent.change(input, { target: { value: "" } }); // un campo vacío no cambia el valor
-  expect(completed()).toBe("0");
+  expect(screen.queryByText("Tu meta pasa de 10 a 2 h")).toBeNull(); // no con cada tecla
+  fireEvent.blur(input);
+
+  const dialog = await screen.findByRole("dialog", { name: "Tu meta pasa de 10 a 2 h" });
+  expect(completed()).toBe("1");
+  expect(within(dialog).queryByText("Portal")).toBeNull(); // ya contaba
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Portal 2/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cambiar meta" }));
+  await waitFor(() => expect(completed()).toBe("2"));
+  expect(marked).toEqual([{ status: "unfinished", appids: [620] }]);
   expect(localStorage.getItem("completedHours")).toBe("2");
 
   unmount();
   render(<App />);
   await openLibrary();
+  expect((await goalInput()).value).toBe("2");
+});
+
+/** El campo de la meta de horas, abriendo Ajustes. */
+async function goalInput() {
   fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
-  const saved = within(await screen.findByRole("dialog")).getByRole<HTMLInputElement>("spinbutton", { name: "Meta de horas por juego" });
-  expect(saved.value).toBe("2");
+  const settings = await screen.findByRole("dialog", { name: "Ajustes" });
+  return within(settings).getByRole<HTMLInputElement>("spinbutton", { name: "Meta de horas por juego" });
+}
+
+test("al subir la meta conserva como terminados los elegidos, salvo el principal; si falla o se cancela no la cambia", async () => {
+  const marked: unknown[] = [];
+  let fail = true;
+  mockIPC((cmd, args) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") {
+      return [
+        { appid: 400, name: "Portal", owned: true, playtime: 720 },
+        { appid: 440, name: "Team Fortress 2", owned: true, playtime: 660 },
+        { appid: 620, name: "Portal 2", owned: true, playtime: 600 },
+      ];
+    }
+    if (cmd === "get_picks") return [{ appid: 400, status: "main" }];
+    if (cmd === "mark_picks") {
+      if (fail) throw "sin conexión";
+      marked.push(args);
+      return [{ appid: 400, status: "main" }, ...(args as { appids: number[] }).appids.map((appid) => ({ appid, status: "completed" }))];
+    }
+  });
+  render(<App />);
+  await openLibrary();
+  const completed = () => screen.getByText("completados").previousElementSibling?.textContent;
+  await waitFor(() => expect(completed()).toBe("3"));
+
+  const raise = async () => {
+    const input = await goalInput();
+    fireEvent.change(input, { target: { value: "20" } });
+    fireEvent.blur(input);
+    return screen.findByRole("dialog", { name: "Tu meta pasa de 10 a 20 h" });
+  };
+  fireEvent.click(within(await raise()).getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(completed()).toBe("3");
+
+  const dialog = await raise();
+  expect(within(dialog).getByText(/Es tu principal/)).toBeTruthy();
+  expect(within(dialog).queryByRole("checkbox", { name: /^Portal 12 h/ })).toBeNull();
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(2);
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Team Fortress 2/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cambiar meta" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("sin conexión");
+  expect(localStorage.getItem("completedHours")).toBeNull();
+
+  fail = false;
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cambiar meta" }));
+  await waitFor(() => expect(completed()).toBe("1"));
+  expect(marked).toEqual([{ status: "completed", appids: [620] }]);
+  expect(localStorage.getItem("completedHours")).toBe("20");
 });
 
 test("la cápsula flotante refleja el juego activo en vivo, navega a Descubrir y se repliega ahí", async () => {

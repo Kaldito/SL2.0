@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppShell, type AppView } from "@/components/app-shell";
 import { AuthScreen } from "@/components/auth-screen";
+import { type GoalChange, GoalChangeDialog } from "@/components/goal-change-dialog";
 import { NowPlayingCapsule } from "@/components/now-playing-capsule";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { WhatsNewDialog } from "@/components/whats-new-dialog";
@@ -18,6 +19,7 @@ import { Library } from "@/Library";
 import { Profile } from "@/Profile";
 import type { Game } from "@/lib/games";
 import { goalToastEnabled, setGoalToast } from "@/lib/goals";
+import { changedByGoal } from "@/lib/picks";
 import { type EndedSession, FINISH_KEY, slotsOf } from "@/lib/sessions";
 
 // La meta de horas por juego (su 100 %); se cambia en Ajustes.
@@ -34,6 +36,8 @@ function App() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [completedHours, setCompletedHours] = useState(savedCompletedHours);
+  // El cambio de meta que espera a que el usuario decida qué hacer con los juegos que cambian.
+  const [goalChange, setGoalChange] = useState<GoalChange | null>(null);
   // Si los demás usuarios pueden ver tu perfil; se cambia en Ajustes. Apagado hasta que lo actives.
   const [shareProfile, setShareProfile] = useState(() => localStorage.getItem("shareProfile") === "true");
   // main.tsx ya puso la clase `dark` guardada antes del primer render.
@@ -52,7 +56,7 @@ function App() {
   const hasSecondaryPick = Boolean(picks?.some((p) => p.status === "secondary"));
 
   // Sube al servidor el perfil que ven los demás (biblioteca con la familia y meta de horas), o lo borra si dejó de
-  // compartirlo. Espera un segundo para no subirlo con cada tecla de la meta.
+  // compartirlo. Espera un segundo por si cambian varias cosas seguidas.
   useEffect(() => {
     if (!games || !joined) return;
     const timer = setTimeout(() => {
@@ -125,6 +129,14 @@ function App() {
     localStorage.setItem("completedHours", String(h));
   }, []);
 
+  /** Si la meta nueva cambia qué juegos cuentan como completados, primero pregunta (y cierra Ajustes para no apilarlos). */
+  const requestCompletedHours = (h: number) => {
+    const changed = changedByGoal(games ?? [], picks, completedHours, h);
+    if (!changed.length) return updateCompletedHours(h);
+    setSettingsOpen(false);
+    setGoalChange({ from: completedHours, to: h, games: changed });
+  };
+
   const updateShareProfile = useCallback((share: boolean) => {
     setShareProfile(share);
     localStorage.setItem("shareProfile", String(share));
@@ -184,6 +196,7 @@ function App() {
     updateShareProfile(false);
     setAmbientApp(null);
     setSettingsOpen(false);
+    setGoalChange(null);
     setView("profile");
   }, [updateShareProfile]);
 
@@ -293,11 +306,22 @@ function App() {
         dark={dark}
         onSetDark={applyDark}
         completedHours={completedHours}
-        onCompletedHoursChange={updateCompletedHours}
+        onCompletedHoursChange={requestCompletedHours}
         shareProfile={shareProfile}
         onShareProfileChange={updateShareProfile}
         onOpenNews={() => setNews(allReleases)}
         onLogout={logout}
+      />
+
+      <GoalChangeDialog
+        change={goalChange}
+        picks={picks}
+        onPicksChange={setPicks}
+        onConfirm={(h) => {
+          updateCompletedHours(h);
+          setGoalChange(null);
+        }}
+        onCancel={() => setGoalChange(null)}
       />
 
       <WhatsNewDialog releases={news} onClose={() => setNews([])} onOpenView={setView} />
