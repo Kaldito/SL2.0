@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use crate::{
     Error, Result,
     library::Game,
-    playtime::{Goal, Played, Remote},
+    playtime::{Goal, PlaySession, Played, Remote},
 };
 
 #[derive(Serialize, Deserialize)]
@@ -342,6 +342,18 @@ struct Sync<'a> {
 /// Manda el total que jugó en este equipo cada día a cada juego. Responde como `playtime`.
 pub async fn sync_playtime(server: &str, token: &str, device: &str, played: &[Played]) -> Result<Option<Remote>> {
     send(reqwest::Client::new().put(format!("{server}/playtime")).json(&Sync { device, played }), token).await
+}
+
+#[derive(Serialize)]
+struct Sessions<'a> {
+    device: &'a str,
+    sessions: &'a [PlaySession],
+}
+
+/// Manda las sesiones de este equipo, con el progreso que llevaba cada juego.
+pub async fn sync_sessions(server: &str, token: &str, device: &str, sessions: &[PlaySession]) -> Result<Option<()>> {
+    let req = reqwest::Client::new().put(format!("{server}/sessions")).json(&Sessions { device, sessions });
+    Ok(authed(req, token).await?.map(|_| ()))
 }
 
 /// Pone la meta que vale desde `goal.day`. Responde como `playtime`.

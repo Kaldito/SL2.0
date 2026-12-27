@@ -45,7 +45,7 @@ impl PlaySessions {
     }
 }
 
-/// Lo jugado cada día, para la meta. Aquí y no en el frontend, como `PlaySessions`.
+/// Lo jugado cada día y en cada sesión. Aquí y no en el frontend, como `PlaySessions`.
 struct PlayDays {
     path: PathBuf,
     days: std::sync::Mutex<Days>,
@@ -549,7 +549,7 @@ async fn get_actions(app: AppHandle, session: State<'_, SteamSession>) -> Result
     forget_rejected(&app, users::actions(SERVER, &token).await)
 }
 
-/// Manda al servidor lo que falte de lo jugado (sólo los días con una meta puesta) y devuelve las metas y lo jugado cada día.
+/// Manda al servidor lo que falte de lo jugado y de las sesiones, y devuelve las metas y lo jugado cada día.
 /// `None` si este usuario de Steam todavía no se unió.
 async fn refresh_playtime(app: &AppHandle) -> Result<Option<Playtime>, String> {
     let Some(token) = server_token(app, &app.state::<SteamSession>()).await? else { return Ok(None) };
@@ -558,11 +558,18 @@ async fn refresh_playtime(app: &AppHandle) -> Result<Option<Playtime>, String> {
     let _one = state.refreshing.lock().await;
     let Some(mut remote) = forget_rejected(app, users::playtime(SERVER, &token).await)? else { return Ok(None) };
     let today = playtime::day_of(playtime::now());
-    let (device, pending) = {
-        let log = &mut state.lock().log;
-        log.forget_without_goal(me, &remote, &today);
-        (log.device().to_owned(), log.pending(me, &remote))
+    let (device, pending, sessions) = {
+        let log = &state.lock().log;
+        (log.device().to_owned(), log.pending(me), log.pending_sessions(me))
     };
+    if !sessions.is_empty() {
+        // Si falla se quedan para la próxima: no son motivo para no mostrar la meta.
+        match users::sync_sessions(SERVER, &token, &device, &sessions).await {
+            Ok(Some(())) => state.lock().log.forget_sessions(me, &sessions),
+            Ok(None) => {}
+            Err(e) => log::warn!("no se pudieron mandar las sesiones: {e}"),
+        }
+    }
     if !pending.is_empty() {
         let synced = users::sync_playtime(SERVER, &token, &device, &pending).await;
         let Some(updated) = forget_rejected(app, synced)? else { return Ok(None) };
@@ -682,12 +689,22 @@ async fn watch_games(app: AppHandle) {
         tokio::time::sleep(Duration::from_millis(250)).await;
         let elapsed = last.elapsed();
         last = Instant::now();
-        let (ended, playing) = {
+        let (ended, playing, open) = {
             let sessions = app.state::<PlaySessions>();
             let mut tracker = sessions.lock();
-            (tracker.tick(elapsed, sessions::is_running), tracker.playing())
+            let ended = tracker.tick(elapsed, sessions::is_running);
+            let open = if saved.elapsed() >= SAVE_EVERY { tracker.open() } else { Vec::new() };
+            (ended, tracker.playing(), open)
         };
         let play_days = app.state::<PlayDays>();
+        if !(ended.is_empty() && open.is_empty()) {
+            let Days { log, owner, .. } = &mut *play_days.lock();
+            if let Some(owner) = owner {
+                for session in ended.iter().cloned().chain(open) {
+                    log.record(owner, session.into());
+                }
+            }
+        }
         let mut goal_met = None;
         if let Some(appid) = playing {
             let Days { log, owner, remote, goal_toast } = &mut *play_days.lock();
@@ -863,7 +880,7 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
                 minutes: 192,
                 goal_hours: 10.0,
             },
-            session: 90,
+            session: 90, started: playtime::now(),
         },
         "goal" => Ended {
             game: Slot {
@@ -873,7 +890,7 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
                 minutes: 534,
                 goal_hours: 10.0,
             },
-            session: 85,
+            session: 85, started: playtime::now(),
         },
         _ => Ended {
             game: Slot {
@@ -883,7 +900,7 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
                 minutes: 384,
                 goal_hours: 10.0,
             },
-            session: 90,
+            session: 90, started: playtime::now(),
         },
     };
     session_toast(&app, &ended).await.map_err(|e| e.to_string())

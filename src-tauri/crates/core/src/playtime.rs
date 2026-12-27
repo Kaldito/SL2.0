@@ -1,5 +1,5 @@
-//! Cuánto se jugó cada día a los juegos principal y secundario, para la meta diaria. Se anota en este equipo mientras se juega
-//! y se manda al servidor, que lo suma con lo de los demás equipos del usuario.
+//! Cuánto se jugó cada día a los juegos principal y secundario, y cada sesión con el progreso que llevaban. Se anota en este
+//! equipo mientras se juega y se manda al servidor, que lo suma con lo de los demás equipos del usuario.
 
 use std::{
     collections::BTreeMap,
@@ -13,7 +13,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::sessions::MAX_STEP;
+use crate::sessions::{Ended, MAX_STEP};
 
 /// El día termina a las 4 de la mañana: lo que se juega de madrugada cuenta para la noche anterior.
 /// La misma hora que `DAY_STARTS` en src/lib/goals.ts.
@@ -36,6 +36,36 @@ pub struct Played {
     pub seconds: u64,
 }
 
+/// Una sesión con el progreso y la meta que tenía el juego al empezarla: con ellas se arma cómo avanzó cada día.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlaySession {
+    /// El día en que empezó: una que pasa de las 4 de la mañana cuenta entera para la noche anterior.
+    pub day: String,
+    /// Segundos Unix. Con `appid`, distingue a cada sesión de este equipo.
+    pub started_at: i64,
+    pub appid: u32,
+    /// `main` o `secondary`.
+    pub slot: String,
+    /// Los que llevaba al empezar y los que duró.
+    pub minutes: u32,
+    pub played: u32,
+    pub goal_hours: f64,
+}
+
+impl From<Ended> for PlaySession {
+    fn from(Ended { game, session, started }: Ended) -> Self {
+        Self {
+            day: day_of(started),
+            started_at: started.unix_timestamp(),
+            appid: game.appid,
+            slot: game.slot,
+            minutes: game.minutes,
+            played: session,
+            goal_hours: game.goal_hours,
+        }
+    }
+}
+
 /// Lo que guarda el servidor, separado por equipo.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Remote {
@@ -54,11 +84,6 @@ impl Remote {
     /// La meta que valía ese día, si había una.
     fn goal_on(&self, day: &str) -> Option<&Goal> {
         self.goals.iter().rfind(|g| g.day.as_str() <= day).filter(|g| g.minutes > 0)
-    }
-
-    /// Si ese día había una meta puesta: sin ella no se le manda al servidor cuánto se jugó.
-    fn has_goal_on(&self, day: &str) -> bool {
-        self.goal_on(day).is_some()
     }
 }
 
@@ -84,13 +109,16 @@ pub struct Log {
     /// Un número al azar: el servidor guarda el total de cada equipo, así mandarlo dos veces no lo suma dos veces.
     device: String,
     users: BTreeMap<String, BTreeMap<String, BTreeMap<u32, Duration>>>,
+    /// Las sesiones que faltan mandar, por usuario. Las versiones de antes no las guardaban.
+    #[serde(default)]
+    sessions: BTreeMap<String, Vec<PlaySession>>,
 }
 
 impl Default for Log {
     fn default() -> Self {
         // Cada `RandomState` lleva claves al azar: alcanza para no repetir equipo sin agregar una dependencia.
         let device = format!("{:016x}", RandomState::new().build_hasher().finish());
-        Self { device, users: BTreeMap::new() }
+        Self { device, users: BTreeMap::new(), sessions: BTreeMap::new() }
     }
 }
 
@@ -130,9 +158,30 @@ impl Log {
         })
     }
 
-    /// Lo que falta mandar, empezando por lo más viejo. Lo de los días sin meta no se manda.
-    pub fn pending(&self, steamid: &str, remote: &Remote) -> Vec<Played> {
-        self.entries(steamid).filter(|p| p.seconds > 0 && remote.has_goal_on(&p.day)).take(MAX_SENT).collect()
+    /// Lo que falta mandar, empezando por lo más viejo.
+    pub fn pending(&self, steamid: &str) -> Vec<Played> {
+        self.entries(steamid).filter(|p| p.seconds > 0).take(MAX_SENT).collect()
+    }
+
+    /// Anota una sesión, o pone al día la que seguía en curso.
+    pub fn record(&mut self, steamid: &str, session: PlaySession) {
+        let all = self.sessions.entry(steamid.to_owned()).or_default();
+        match all.iter_mut().find(|s| (s.started_at, s.appid) == (session.started_at, session.appid)) {
+            Some(known) => *known = session,
+            None => all.push(session),
+        }
+    }
+
+    /// Las sesiones que faltan mandar, empezando por la más vieja.
+    pub fn pending_sessions(&self, steamid: &str) -> Vec<PlaySession> {
+        self.sessions.get(steamid).into_iter().flatten().take(MAX_SENT).cloned().collect()
+    }
+
+    /// Olvida las que ya tiene el servidor. Si una seguía en curso y creció mientras se mandaba, se queda.
+    pub fn forget_sessions(&mut self, steamid: &str, sent: &[PlaySession]) {
+        if let Some(all) = self.sessions.get_mut(steamid) {
+            all.retain(|s| !sent.contains(s));
+        }
     }
 
     /// Olvida lo que ya tiene el servidor, menos lo de hoy, que todavía puede crecer.
@@ -144,13 +193,6 @@ impl Log {
             });
         }
         days.retain(|_, games| !games.is_empty());
-    }
-
-    /// Olvida los días pasados que no tenían meta. Lo de hoy se queda: cuenta si la pone más tarde.
-    pub fn forget_without_goal(&mut self, steamid: &str, remote: &Remote, today: &str) {
-        if let Some(days) = self.users.get_mut(steamid) {
-            days.retain(|day, _| day.as_str() >= today || remote.has_goal_on(day));
-        }
     }
 
     /// Si ese día ya se cumplió la meta entre todos los equipos. `None` si no había.
@@ -220,6 +262,7 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
+    use crate::sessions::Slot;
 
     const ME: &str = "76561198000000001";
 
@@ -299,20 +342,60 @@ mod tests {
     }
 
     #[test]
-    fn no_manda_los_dias_sin_meta_y_los_olvida_al_pasar() {
+    fn manda_lo_jugado_aunque_no_haya_meta() {
         let mut log = Log::default();
-        for day in ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"] {
-            play(&mut log, day, 400, 60);
-        }
-        // La puso el 21 y la quitó el 22.
-        let mut remote = Remote { goals: vec![goal("2026-12-21", 60), goal("2026-12-22", 0)], played: vec![] };
-        assert_eq!(log.pending(ME, &remote), [played("2026-12-21", 400, 60)]);
-        log.forget_without_goal(ME, &remote, "2026-12-23");
-        assert_eq!(all(&log), [played("2026-12-21", 400, 60), played("2026-12-23", 400, 60)]);
-        // Lo que ya jugó hoy cuenta si la vuelve a poner.
-        remote.goals.push(goal("2026-12-23", 30));
-        assert_eq!(log.pending(ME, &remote), [played("2026-12-21", 400, 60), played("2026-12-23", 400, 60)]);
-        assert_eq!(log.pending(ME, &Remote::default()), []);
+        play(&mut log, "2026-12-22", 400, 60);
+        log.add(ME, "2026-12-23", 620, Duration::from_millis(250)); // ni un segundo
+        assert_eq!(log.pending(ME), [played("2026-12-22", 400, 60)]);
+        assert_eq!(log.pending("otro"), []);
+    }
+
+    #[test]
+    fn la_sesion_guarda_el_progreso_y_la_meta_con_los_que_empezo() {
+        let game = Slot { appid: 400, name: "Portal".into(), slot: "main".into(), minutes: 480, goal_hours: 10.0 };
+        let started = datetime!(2026-12-24 01:30 -6);
+        let session = PlaySession::from(Ended { game, session: 90, started });
+        assert_eq!(
+            session,
+            PlaySession {
+                day: "2026-12-23".into(),
+                started_at: started.unix_timestamp(),
+                appid: 400,
+                slot: "main".into(),
+                minutes: 480,
+                played: 90,
+                goal_hours: 10.0,
+            }
+        );
+    }
+
+    #[test]
+    fn una_sesion_en_curso_se_actualiza_y_solo_se_olvida_si_se_mando_completa() {
+        let session = |started_at, played| PlaySession {
+            day: "2026-12-23".into(),
+            started_at,
+            appid: 400,
+            slot: "main".into(),
+            minutes: 480,
+            played,
+            goal_hours: 10.0,
+        };
+        let mut log = Log::default();
+        log.record(ME, session(1, 30));
+        log.record(ME, session(2, 5));
+        log.record(ME, session(2, 6));
+        let sent = log.pending_sessions(ME);
+        assert_eq!(sent, [session(1, 30), session(2, 6)]);
+        log.record(ME, session(2, 7)); // siguió jugando mientras se mandaba
+        log.forget_sessions(ME, &sent);
+        assert_eq!(log.pending_sessions(ME), [session(2, 7)]);
+        assert_eq!(log.pending_sessions("otro"), []);
+    }
+
+    #[test]
+    fn lee_el_archivo_de_las_versiones_sin_sesiones() {
+        let log: Log = serde_json::from_str(r#"{"device": "0123456789abcdef", "users": {}}"#).unwrap();
+        assert_eq!((log.device(), log.pending_sessions(ME)), ("0123456789abcdef", vec![]));
     }
 
     #[test]
