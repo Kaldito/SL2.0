@@ -21,13 +21,17 @@ async function worker() {
     },
   });
   const batch = async (stmts: { run: () => Promise<unknown> }[]) => {
-    for (const s of stmts) await s.run();
+    const results = [];
+    for (const s of stmts) results.push(await s.run());
+    return results;
   };
   const env = { DB: { prepare, batch }, TOKEN_SECRET: "secreto", WRITES: { limit: async () => ({ success: true }) } } as unknown as Env;
   const token = await sign(ME, Math.floor(Date.now() / 1000) + 60, "secreto");
   const call = async (method: string, path: string, body?: string) => {
     const req = new Request(`https://api.example${path}`, { method, body, headers: { Authorization: `Bearer ${token}` } });
-    expect((await Worker.fetch(req as never, env)).ok).toBe(true);
+    const res = await Worker.fetch(req as never, env);
+    expect(res.ok).toBe(true);
+    return res;
   };
   /** `juego lugar`, y cómo quedó. */
   const campaigns = () =>
@@ -79,4 +83,29 @@ test("una sesión reenviada nunca se acorta", async () => {
     await call("PUT", "/sessions", JSON.stringify({ device: "0123456789abcdef", sessions: [{ ...session, played }] }));
   }
   expect(sqlite.prepare("SELECT minutes, played FROM play_sessions").all().map((s: Row) => ({ ...s }))).toEqual([{ minutes: 480, played: 90 }]);
+});
+
+test("dice qué día llegó cada juego al 100 %, una vez por vuelta, y no lo inventa si ya había llegado", async () => {
+  const { call } = await worker();
+  let started_at = 1_796_100_000;
+  const session = (day: number, appid: number, minutes: number, played: number, goal_hours = 10) => ({
+    day: `2026-12-${day}`, started_at: started_at++, appid, slot: "main", minutes, played, goal_hours,
+  });
+  const sessions = [
+    session(10, 400, 500, 60),
+    session(11, 400, 560, 60), // pasa de 10 h
+    session(12, 400, 560, 90), // Steam todavía no sumaba la anterior
+    session(13, 400, 0, 60, 5), // otra vuelta
+    session(14, 400, 60, 240, 5), // justo en la meta
+    session(15, 620, 900, 60), // ya la había pasado
+    session(16, 570, 500, 60),
+    session(17, 570, 610, 30), // la pasó en un rato sin registrar
+  ];
+  await call("PUT", "/sessions", JSON.stringify({ device: "0123456789abcdef", sessions }));
+  const { hundred } = await (await call("GET", "/playtime")).json<{ hundred: Row[] }>();
+  expect(hundred).toEqual([
+    { day: "2026-12-11", appid: 400 },
+    { day: "2026-12-14", appid: 400 },
+    { day: "2026-12-17", appid: 570 },
+  ]);
 });

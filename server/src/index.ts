@@ -595,18 +595,27 @@ type Played = { day: string; appid: number; seconds: number };
 const isPlayed = (p: Partial<Played> | null): p is Played =>
   p != null && isDay(p.day) && isAppid(p.appid) && Number.isInteger(p.seconds) && p.seconds! >= 0 && p.seconds! <= 86_400;
 
-/** Las metas del usuario, de la más vieja a la más nueva, y lo que jugó cada día por juego y equipo. */
+/** Las metas del usuario, de la más vieja a la más nueva, lo que jugó cada día por juego y equipo, y qué día llegó cada juego al 100 %. */
 async function playtimeOf(env: Env, steamid: string) {
   // shortcut: manda todo el historial (unas dos filas por día); si llega a pesar, pedirlo por año.
-  const [goals, played] = await env.DB.batch([
+  const [goals, played, hundred] = await env.DB.batch([
     env.DB.prepare("SELECT day, minutes, days FROM goals WHERE steam_id = ?1 ORDER BY day").bind(steamid),
     env.DB.prepare("SELECT device, day, appid, seconds FROM play_days WHERE steam_id = ?1 ORDER BY day").bind(steamid),
+    // La sesión en la que pasó la meta. Si ya la había pasado antes de la primera guardada, no se sabe cuándo fue.
+    env.DB.prepare(
+      `SELECT day, appid FROM (
+         SELECT day, appid, started_at, minutes + played >= goal_hours * 60 AS reached,
+                COALESCE(LAG(minutes + played >= goal_hours * 60) OVER (PARTITION BY appid ORDER BY started_at),
+                         minutes >= goal_hours * 60) AS already
+         FROM play_sessions WHERE steam_id = ?1
+       ) WHERE reached AND NOT already ORDER BY started_at`,
+    ).bind(steamid),
   ]);
-  return Response.json({ goals: goals.results, played: played.results });
+  return Response.json({ goals: goals.results, played: played.results, hundred: hundred.results });
 }
 
 /**
- * `GET /playtime`: las metas y lo jugado cada día. `PUT` con `{ device, played: [{ day, appid, seconds }] }` guarda el total de
+ * `GET /playtime`: las metas, lo jugado cada día y cuándo llegó cada juego al 100 %. `PUT` con `{ device, played: [{ day, appid, seconds }] }` guarda el total de
  * ese equipo en cada día y juego (nunca baja: repetirlo o que llegue en desorden no cambia nada) y responde igual.
  */
 async function playtime(req: Request, env: Env) {

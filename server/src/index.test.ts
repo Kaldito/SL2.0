@@ -311,7 +311,7 @@ test("la meta exige minutos y días posibles, desde hoy", async () => {
   }
   const before = bound.length;
   expect((await call("PUT", "/goal", JSON.stringify(goal))).status).toBe(200);
-  expect(bound.slice(before + 1)).toEqual([[ME, goal.day, 60, 4], [ME], [ME]]);
+  expect(bound.slice(before + 1)).toEqual([[ME, goal.day, 60, 4], [ME], [ME], [ME]]);
   expect((await call("PUT", "/goal", JSON.stringify({ ...goal, minutes: 0 }))).status).toBe(200);
   expect(writes).toHaveLength(11);
 });
@@ -336,11 +336,11 @@ test("lo jugado cada día se guarda por equipo y rechaza lo inválido", async ()
   }
   const before = bound.length;
   expect((await call("PUT", "/playtime", JSON.stringify({ device, played: [played] }))).status).toBe(200);
-  expect(bound.slice(before + 1)).toEqual([[ME, device, JSON.stringify([played])], [ME], [ME]]);
+  expect(bound.slice(before + 1)).toEqual([[ME, device, JSON.stringify([played])], [ME], [ME], [ME]]);
 
   const spent = writes.length;
   const res = await call("GET", "/playtime");
-  expect(Object.keys((await res.json()) as object)).toEqual(["goals", "played"]);
+  expect(Object.keys((await res.json()) as object)).toEqual(["goals", "played", "hundred"]);
   expect(writes).toHaveLength(spent);
 });
 
