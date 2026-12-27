@@ -15,11 +15,16 @@ use steamlibrary_core::{
 };
 use std::{
     path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, State, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::PageLoadEvent,
@@ -28,7 +33,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 
 /// El token vive del lado de Rust: nunca llega al webview de la app.
 /// Mutex de tokio para no soltarlo mientras se renueva: así sólo hay una ventana "steam" a la vez.
@@ -100,6 +105,16 @@ const PLAY_DAYS: &str = if cfg!(debug_assertions) { "play-days-dev.json" } else 
 /// Cada cuánto se guarda en disco y se manda al servidor mientras se juega; al cerrar el juego se hacen las dos cosas.
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Cuánto sigue viva la ventana principal después de cerrarla, para que reabrirla sea instantáneo. Después se destruye, que
+/// libera la memoria de WebView2.
+const KEEP_HIDDEN: Duration = Duration::from_secs(10 * 60);
+
+/// Desde cuándo está oculta la ventana principal. Quien la crea, la muestra, la oculta o la destruye toma antes este lock.
+static HIDDEN: Mutex<Option<Instant>> = Mutex::const_new(None);
+
+/// Si la app ya cargó en la ventana actual. Si no, cerrarla la destruye: reabrirla es la forma de reintentar.
+static LOADED: AtomicBool = AtomicBool::new(false);
 
 const STORE: &str = "https://store.steampowered.com/";
 /// Tiene su propia cookie de sesión: la de la tienda no vale ahí.
@@ -669,6 +684,7 @@ fn track_slots(app: AppHandle, sessions: State<'_, PlaySessions>, play_days: Sta
     let token = app.path().app_data_dir().ok().and_then(|dir| std::fs::read_to_string(dir.join(SERVER_TOKEN)).ok());
     play_days.lock().owner = token.and_then(|t| t.split('.').next().map(str::to_owned));
     sessions.lock().track(slots);
+    LOADED.store(true, Ordering::Relaxed);
 }
 
 /// Prende o apaga el aviso al cumplir la meta del día.
@@ -696,6 +712,7 @@ async fn watch_games(app: AppHandle) {
             let open = if saved.elapsed() >= SAVE_EVERY { tracker.open() } else { Vec::new() };
             (ended, tracker.playing(), open)
         };
+        free_hidden(&app, playing.is_some()).await;
         let play_days = app.state::<PlayDays>();
         if !(ended.is_empty() && open.is_empty()) {
             let Days { log, owner, .. } = &mut *play_days.lock();
@@ -760,6 +777,19 @@ struct Toast<'a> {
     playtime: Option<Playtime>,
 }
 
+/// Destruye una ventana, si existe. `destroy` no espera a que se cierre, y mientras tanto no se puede crear otra con el mismo
+/// label.
+async fn destroy_window(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else { return };
+    let _ = window.destroy();
+    for _ in 0..50 {
+        if app.get_webview_window(label).is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// Abre la ventana de un aviso: transparente, siempre encima y sin tomar el foco. `script` le deja sus datos en `window`.
 async fn toast_window(
     app: &AppHandle,
@@ -768,16 +798,7 @@ async fn toast_window(
     size: (f64, f64),
     position: (f64, f64),
 ) -> tauri::Result<WebviewWindow> {
-    if let Some(prev) = app.get_webview_window(label) {
-        let _ = prev.destroy();
-        // `destroy` no espera a que se cierre, y mientras tanto no se puede crear otra con el mismo label.
-        for _ in 0..50 {
-            if app.get_webview_window(label).is_none() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    }
+    destroy_window(app, label).await;
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("SL2.0")
         .initialization_script(script)
@@ -946,18 +967,20 @@ async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
 /// Trae al frente la ventana principal o la crea. Sólo aquí se crea, y de una en una: dos aperturas seguidas harían dos.
 /// En una tarea aparte porque en Windows crear una ventana desde un manejador de eventos se traba.
 fn open_main(app: &AppHandle) {
-    static OPENING: Mutex<()> = Mutex::const_new(());
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let opening = OPENING.lock().await;
+        let mut hidden = HIDDEN.lock().await;
+        *hidden = None;
         if let Some(window) = app.get_webview_window("main") {
+            let _ = AsRef::<Webview>::as_ref(&window).show();
             let _ = window.unminimize();
             let _ = window.show();
             let _ = window.set_focus();
             return;
         }
+        LOADED.store(false, Ordering::Relaxed);
         let built = WebviewWindowBuilder::from_config(&app, &app.config().app.windows[0]).and_then(|b| b.build());
-        drop(opening);
+        drop(hidden);
         match built {
             Ok(window) => {
                 // Nace oculta (`"visible": false`) y se muestra cuando el plugin ya la puso en su lugar, para que no se vea el salto.
@@ -971,6 +994,46 @@ fn open_main(app: &AppHandle) {
             log::warn!("no se pudo buscar actualizaciones: {e}");
         }
     });
+}
+
+/// Al cerrar la ventana principal la oculta en vez de destruirla. `false` si hay que dejar que se destruya: la app no terminó de
+/// cargar o hay un juego abierto, que necesita la memoria más que la app.
+fn hide_main(app: &AppHandle) -> bool {
+    if !LOADED.load(Ordering::Relaxed) || app.state::<PlaySessions>().lock().playing().is_some() {
+        return false;
+    }
+    let (Some(window), Ok(mut hidden)) = (app.get_webview_window("main"), HIDDEN.try_lock()) else { return false };
+    if window.hide().is_err() {
+        return false;
+    }
+    // Aparte de la ventana: WebView2 no se entera de que está oculta y seguiría dibujando las animaciones.
+    let _ = AsRef::<Webview>::as_ref(&window).hide();
+    save_window(app);
+    *hidden = Some(Instant::now());
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Si se congeló, reabrirla tiene que dar una nueva.
+        let answered = Arc::new(Notify::new());
+        let answer = answered.clone();
+        let asked = window.eval_with_callback("1", move |_| answer.notify_one());
+        if asked.is_err() || tokio::time::timeout(Duration::from_secs(3), answered.notified()).await.is_err() {
+            log::warn!("la ventana principal no responde; se destruye");
+            destroy_window(&app, "main").await;
+            *hidden = None;
+        }
+    });
+    true
+}
+
+/// Destruye la ventana principal si lleva oculta más de `KEEP_HIDDEN` o si se está jugando.
+async fn free_hidden(app: &AppHandle, playing: bool) {
+    // Si alguien más la está abriendo u ocultando, ya se verá en la siguiente vuelta.
+    let Ok(mut hidden) = HIDDEN.try_lock() else { return };
+    if hidden.is_some_and(|since| playing || since.elapsed() >= KEEP_HIDDEN) {
+        log::info!("se destruye la ventana oculta para liberar memoria");
+        destroy_window(app, "main").await;
+        *hidden = None;
+    }
 }
 
 /// El icono junto al reloj: clic izquierdo abre la app y clic derecho muestra el menú, la única forma de salir.
@@ -998,6 +1061,13 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
 
 /// Lo que se recuerda de la ventana principal entre aperturas.
 const WINDOW_STATE: StateFlags = StateFlags::POSITION.union(StateFlags::SIZE).union(StateFlags::MAXIMIZED);
+
+/// El plugin sólo escribe a disco al salir, y apagar el equipo con la app en la bandeja no pasa por ahí.
+fn save_window(app: &AppHandle) {
+    if let Err(e) = app.save_window_state(WINDOW_STATE) {
+        log::warn!("no se pudo guardar la posición de la ventana: {e}");
+    }
+}
 
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let level = if cfg!(debug_assertions) {
@@ -1063,14 +1133,17 @@ pub fn run() {
             if let RunEvent::ExitRequested { .. } = event {
                 app.state::<PlayDays>().save();
             }
-            // Sin código: se cerró la última ventana. La ventana se destruye (y con ella WebView2, que es lo que gasta memoria)
-            // y sólo queda el proceso de Rust con el icono de la bandeja. "Salir" y el actualizador sí traen código.
+            if let RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } = &event
+                && label == "main"
+                && hide_main(app)
+            {
+                api.prevent_close();
+            }
+            // Sin código: se destruyó la última ventana (y con ella WebView2, que es lo que gasta memoria) y sólo queda el proceso
+            // de Rust con el icono de la bandeja. "Salir" y el actualizador sí traen código.
             if let RunEvent::ExitRequested { code: None, api, .. } = event {
                 api.prevent_exit();
-                // El plugin sólo escribe a disco al salir, y apagar el equipo con la app en la bandeja no pasa por ahí.
-                if let Err(e) = app.save_window_state(WINDOW_STATE) {
-                    log::warn!("no se pudo guardar la posición de la ventana: {e}");
-                }
+                save_window(app);
             }
         });
 }
