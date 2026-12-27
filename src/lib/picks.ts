@@ -26,7 +26,7 @@ export type Pick = {
   appid: number;
   status: Slot | "banned" | "completed" | "unfinished" | "sidelined";
   replay?: boolean;
-  /** Puede salir en Descubrir aunque ya pasó la meta de horas; si no tiene otro estado, `status` es `unfinished`. */
+  /** No cuenta como completado aunque pasó la meta de horas, y puede salir en Descubrir; si no tiene otro estado, `status` es `unfinished`. */
   unfinished?: boolean;
   /** Fuera de juego: no se puede terminar y no cuenta como sin jugar, en curso ni completado; sin otro estado, `status` es `sidelined`. */
   sidelined?: boolean;
@@ -96,6 +96,19 @@ export function goalProgress(minutes: number, goalHours: number) {
 
 /** Lo terminó, aunque lo esté volviendo a jugar. */
 export const isFinished = (p?: Pick) => p?.status === "completed" || Boolean(p?.replay);
+
+/** Cuenta como completado: lo terminó o llegó a la meta de horas, salvo que haya elegido que no cuente o esté fuera de juego. */
+export const isGameCompleted = (game: Game, pick: Pick | undefined, completedHours: number) =>
+  !pick?.sidelined && (isFinished(pick) || (game.playtime >= completedHours * 60 && !pick?.unfinished));
+
+/** Los que dejan de contar como completados, o empiezan a contar, si la meta pasa de `from` a `to` horas. */
+export function changedByGoal(games: Game[], picks: Pick[] | null | undefined, from: number, to: number) {
+  const pickByApp = new Map(picks?.map((p) => [p.appid, p]));
+  return games.filter((g) => {
+    const pick = pickByApp.get(g.appid);
+    return isGameCompleted(g, pick, from) !== isGameCompleted(g, pick, to);
+  });
+}
 
 /** El juego en ese espacio; si ya no está en la biblioteca, uno con sólo el `appid`. */
 export function resolveSlot(games: Game[], picks: Pick[] | null | undefined, slot: Slot): Game | undefined {

@@ -189,7 +189,7 @@ export function Discover({
         const pick = picks?.find((p) => p.appid === g.appid);
         // «Volvería a jugarlo» sale aunque lo haya terminado o pasado la meta, salvo que esté en juego, vetado o fuera de juego.
         if (pick?.replayable) return !pick.sidelined && (pick.status === "completed" || pick.status === "unfinished");
-        // Uno marcado «que salga en Descubrir» sale aunque haya pasado la meta.
+        // Uno marcado «No contar como completado» sale aunque haya pasado la meta.
         return (!pick || pick.status === "unfinished") && !(skipCompleted && isCompleted(g) && !pick?.unfinished);
       }),
     [games, isCompleted, picks, skipCompleted],

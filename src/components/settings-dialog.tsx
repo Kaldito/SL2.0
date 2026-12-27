@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink, LogOut, Moon, Sparkles, Sun, Trophy, Volume2 } from "lucide-react";
 import { cn } from "cn";
@@ -14,6 +14,7 @@ type SettingsDialogProps = {
   dark: boolean;
   onSetDark: (dark: boolean) => void;
   completedHours: number;
+  /** Al confirmar la meta (Enter o salir del campo), no con cada tecla. */
   onCompletedHoursChange: (hours: number) => void;
   shareProfile: boolean;
   onShareProfileChange: (share: boolean) => void;
@@ -36,6 +37,7 @@ export function SettingsDialog({
   onLogout,
 }: SettingsDialogProps) {
   const ceremonySound = useCeremonySound();
+  const hoursRef = useRef<HTMLInputElement>(null);
   const [autostart, setAutostart] = useState(false);
 
   // Se lee de Windows cada vez que se abre: también se puede apagar desde el Administrador de tareas.
@@ -52,7 +54,14 @@ export function SettingsDialog({
       .catch((e) => console.warn("inicio con Windows:", e));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // Cerrar con el campo enfocado también confirma lo escrito.
+        if (!next) hoursRef.current?.blur();
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className="flex max-h-[min(calc(100dvh-3rem),48rem)] flex-col gap-4 overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>Ajustes</DialogTitle>
@@ -124,21 +133,26 @@ export function SettingsDialog({
                     Meta de horas por juego
                   </label>
                   <p className="type-caption text-muted-foreground">
-                    Es el 100 % de tu progreso. Al llegar, tú decides si ya lo terminaste.
+                    Es el 100 % de tu progreso. Al llegar, un juego cuenta como completado, salvo que elijas que no.
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {/* Sin controlar: así se puede borrar el campo para escribir otro número; sólo se guardan valores > 0. */}
+                  {/* Sin controlar: así se puede borrar el campo para escribir otro número; uno inválido regresa al guardado. */}
                   <input
+                    ref={hoursRef}
                     id="completed-hours-input"
                     type="number"
                     min={1}
                     step="any"
                     defaultValue={completedHours}
                     className="h-8 w-20 rounded-lg border border-input bg-background/70 px-2.5 text-right text-sm text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
-                    onChange={(e) => {
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    onBlur={(e) => {
                       const h = e.target.valueAsNumber;
-                      if (h > 0) onCompletedHoursChange(h);
+                      if (!(h > 0)) e.target.value = String(completedHours);
+                      else if (h !== completedHours) onCompletedHoursChange(h);
                     }}
                   />
                   <span className="type-caption text-muted-foreground">h</span>

@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { GoalHeroCapsule } from "@/components/profile/goal-hero-capsule";
 import { type Game, hours, num } from "@/lib/games";
 import type { Playtime } from "@/lib/goals";
-import { goalProgress, isFinished, type Pick, progressOf } from "@/lib/picks";
+import { goalProgress, isFinished, isGameCompleted, type Pick, progressOf } from "@/lib/picks";
 
 export type SteamProfile = { name: string; avatar: string };
 
@@ -133,12 +133,14 @@ export function ProfileHero({
       }
     }
 
+    const pickByApp = new Map(picks?.map((p) => [p.appid, p]));
     let totalPlaytime = 0;
     let countedGames = 0;
     for (const g of games) {
       totalPlaytime += g.playtime;
       if (sidelined.has(g.appid)) continue;
       countedGames += 1;
+      if (isGameCompleted(g, pickByApp.get(g.appid), completedHours)) completedSet.add(g.appid);
     }
 
     const completedCount = completedSet.size;

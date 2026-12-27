@@ -190,7 +190,7 @@ test("un juego terminado que vuelve a jugar no se puede volver a terminar, sólo
   await waitFor(() => expect(calls).toEqual([{ appid: 620, status: null }]));
 });
 
-test("uno marcado «que salga en Descubrir» entra con el filtro aunque pase de la meta", async () => {
+test("uno marcado «No contar como completado» entra con el filtro aunque pase de la meta", async () => {
   localStorage.setItem("skipCompleted", "true");
   // Portal pasa de la meta (10 h) pero no lo ha terminado; Portal 2 también tiene la marca, pero está vetado.
   server([

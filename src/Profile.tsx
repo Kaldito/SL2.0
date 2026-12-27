@@ -246,6 +246,7 @@ export function Profile({
           <LibraryTrail
             games={games}
             picks={picks}
+            completedHours={completedHours}
             excludeAppIds={excludeFromTrail}
             other={Boolean(other)}
             onOpenLibrary={onOpenLibrary}
