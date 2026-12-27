@@ -32,9 +32,19 @@ test("muestra cómo van hoy y la semana, y al elegir un día, cuánto jugó a ca
 
   fireEvent.click(screen.getByRole("button", { name: "martes, 22 de diciembre: Cumplido, 1 h 15 min" }));
   const list = within(screen.getByRole("list", { name: "Juegos de ese día" })).getAllByRole("listitem");
-  expect(list.map((li) => li.textContent)).toEqual(["Portal45 min · +7.5 %", "Portal 230 min · +5 %"]);
+  expect(list.map((li) => li.textContent)).toEqual([
+    "Portal50 %45 min · +7.5 %5 h de 10 h",
+    "Portal 2150 %30 min · +5 %Meta cumplida · +5 h",
+  ]);
   expect(screen.getByRole("button", { name: /^lunes, 21 de diciembre: Sin jugar/ })).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: /^jueves, 24 de diciembre/ }).disabled).toBe(true);
+});
+
+test("pulsar una estrella de la Osa Mayor selecciona ese día en el Ocular", () => {
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
+  fireEvent.click(screen.getByRole("button", { name: "Estrella martes, 22 de diciembre: Cumplido, 1 h 15 min" }));
+  expect(within(screen.getByRole("region", { name: "Día elegido" })).getByText("1 h 15 min")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Volver a hoy" })).toBeTruthy();
 });
 
 test("el calendario va del mes de la primera meta al actual", () => {
@@ -92,7 +102,7 @@ test("quitar la meta la guarda en cero, y si falla lo dice sin cerrar", async ()
   await waitFor(() => expect(saved).toEqual([{ minutes: 0, days: 4 }]));
 });
 
-test("muestra el progreso de los juegos en curso y lo de hoy, sigue después del 100 % y ofrece terminarlo sin hacerlo solo", () => {
+test("muestra el progreso de los juegos jugados ese día en el Ocular, sigue después del 100 % y ofrece terminarlo sin hacerlo solo", () => {
   const onFinish = vi.fn();
   render(
     <GoalPanel
@@ -106,9 +116,14 @@ test("muestra el progreso de los juegos en curso y lo de hoy, sigue después del
       onFinish={onFinish}
     />,
   );
-  const [main, secondary] = within(screen.getByRole("list", { name: "Progreso de tus juegos" })).getAllByRole("listitem");
-  expect(main.textContent).toBe("PrincipalPortal50 %5 h de 10 h · Hoy +20 min (+3.3 %)Faltan 5 h");
-  expect(secondary.textContent).toContain("150 %15 h de 10 hMeta cumplida · +5 h");
+  // Hoy jugó a Portal (Principal): aparece en el Ocular con su avance.
+  const [todayMain] = within(screen.getByRole("list", { name: "Juegos de ese día" })).getAllByRole("listitem");
+  expect(todayMain.textContent).toBe("PrincipalPortal50 %20 min · +3.3 %5 h de 10 h");
+
+  // El martes jugó a ambos; Portal 2 superó el 100 % y ofrece terminarlo.
+  fireEvent.click(screen.getByRole("button", { name: "martes, 22 de diciembre: Sin meta, 1 h 15 min" }));
+  const [, secondary] = within(screen.getByRole("list", { name: "Juegos de ese día" })).getAllByRole("listitem");
+  expect(secondary.textContent).toContain("SecundarioPortal 2150 %30 min · +5 %Meta cumplida · +5 h");
   fireEvent.click(within(secondary).getByRole("button", { name: "¿Lo terminaste?" }));
   expect(onFinish).toHaveBeenCalledWith(620);
 });
@@ -142,11 +157,61 @@ test("el aviso al cumplir la meta viene prendido, y apagarlo se guarda y se le d
     if (cmd === "set_goal_toast") calls.push(args);
   });
   const { unmount } = render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
-  const toggle = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /Avisarme al cumplir/ });
-  expect(toggle().checked).toBe(true);
+  const toggle = () => screen.getByRole("switch", { name: /Avisarme al cumplir/ });
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle());
   await waitFor(() => expect(calls).toEqual([{ enabled: false }]));
   unmount();
   render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
-  expect(toggle().checked).toBe(false);
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+});
+
+test("muestra máximo 3 marcas por día aunque coincidan muchos hitos, los detalla en el Ocular y permite filtrar", () => {
+  render(
+    <GoalPanel
+      games={games}
+      picks={[]}
+      completedHours={10}
+      playtime={playtime}
+      milestones={[
+        { day: "2026-12-22", kind: "started", gameName: "Hades II" },
+        { day: "2026-12-22", kind: "hundred", gameName: "Portal" },
+        { day: "2026-12-22", kind: "finished", gameName: "Portal" },
+        { day: "2026-12-22", kind: "finished", gameName: "Portal 2" },
+        { day: "2026-12-23", kind: "started", gameName: "Celeste" },
+      ]}
+    />,
+  );
+
+  // El martes 22 tiene 4 eventos repartidos en los 3 tipos: en la celda sólo se pintan 3 marcas (1 por tipo).
+  const day22 = screen.getByRole("button", { name: "martes, 22 de diciembre: Cumplido, 1 h 15 min, 4 hitos" });
+  expect(day22.querySelectorAll("span:last-child svg")).toHaveLength(3);
+
+  // Al seleccionarlo, el Ocular del Día lista los 4 eventos completos.
+  fireEvent.click(day22);
+  const hitos = within(screen.getByRole("list", { name: "Hitos de ese día" })).getAllByRole("listitem");
+  expect(hitos).toHaveLength(4);
+  expect(hitos.map((li) => li.textContent)).toEqual([
+    "Hades IIEmpezado",
+    "Portal100 %",
+    "PortalTerminado",
+    "Portal 2Terminado",
+  ]);
+
+  // Al filtrar por «100 %», sólo queda 1 marca visible en el día 22 y el día 23 se atenúa.
+  const filter100 = screen.getByRole("button", { name: /^100 %/ });
+  fireEvent.click(filter100);
+  expect(filter100.getAttribute("aria-pressed")).toBe("true");
+  expect(day22.querySelectorAll("span:last-child svg")).toHaveLength(1);
+  const day23 = screen.getByRole("button", { name: /^miércoles, 23 de diciembre:.*1 hito$/ });
+  expect(day23.className).toContain("opacity-30");
+});
+
+test("el interruptor de datos de prueba pobla hitos de ejemplo en el mes actual", () => {
+  render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={playtime} />);
+  expect(screen.queryByRole("list", { name: "Hitos de ese día" })).toBeNull();
+  const demoBtn = screen.getByRole("button", { name: "Datos de prueba" });
+  fireEvent.click(demoBtn);
+  expect(demoBtn.getAttribute("aria-pressed")).toBe("true");
+  expect(within(screen.getByRole("list", { name: "Hitos de ese día" })).getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
 });
