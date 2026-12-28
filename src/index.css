@@ -90,33 +90,33 @@
   --shadow-ember: var(--elevation-ember);
 }
 
-/* Modo Claro — Alabastro Cristalino estilo macOS */
+/* Modo Claro — Alabastro Cálido / Daylight Ember */
 :root {
-  --background: oklch(0.968 0.007 248);
-  --foreground: oklch(0.20 0.022 248);
-  --card: oklch(1 0 0);
+  --background: oklch(0.972 0.011 82);
+  --foreground: oklch(0.21 0.018 68);
+  --card: oklch(0.996 0.003 82);
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: oklch(0.996 0.003 82);
   --popover-foreground: var(--foreground);
-  --secondary: oklch(0.932 0.011 248);
+  --secondary: oklch(0.936 0.014 80);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.942 0.009 248);
-  --muted-foreground: oklch(0.47 0.032 248);
-  --subtle-foreground: oklch(0.535 0.030 248);
-  --accent: oklch(0.908 0.015 248);
+  --muted: oklch(0.946 0.012 80);
+  --muted-foreground: oklch(0.46 0.022 68);
+  --subtle-foreground: oklch(0.53 0.020 68);
+  --accent: oklch(0.912 0.018 78);
   --accent-foreground: var(--foreground);
 
-  --border: oklch(0.20 0.025 248 / 10%);
-  --border-strong: oklch(0.20 0.025 248 / 18%);
-  --input: oklch(0.20 0.025 248 / 16%);
-  --specular: oklch(1 0 0 / 85%);
+  --border: oklch(0.24 0.024 68 / 11%);
+  --border-strong: oklch(0.24 0.024 68 / 19%);
+  --input: oklch(0.24 0.024 68 / 17%);
+  --specular: oklch(1 0 0 / 88%);
   --ring: oklch(0.555 0.185 256);
 
-  --glass-surface: oklch(0.99 0.004 248 / 72%);
-  --glass-surface-strong: oklch(0.995 0.003 248 / 88%);
-  --glass-lens: oklch(1 0 0 / 92%);
-  --glass-rim: oklch(0.20 0.025 248 / 12%);
-  --glass-highlight: oklch(1 0 0 / 95%);
+  --glass-surface: oklch(0.992 0.006 82 / 74%);
+  --glass-surface-strong: oklch(0.996 0.004 82 / 88%);
+  --glass-lens: oklch(1 0 0 / 94%);
+  --glass-rim: oklch(0.26 0.026 68 / 13%);
+  --glass-highlight: oklch(1 0 0 / 96%);
 
   --primary: oklch(0.515 0.185 256);
   --primary-hover: oklch(0.465 0.185 256);
@@ -151,59 +151,61 @@
 
   --radius: 0.625rem;
 
-  --elevation-xs: 0 1px 2px rgb(15 23 34 / 0.05);
+  --elevation-xs: 0 1px 2px rgb(32 24 14 / 0.05);
   --elevation-sm:
-    0 1px 2px rgb(15 23 34 / 0.06),
-    0 4px 12px rgb(15 23 34 / 0.05);
+    0 1px 2px rgb(32 24 14 / 0.06),
+    0 4px 12px rgb(32 24 14 / 0.05);
   --elevation-lg:
-    0 6px 18px rgb(15 23 34 / 0.09),
-    0 20px 44px rgb(15 23 34 / 0.12);
+    0 6px 18px rgb(32 24 14 / 0.09),
+    0 20px 44px rgb(32 24 14 / 0.12);
   --elevation-glass:
-    0 1px 2px rgb(15 23 34 / 0.06),
-    0 8px 24px rgb(15 23 34 / 0.08),
-    0 18px 36px rgb(15 23 34 / 0.06);
+    0 1px 2px rgb(32 24 14 / 0.06),
+    0 8px 24px rgb(32 24 14 / 0.08),
+    0 18px 36px rgb(32 24 14 / 0.06);
   --elevation-lens:
-    inset 0 1px 0 oklch(1 0 0 / 95%),
-    0 1px 2px rgb(15 23 34 / 0.06),
-    0 3px 8px rgb(15 23 34 / 0.08);
+    inset 0 1px 0 oklch(1 0 0 / 96%),
+    0 1px 2px rgb(32 24 14 / 0.06),
+    0 3px 8px rgb(32 24 14 / 0.08);
   --elevation-ember:
-    0 2px 6px rgb(15 23 34 / 0.07),
-    0 12px 30px oklch(0.785 0.162 72 / 0.18);
+    0 2px 6px rgb(32 24 14 / 0.07),
+    0 12px 30px oklch(0.785 0.162 72 / 0.20);
 
   --ambient-cobalt: oklch(0.58 0.16 252 / 0.07);
   --ambient-cobalt-soft: oklch(0.62 0.12 240 / 0.04);
-  --ambient-ember: oklch(0.785 0.162 72 / 0.09);
+  --ambient-ember: oklch(0.785 0.162 72 / 0.12);
+  --stage-ambient-primary: oklch(0.80 0.145 74 / 0.14);
+  --stage-ambient-secondary: oklch(0.76 0.115 58 / 0.07);
   --ambient-art-opacity: 0.12;
   --grain-opacity: 0;
 
   /* Superficies sobre fotografía/portadas (siempre contraste oscuro sobre arte) */
-  --poster-surface: oklch(0.92 0.008 248);
+  --poster-surface: oklch(0.922 0.012 80);
   --poster-pill: oklch(0.14 0.018 250 / 74%);
   --poster-pill-border: oklch(0.96 0.015 248 / 18%);
   --poster-fg: oklch(0.98 0.005 248);
   --poster-fg-muted: oklch(0.84 0.018 248);
   --poster-scrim: oklch(0.11 0.016 250);
   --poster-shadow:
-    0 1px 2px rgb(15 23 34 / 0.06),
-    0 6px 16px rgb(15 23 34 / 0.08),
-    0 0 0 1px rgb(15 23 34 / 0.05);
+    0 1px 2px rgb(32 24 14 / 0.06),
+    0 6px 16px rgb(32 24 14 / 0.08),
+    0 0 0 1px rgb(32 24 14 / 0.05);
   --poster-shadow-hover:
-    0 14px 32px rgb(15 23 34 / 0.16),
-    0 4px 10px rgb(15 23 34 / 0.08),
-    0 0 0 1px rgb(15 23 34 / 0.06);
+    0 14px 32px rgb(32 24 14 / 0.16),
+    0 4px 10px rgb(32 24 14 / 0.08),
+    0 0 0 1px rgb(32 24 14 / 0.06);
   --poster-bloom-opacity: 0.34;
   --monolith-contact-shadow:
-    10px 14px 28px rgb(15 23 34 / 0.16),
-    3px 4px 10px rgb(15 23 34 / 0.10);
+    10px 14px 28px rgb(32 24 14 / 0.16),
+    3px 4px 10px rgb(32 24 14 / 0.10);
 
-  /* Artefacto 3D del Dado Liquid Glass (Modo Claro — Cristal Alabastro) */
+  /* Artefacto 3D del Dado Liquid Glass (Modo Claro — Cristal Alabastro Cálido) */
   --die-face-bg: linear-gradient(
     145deg,
-    oklch(1 0 0 / 92%) 0%,
-    oklch(0.955 0.012 248 / 84%) 55%,
-    oklch(0.91 0.018 248 / 90%) 100%
+    oklch(1 0 0 / 94%) 0%,
+    oklch(0.958 0.014 80 / 86%) 55%,
+    oklch(0.916 0.020 78 / 90%) 100%
   );
-  --die-face-border: oklch(0.20 0.025 248 / 16%);
+  --die-face-border: oklch(0.24 0.024 68 / 16%);
   --die-face-highlight: oklch(1 0 0 / 95%);
   --ambient-teal: oklch(0.56 0.11 178 / 0.10);
 
@@ -214,22 +216,22 @@
   --origami-teal-top: oklch(0.56 0.12 178 / 72%);
   --origami-teal-bot: oklch(0.515 0.185 256 / 22%);
   --origami-teal-stroke: oklch(0.48 0.115 178 / 90%);
-  --origami-crown-stroke: oklch(0.24 0.03 248 / 28%);
+  --origami-crown-stroke: oklch(0.26 0.026 68 / 28%);
   --origami-core-center: oklch(0.99 0.03 82);
-  --origami-drop-shadow: drop-shadow(0 4px 10px rgb(15 23 34 / 0.14));
+  --origami-drop-shadow: drop-shadow(0 4px 10px rgb(32 24 14 / 0.14));
 
-  /* Estela de Sesión sin bordes (Modo Claro — Niebla Alabastro) */
-  --wake-veil-core: oklch(0.985 0.005 248 / 90%);
-  --wake-veil-mid: oklch(0.972 0.007 248 / 66%);
-  --wake-veil-soft: oklch(0.965 0.008 248 / 28%);
-  --wake-veil-mist: oklch(0.965 0.008 248 / 7%);
-  --wake-veil-edge: oklch(0.965 0.008 248 / 0%);
-  --wake-track: oklch(0.20 0.025 248 / 12%);
+  /* Estela de Sesión sin bordes (Modo Claro — Niebla Alabastro Cálido) */
+  --wake-veil-core: oklch(0.988 0.008 82 / 90%);
+  --wake-veil-mid: oklch(0.976 0.010 82 / 66%);
+  --wake-veil-soft: oklch(0.970 0.011 82 / 28%);
+  --wake-veil-mist: oklch(0.970 0.011 82 / 7%);
+  --wake-veil-edge: oklch(0.970 0.011 82 / 0%);
+  --wake-track: oklch(0.24 0.024 68 / 12%);
   --wake-accent-ember: oklch(0.785 0.162 72 / 24%);
   --wake-accent-teal: oklch(0.525 0.108 178 / 20%);
   --wake-poster-shadow:
-    0 14px 30px rgb(15 23 34 / 0.22),
-    0 4px 10px rgb(15 23 34 / 0.12);
+    0 14px 30px rgb(32 24 14 / 0.22),
+    0 4px 10px rgb(32 24 14 / 0.12);
 
   /* Identidad cromática de consolas (Modo Claro — Cristal saturado de alto contraste) */
   --console-ps5: oklch(0.47 0.21 258);
@@ -331,6 +333,8 @@
   --ambient-cobalt: oklch(0.58 0.18 252 / 0.14);
   --ambient-cobalt-soft: oklch(0.54 0.14 235 / 0.08);
   --ambient-ember: oklch(0.785 0.162 72 / 0.12);
+  --stage-ambient-primary: var(--ambient-cobalt);
+  --stage-ambient-secondary: var(--ambient-cobalt-soft);
   --ambient-art-opacity: 0.20;
   --grain-opacity: 0.022;
 
@@ -679,6 +683,14 @@
   body {
     @apply bg-background text-foreground selection:bg-primary/25;
   }
+}
+
+/* Lo pone `applyDark` (App.tsx) sólo mientras cambia el tema. */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

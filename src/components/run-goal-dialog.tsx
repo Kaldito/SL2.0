@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { Game } from "@/lib/games";
+import { decimal, type Game } from "@/lib/games";
 import type { Pick, Slot } from "@/lib/picks";
 
 /**
@@ -28,7 +28,7 @@ export async function choosePick(game: Game, slot: Slot, goalHours?: number) {
 function RunGoalForm({ game, defaultHours, onConfirm }: { game: Game; defaultHours: number; onConfirm: (hours: number) => void }) {
   const [value, setValue] = useState(String(defaultHours));
   const hours = Number(value);
-  const valid = hours > 0 && hours <= 100_000;
+  const valid = hours >= 1 && hours <= 100_000;
   return (
     <form
       className="contents"
@@ -51,12 +51,12 @@ function RunGoalForm({ game, defaultHours, onConfirm }: { game: Game; defaultHou
         </label>
         <input
           id="run-goal-input"
-          type="number"
-          min={1}
-          step="any"
+          type="text"
+          inputMode="decimal"
+          maxLength={20}
           autoFocus
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => setValue(decimal(e.target.value))}
           className="h-8 w-20 rounded-lg border border-input bg-background/70 px-2.5 text-right text-sm text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
         />
         <span className="type-caption text-muted-foreground">h</span>

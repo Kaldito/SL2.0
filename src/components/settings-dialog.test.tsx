@@ -1,9 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { SettingsDialog } from "@/components/settings-dialog";
 
-function openSettings() {
+function openSettings(onCompletedHoursChange = (_: number) => {}) {
   render(
     <SettingsDialog
       open
@@ -11,7 +11,7 @@ function openSettings() {
       dark
       onSetDark={() => {}}
       completedHours={10}
-      onCompletedHoursChange={() => {}}
+      onCompletedHoursChange={onCompletedHoursChange}
       shareProfile={false}
       onShareProfileChange={() => {}}
       onOpenNews={() => {}}
@@ -32,4 +32,23 @@ test("el inicio con Windows muestra lo que hay en el sistema y se puede apagar",
   fireEvent.click(autostart);
   await waitFor(() => expect(autostart.checked).toBe(false));
   expect(enabled).toBe(false);
+});
+
+test("la meta de horas acepta decimales con coma, y una inválida regresa a la guardada", () => {
+  mockIPC(() => false);
+  const onChange = vi.fn();
+  openSettings(onChange);
+  const goal = screen.getByRole<HTMLInputElement>("textbox", { name: "Meta de horas por juego" });
+  expect(goal.maxLength).toBe(20);
+  const write = (value: string) => {
+    fireEvent.change(goal, { target: { value } });
+    fireEvent.blur(goal);
+  };
+  for (const value of ["", "abc", "1.2.3", "0"]) {
+    write(value);
+    expect(goal.value, value).toBe("10");
+  }
+  expect(onChange).not.toHaveBeenCalled();
+  write("12,5");
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(12.5);
 });

@@ -151,13 +151,13 @@ export function AppShell({
 
   return (
     <div className="isolate relative h-screen w-screen overflow-hidden bg-background text-foreground">
-      {/* Atmósfera nocturna fija detrás del lienzo scrollable */}
+      {/* Atmósfera fija detrás del lienzo scrollable (Cobalt en oscuro, Daylight Ember en claro) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(62% 320px at 50% -4%, var(--ambient-cobalt), transparent 72%), radial-gradient(40% 260px at 14% 12%, var(--ambient-cobalt-soft), transparent 75%)",
+            "radial-gradient(62% 320px at 50% -4%, var(--stage-ambient-primary), transparent 72%), radial-gradient(40% 260px at 14% 12%, var(--stage-ambient-secondary), transparent 75%)",
         }}
       />
       {/* Aura teatral Ember que respira en Descubrir */}

@@ -70,12 +70,19 @@ test("pone la meta en horas y minutos, y no deja guardar una imposible", async (
   render(<GoalPanel games={games} picks={[]} completedHours={10} playtime={{ goals: [], played: [] }} onChange={onChange} />);
   fireEvent.click(screen.getByRole("button", { name: "Poner una meta" }));
   const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Guardar meta" });
-  const type = (name: string, value: string) => fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
+  const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
+  const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+  // jsdom no aplica `maxLength` al simular el cambio.
+  for (const name of ["Horas al día", "Minutos al día"]) expect(field(name).maxLength).toBe(2);
+  type("Horas al día", "-e");
+  expect(field("Horas al día").value).toBe("");
   type("Horas al día", "0");
   expect(save.disabled).toBe(true);
   type("Horas al día", "25");
   expect(save.disabled).toBe(true);
   type("Horas al día", "1");
+  type("Minutos al día", "60");
+  expect(save.disabled).toBe(true);
   type("Minutos al día", "15");
   fireEvent.click(screen.getByRole("button", { name: "5" }));
   fireEvent.click(save);

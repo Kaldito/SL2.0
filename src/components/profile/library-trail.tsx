@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from "react";
 import { ArrowUpRight, Flame, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { PosterArtwork } from "@/components/library/game-artwork";
+import { type LaunchOrigin, launchOriginOf } from "@/components/library/game-quick-look-dialog";
 import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
 import { isFinished, isGameCompleted, type Pick } from "@/lib/picks";
@@ -15,6 +16,8 @@ type LibraryTrailProps = {
   /** Es el perfil de otro usuario: los textos van en tercera persona. */
   other?: boolean;
   onOpenLibrary?: () => void;
+  /** Abre la ficha del juego. Sin esto (perfil ajeno) las portadas no se pueden abrir. */
+  onInspect?: (game: Game, origin?: LaunchOrigin) => void;
   onSpotlightChange?: (appid: number, tone: SpotlightTone) => void;
   onSpotlightReset?: () => void;
 };
@@ -32,6 +35,7 @@ export function LibraryTrail({
   excludeAppIds,
   other,
   onOpenLibrary,
+  onInspect,
   onSpotlightChange,
   onSpotlightReset,
 }: LibraryTrailProps) {
@@ -146,13 +150,13 @@ export function LibraryTrail({
 
           const style = { "--stagger-delay": `${380 + idx * 45}ms` } as CSSProperties;
 
-          if (onOpenLibrary) {
+          if (onInspect) {
             return (
               <button
                 key={game.appid}
                 type="button"
                 aria-label={`${game.name} (${hours(game.playtime)})`}
-                onClick={onOpenLibrary}
+                onClick={(e) => onInspect(game, launchOriginOf(e))}
                 onPointerEnter={() => onSpotlightChange?.(game.appid, showcase.tone)}
                 onPointerLeave={() => onSpotlightReset?.()}
                 onFocus={() => onSpotlightChange?.(game.appid, showcase.tone)}

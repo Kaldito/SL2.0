@@ -15,7 +15,7 @@ import { setAmbientApp } from "@/lib/ambient-store";
 import { allReleases, type Release, releasesSince } from "@/lib/changelog";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
-import { Library } from "@/Library";
+import { Library, type LibraryHandle } from "@/Library";
 import { Profile } from "@/Profile";
 import type { Game } from "@/lib/games";
 import { goalToastEnabled, setGoalToast } from "@/lib/goals";
@@ -116,7 +116,12 @@ function App() {
   }, [games]);
 
   const applyDark = useCallback((next: boolean) => {
-    document.documentElement.classList.toggle("dark", next);
+    const root = document.documentElement;
+    // Sin transiciones durante el cambio: animar el color de toda la ventana a la vez dispara la CPU.
+    root.classList.add("theme-switching");
+    root.classList.toggle("dark", next);
+    void root.offsetHeight; // aplica los estilos ya, antes de devolver las transiciones
+    root.classList.remove("theme-switching");
     localStorage.setItem("theme", next ? "dark" : "light");
     setDark(next);
   }, []);
@@ -158,6 +163,9 @@ function App() {
   const openLibrary = useCallback(() => {
     setView("library");
   }, []);
+
+  const library = useRef<LibraryHandle>(null);
+  const inspect = useCallback<LibraryHandle["inspect"]>((game, origin) => library.current?.inspect(game, origin), []);
 
   const openUsers = useCallback(() => {
     setView("users");
@@ -253,6 +261,7 @@ function App() {
               onAmbientAppChange={setAmbientApp}
               onOpenDiscover={openDiscover}
               onOpenLibrary={openLibrary}
+              onInspect={inspect}
               onOpenUsers={openUsers}
               onPicksChange={setPicks}
               playtime={playtime}
@@ -270,6 +279,7 @@ function App() {
           className={view === "library" ? "animate-view-enter" : undefined}
         >
           <Library
+            ref={library}
             games={games}
             completedHours={completedHours}
             picks={picks}

@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.15.0",
+    "items": [
+      {
+        "title": "El modo claro estrena colores",
+        "body": "Los grises azulados pasan a tonos marfil, con sombras cálidas y un resplandor ámbar de fondo. Actívalo con el botón «Modo claro» de la barra de arriba. El modo oscuro sigue igual, y cambiar de uno a otro ahora exige mucho menos a tu PC."
+      },
+      {
+        "title": "Abre un juego sin salir de tu perfil",
+        "body": "En Perfil, pulsa una portada de tu vitrina y su ficha se abre ahí mismo, sin llevarte a Biblioteca a buscarlo.",
+        "view": "profile"
+      },
+      {
+        "title": "Los campos de horas ya no congelan la app",
+        "body": "Pegar un texto muy largo en «Tu meta de juego» trababa la ventana. Ahora los campos de horas tienen un límite, y los que admiten decimales también aceptan la coma. Además, ya puedes escribir el año en el calendario al registrar cuándo terminaste un juego.",
+        "view": "profile"
+      },
+      {
+        "title": "Sin menús ni atajos del navegador",
+        "body": "El clic derecho ya no abre el menú del navegador, salvo al escribir textos largos como las reseñas, y atajos como recargar o imprimir dejaron de responder."
+      }
+    ]
+  },
+  {
     "version": "1.14.2",
     "items": [
       {

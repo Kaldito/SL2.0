@@ -34,15 +34,15 @@ colors:
     destructive_text: "#FF7579"
     destructive_foreground: "#FFFFFF"
   light:
-    canvas: "#F2F5FA"
-    canvas_elevated: "#E8EEF6"
-    card: "#FFFFFF"
-    popover: "#FFFFFF"
-    secondary: "#E4EBF4"
-    accent: "#DAE4F0"
-    foreground: "#0D1622"
-    muted_foreground: "#4B5D74"
-    subtle_foreground: "#5E7188"
+    canvas: "#FAF6EE"
+    canvas_elevated: "#F2ECE2"
+    card: "#FFFDF9"
+    popover: "#FFFDF9"
+    secondary: "#EFE8DC"
+    accent: "#E7DEC9"
+    foreground: "#1E1914"
+    muted_foreground: "#62574C"
+    subtle_foreground: "#756A5E"
     primary: "#0B63CE"
     primary_hover: "#0954B0"
     primary_text: "#0B63CE"
@@ -143,7 +143,7 @@ components:
 
 1. **El lienzo es el escenario; el chrome flota**: ningún borde estructural divide la ventana; la separación se logra por luz, vibrancia y elevación óptica.
 2. **Presupuesto de acento 80 / 15 / 5**: ~80 % lienzo nocturno y cristal neutro, ~15 % luz Cobalt y especulares, ~5 % Ember/Teal para juego activo y logros.
-3. **Dark-first, Light con paridad total**: modo oscuro por defecto (`localStorage.getItem("theme") !== "light"`), con modo claro cristalino estilo macOS en paridad 1:1.
+3. **Dark-first, Light con atmósfera propia**: modo oscuro nocturno Cobalt por defecto (`localStorage.getItem("theme") !== "light"`), y modo claro en **Alabastro Cálido / Daylight Ember** (neutros marfil cálidos y resplandor solar Ember, conservando los mismos roles semánticos de acento).
 4. **Cero redundancia espacial**: la cápsula *Jugando ahora* se repliega cuando estás en *Descubrir*; los controles de ventana conviven en el mismo plano que la barra flotante.
 5. **Cero ad-hoc**: todo token de color, cristal, radio, sombra y tipografía vive en `src/index.css` y se consume mediante tokens semánticos o variantes `cva`.
 
@@ -197,28 +197,28 @@ components:
 | `--destructive-text` | `oklch(0.74 0.175 22)` | `#FF7579` | Texto de error (`role="alert"`) y botón destructivo suave | **7.1:1** sobre canvas (AAA) |
 | `--destructive-foreground` | `oklch(0.99 0 0)` | `#FFFFFF` | Texto sobre `--destructive` sólido | — |
 
-### 2.2 Modo Claro (`:root` — Alabastro Cristalino estilo macOS)
+### 2.2 Modo Claro (`:root` — Alabastro Cálido / *Daylight Ember*)
 
 | Token CSS | Valor OKLCH | Hex ref. | Rol / Uso | Contraste verificado |
 | --- | --- | --- | --- | --- |
-| `--background` | `oklch(0.968 0.007 248)` | `#F2F5FA` | Lienzo alabastro frío | Base |
-| `--card` | `oklch(1 0 0)` | `#FFFFFF` | Tarjetas y superficies elevadas | Base superficie |
-| `--popover` | `oklch(1 0 0)` | `#FFFFFF` | Capas flotantes | Base flotante |
-| `--secondary` | `oklch(0.932 0.011 248)` | `#E4EBF4` | Botones secundarios y pills | — |
-| `--muted` | `oklch(0.942 0.009 248)` | `#E8EEF6` | Tracks, badge `Familia`, callouts | — |
-| `--accent` | `oklch(0.908 0.015 248)` | `#DAE4F0` | Hover wash | — |
-| `--foreground` | `oklch(0.20 0.022 248)` | `#0D1622` | Texto principal | **16.5:1** sobre canvas (AAA) |
-| `--muted-foreground` | `oklch(0.47 0.032 248)` | `#4B5D74` | Texto secundario, horas | **5.9:1** sobre canvas (AA+) |
-| `--subtle-foreground` | `oklch(0.535 0.030 248)` | `#5E7188` | Disclaimers, atajos | **4.6:1** sobre canvas (AA) |
-| `--border` | `oklch(0.20 0.025 248 / 10%)` | — | Hairlines estructurales | — |
-| `--border-strong` | `oklch(0.20 0.025 248 / 18%)` | — | Bordes hover / capas flotantes | — |
-| `--input` | `oklch(0.20 0.025 248 / 16%)` | — | Bordes de campos | — |
-| `--specular` | `oklch(1 0 0 / 85%)` | — | Brillo especular superior | — |
-| `--glass-surface` | `oklch(0.99 0.004 248 / 72%)` | — | Cristal líquido claro | Base Liquid Glass |
-| `--glass-surface-strong` | `oklch(0.995 0.003 248 / 88%)` | — | Cristal denso para modales | Base Floating Modal |
-| `--glass-lens` | `oklch(1 0 0 / 92%)` | — | Lente deslizante blanca con sombra sutil | — |
-| `--glass-rim` | `oklch(0.20 0.025 248 / 12%)` | — | Borde exterior de cápsulas claras | — |
-| `--glass-highlight` | `oklch(1 0 0 / 95%)` | — | Reflejo especular superior | — |
+| `--background` | `oklch(0.972 0.011 82)` | `#FAF6EE` | Lienzo alabastro cálido | Base |
+| `--card` | `oklch(0.996 0.003 82)` | `#FFFDF9` | Tarjetas y superficies elevadas | Base superficie |
+| `--popover` | `oklch(0.996 0.003 82)` | `#FFFDF9` | Capas flotantes | Base flotante |
+| `--secondary` | `oklch(0.936 0.014 80)` | `#EFE8DC` | Botones secundarios y pills | — |
+| `--muted` | `oklch(0.946 0.012 80)` | `#F2ECE2` | Tracks, badge `Familia`, callouts | — |
+| `--accent` | `oklch(0.912 0.018 78)` | `#E7DEC9` | Hover wash | — |
+| `--foreground` | `oklch(0.21 0.018 68)` | `#1E1914` | Texto principal | **16.0:1** sobre canvas (AAA) |
+| `--muted-foreground` | `oklch(0.46 0.022 68)` | `#62574C` | Texto secundario, horas | **6.4:1** sobre canvas (AA+) |
+| `--subtle-foreground` | `oklch(0.53 0.020 68)` | `#756A5E` | Disclaimers, atajos | **4.7:1** sobre canvas (AA) |
+| `--border` | `oklch(0.24 0.024 68 / 11%)` | — | Hairlines estructurales | — |
+| `--border-strong` | `oklch(0.24 0.024 68 / 19%)` | — | Bordes hover / capas flotantes | — |
+| `--input` | `oklch(0.24 0.024 68 / 17%)` | — | Bordes de campos | — |
+| `--specular` | `oklch(1 0 0 / 88%)` | — | Brillo especular superior | — |
+| `--glass-surface` | `oklch(0.992 0.006 82 / 74%)` | — | Cristal líquido claro cálido | Base Liquid Glass |
+| `--glass-surface-strong` | `oklch(0.996 0.004 82 / 88%)` | — | Cristal denso para modales | Base Floating Modal |
+| `--glass-lens` | `oklch(1 0 0 / 94%)` | — | Lente deslizante blanca con sombra sutil | — |
+| `--glass-rim` | `oklch(0.26 0.026 68 / 13%)` | — | Borde exterior de cápsulas claras | — |
+| `--glass-highlight` | `oklch(1 0 0 / 96%)` | — | Reflejo especular superior | — |
 | `--primary` | `oklch(0.515 0.185 256)` | `#0B63CE` | CTA primario | **5.8:1** con `#FFFFFF` (AA+) |
 | `--primary-hover` | `oklch(0.465 0.185 256)` | `#0954B0` | Hover CTA primario | — |
 | `--primary-foreground` | `oklch(0.99 0 0)` | `#FFFFFF` | Texto sobre `--primary` | — |
@@ -273,9 +273,9 @@ En lugar de barras sólidas con `border-b`, los bordes superior (`88px`) e infer
 
 ### 3.3 Atmósfera contextual (el alma Steam)
 
-- **Biblioteca / Usuarios**: resplandor radial Cobalt desde el borde superior (`--ambient-cobalt`) + segundo pulso frío muy tenue lateral.
-- **Descubrir**: resplandor teatral dual Cobalt + **Ember** centrado detrás del escenario (`--ambient-ember`).
-- **Login (`AuthScreen`)**: atmósfera cinematográfica con aura Cobalt arriba y calidez Ember detrás de la tarjeta de cristal.
+- **Biblioteca / Usuarios / Perfil**: en oscuro, resplandor radial Cobalt desde el borde superior (`--stage-ambient-primary` → `--ambient-cobalt`) + pulso frío lateral (`--stage-ambient-secondary`); en claro, resplandor cálido **Daylight Ember** desde el borde superior + pulso ámbar suave lateral.
+- **Descubrir**: resplandor teatral **Ember** centrado detrás del escenario (`--ambient-ember`).
+- **Login (`AuthScreen`)**: atmósfera cinematográfica con `--stage-ambient-primary` arriba (Cobalt en oscuro, Daylight Ember en claro) y calidez Ember detrás de la tarjeta de cristal.
 - **Grano óptico**: patrón SVG fractal ultra fino (`opacity: 0.02` en dark, `0` en light) sobre el lienzo para eliminar el banding en degradados oscuros sin coste de GPU.
 
 ---

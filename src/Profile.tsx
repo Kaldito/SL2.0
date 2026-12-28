@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { invoke } from "@tauri-apps/api/core";
 import { BookOpen, Flame, History as HistoryIcon, Target } from "lucide-react";
 import { cn } from "cn";
+import type { LaunchOrigin } from "@/components/library/game-quick-look-dialog";
 import { type Achievement, type AchievementsByGame } from "@/components/profile/achievements-panel";
 import { CampaignStage, type SpotlightTone } from "@/components/profile/campaign-stage";
 import { GoalPanel } from "@/components/profile/goal-panel";
@@ -28,6 +29,8 @@ type ProfileProps = {
   onAmbientAppChange?: (appid: number | null) => void;
   onOpenDiscover?: () => void;
   onOpenLibrary?: () => void;
+  /** Abre la ficha de un juego encima del perfil. */
+  onInspect?: (game: Game, origin?: LaunchOrigin) => void;
   onOpenUsers?: () => void;
   /** Sin esto (perfil ajeno) no se pueden mover los juegos entre principal y secundario. */
   onPicksChange?: (next: Pick[] | null) => void;
@@ -53,6 +56,7 @@ export function Profile({
   onAmbientAppChange,
   onOpenDiscover,
   onOpenLibrary,
+  onInspect,
   onOpenUsers,
   onPicksChange,
   playtime,
@@ -89,15 +93,25 @@ export function Profile({
     hasPlayedIgnition = true;
   }, []);
 
+  const loadActions = useCallback(() => {
+    invoke<LoggedAction[] | null>("get_actions").then(setActions, (e) => {
+      setActions((prev) => prev ?? []);
+      setError(String(e));
+    });
+  }, []);
+
   useEffect(() => {
     if (other) return;
     invoke<SteamProfile>("get_profile").then(setProfile, (e) => setError(String(e)));
-    invoke<LoggedAction[] | null>("get_actions").then(setActions, (e) => {
-      setActions([]);
-      setError(String(e));
-    });
+    loadActions();
     invoke<ConsoleRun[] | null>("get_console").then(setConsoleRuns, (e) => setError(String(e)));
-  }, [other]);
+  }, [other, loadActions]);
+
+  const changeTab = (next: string) => {
+    setTab(next);
+    // La ficha de un juego puede haber agregado acciones desde que se abrió el perfil.
+    if (next === "history" && !other) loadActions();
+  };
 
   useEffect(() => {
     if (other) return;
@@ -177,7 +191,7 @@ export function Profile({
       />
 
       {/* Navegación editorial anclada al contenido para separar identidad de vistas */}
-      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+      <Tabs value={tab} onValueChange={changeTab} className="gap-4">
         <TabsList
           variant="line"
           className="profile-stage-enter gap-5 p-0"
@@ -250,6 +264,7 @@ export function Profile({
             excludeAppIds={excludeFromTrail}
             other={Boolean(other)}
             onOpenLibrary={onOpenLibrary}
+            onInspect={onInspect}
             onSpotlightChange={handleSpotlightChange}
             onSpotlightReset={handleSpotlightReset}
           />
