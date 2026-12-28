@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.14.2",
+    "items": [
+      {
+        "title": "Las horas vuelven a coincidir con Steam",
+        "body": "Si abrías la app con tu juego principal o secundario todavía abierto, al cerrarlo podía contar dos veces parte de la sesión y mostrar más horas que Steam. Ahora sólo suma lo que falta.",
+        "view": "profile"
+      }
+    ]
+  },
+  {
     "version": "1.14.1",
     "items": [
       {

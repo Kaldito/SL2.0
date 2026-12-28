@@ -75,11 +75,12 @@ function App() {
 
   useEffect(() => setGoalToast(goalToastEnabled()), []);
 
-  // Suma la sesión que acaba de terminar: Steam tarda en contarla y la biblioteca sólo se pide al abrir.
+  // Suma lo que falte de la sesión que acaba de terminar: Steam tarda en contarla y la biblioteca sólo se pide al abrir, que
+  // pudo ser a media sesión.
   useEffect(() => {
     const unlisten = listen<EndedSession>("session-ended", ({ payload }) =>
       setGames((all) =>
-        all?.map((g) => (g.appid === payload.appid ? { ...g, playtime: g.playtime + payload.session } : g)),
+        all?.map((g) => (g.appid === payload.appid ? { ...g, playtime: g.playtime + payload.added } : g)),
       ),
     );
     unlisten.catch((e) => console.warn("fin de sesión:", e));

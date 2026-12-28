@@ -12,6 +12,7 @@ const session = (minutes: number, played: number): EndedSession => ({
   minutes,
   goal_hours: 10,
   session: played,
+  added: played,
 });
 
 afterEach(() => {
@@ -73,6 +74,7 @@ test("distingue el slot secundario y permite cerrar sin abrir la app", async () 
         minutes: 120,
         goal_hours: 10,
         session: 60,
+        added: 60,
       }}
     />,
   );
