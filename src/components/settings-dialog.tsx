@@ -7,6 +7,7 @@ import { SwitchInput } from "@/components/switch-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { playStarChime, setCeremonySoundEnabled, useCeremonySound } from "@/lib/ceremony-audio";
+import { decimal } from "@/lib/games";
 
 type SettingsDialogProps = {
   open: boolean;
@@ -141,16 +142,19 @@ export function SettingsDialog({
                   <input
                     ref={hoursRef}
                     id="completed-hours-input"
-                    type="number"
-                    min={1}
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    maxLength={20}
                     defaultValue={completedHours}
                     className="h-8 w-20 rounded-lg border border-input bg-background/70 px-2.5 text-right text-sm text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65"
+                    onChange={(e) => {
+                      e.target.value = decimal(e.target.value);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
                     onBlur={(e) => {
-                      const h = e.target.valueAsNumber;
+                      const h = Number(e.target.value);
                       if (!(h > 0)) e.target.value = String(completedHours);
                       else if (h !== completedHours) onCompletedHoursChange(h);
                     }}

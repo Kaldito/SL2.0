@@ -99,11 +99,14 @@ function GlassDatePicker({
 
   const [viewYear, setViewYear] = useState(() => parsed?.year ?? today.year);
   const [viewMonth, setViewMonth] = useState(() => parsed?.month ?? today.month);
+  // Lo que se está escribiendo en el año: a medias todavía no es uno que se pueda mostrar.
+  const [yearDraft, setYearDraft] = useState<string>();
 
   // Sincroniza el mes visible con la fecha escrita cada vez que se abre el calendario.
   useEffect(() => {
     if (!open) {
       setPickingYm(false);
+      setYearDraft(undefined);
       return;
     }
     if (parsed && value <= maxIso) {
@@ -245,14 +248,17 @@ function GlassDatePicker({
                         <ChevronLeft className="size-4" />
                       </button>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         aria-label="Año"
-                        min={1970}
-                        max={today.year}
-                        value={viewYear}
+                        maxLength={4}
+                        value={yearDraft ?? viewYear}
+                        onBlur={() => setYearDraft(undefined)}
                         onChange={(e) => {
-                          const y = Number(e.target.value);
-                          if (Number.isFinite(y) && y >= 1970 && y <= today.year) {
+                          const text = e.target.value.replace(/\D/g, "");
+                          setYearDraft(text);
+                          const y = Number(text);
+                          if (y >= 1970 && y <= today.year) {
                             setViewYear(y);
                             if (y === today.year && viewMonth > today.month) setViewMonth(today.month);
                           }

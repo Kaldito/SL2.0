@@ -366,7 +366,8 @@ test("el Diario mezcla los juegos de consola con los de Steam sin sumarlos a com
   expect(time.value).toBe("35.5");
   fireEvent.change(time, { target: { value: "0" } });
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Guardar" }).disabled).toBe(true);
-  fireEvent.change(time, { target: { value: "40.2" } });
+  expect(time.maxLength).toBe(20);
+  fireEvent.change(time, { target: { value: "40,2" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   await vi.waitFor(() =>
     expect(calls.at(-1)).toEqual([

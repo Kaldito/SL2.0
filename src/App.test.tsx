@@ -170,7 +170,7 @@ test("al bajar la meta en Ajustes avisa qué juegos se completan, deja excluir a
 async function goalInput() {
   fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
   const settings = await screen.findByRole("dialog", { name: "Ajustes" });
-  return within(settings).getByRole<HTMLInputElement>("spinbutton", { name: "Meta de horas por juego" });
+  return within(settings).getByRole<HTMLInputElement>("textbox", { name: "Meta de horas por juego" });
 }
 
 test("al subir la meta conserva como terminados los elegidos, salvo el principal; si falla o se cancela no la cambia", async () => {

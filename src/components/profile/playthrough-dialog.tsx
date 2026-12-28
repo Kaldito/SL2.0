@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { useSpatialTilt } from "@/hooks/use-spatial-tilt";
 import { type ConsoleRun, CONSOLES } from "@/lib/console";
-import { type Game, num } from "@/lib/games";
+import { decimal, type Game, num } from "@/lib/games";
 import { dayOf, type FinishedWhen, type Pick, type Playthrough, resolveFinished } from "@/lib/picks";
 
 /** Una vez que terminó `game`; sin `entry` se agrega otra. `pick` falta si es un juego de consola que aún no está en el Diario. */
@@ -317,12 +317,12 @@ function PlaythroughForm({
                 <div className="flex items-center gap-1.5">
                   <input
                     id={hoursId}
-                    type="number"
-                    min={0}
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    maxLength={20}
                     value={hours}
                     aria-invalid={!playedValid}
-                    onChange={(e) => setHours(e.target.value)}
+                    onChange={(e) => setHours(decimal(e.target.value))}
                     className="h-8 w-20 rounded-lg border border-input bg-background/65 px-2.5 text-right type-body text-foreground tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65 aria-invalid:border-destructive"
                   />
                   <span className="type-caption text-muted-foreground">h</span>
