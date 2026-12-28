@@ -17,13 +17,13 @@ type AuthScreenProps = {
 export function AuthScreen({ loggingIn, busy, error, dark, onToggleTheme, onLogin }: AuthScreenProps) {
   return (
     <div className="isolate relative flex h-screen w-screen flex-col items-center justify-center overflow-hidden bg-background p-6 text-foreground">
-      {/* Escenario atmosférico dual Cobalt + Ember */}
+      {/* Escenario atmosférico dual (Cobalt + Ember en oscuro; Daylight Ember en claro) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(62% 340px at 50% 0%, var(--ambient-cobalt), transparent 72%), radial-gradient(42% 280px at 50% 54%, var(--ambient-ember), transparent 75%)",
+            "radial-gradient(62% 340px at 50% 0%, var(--stage-ambient-primary), transparent 72%), radial-gradient(42% 280px at 50% 54%, var(--ambient-ember), transparent 75%)",
         }}
       />
       <div aria-hidden="true" className="stage-grain pointer-events-none absolute inset-0" />
