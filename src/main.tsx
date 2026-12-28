@@ -3,9 +3,13 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { GoalToast } from "./components/goal-toast";
 import { SessionToast } from "./components/session-toast";
+import { blockBrowserUi } from "./lib/browser-ui";
 import type { GoalReached } from "./lib/goals";
 import type { ToastSession } from "./lib/sessions";
 import "./index.css";
+
+// En desarrollo se quedan, para recargar e inspeccionar.
+if (import.meta.env.PROD) blockBrowserUi();
 
 // Antes del render para que no parpadee el tema claro (Dark-first).
 document.documentElement.classList.toggle("dark", localStorage.getItem("theme") !== "light");
