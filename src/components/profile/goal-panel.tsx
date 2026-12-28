@@ -280,7 +280,7 @@ function GoalForm({ goal, onSaved }: { goal?: Goal; onSaved: (next: Playtime | n
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const total = Number(hours) * 60 + Number(minutes);
-  const valid = Number.isInteger(total) && Number(hours) >= 0 && Number(minutes) >= 0 && total > 0 && total <= 1440;
+  const valid = Number(minutes) <= 59 && total > 0 && total <= 1440;
 
   async function save(minutes: number) {
     setSaving(true);
@@ -298,6 +298,8 @@ function GoalForm({ goal, onSaved }: { goal?: Goal; onSaved: (next: Playtime | n
     if (valid) void save(total);
   };
 
+  // De texto y no `number`, que ignora `maxLength`: pegar miles de dígitos congelaba la ventana.
+  const digits = (value: string) => value.replace(/\D/g, "");
   const input =
     "h-8 w-16 rounded-lg border border-input bg-background/70 px-2.5 text-right text-sm text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/65";
 
@@ -317,22 +319,22 @@ function GoalForm({ goal, onSaved }: { goal?: Goal; onSaved: (next: Playtime | n
         <legend className="float-left type-label text-foreground">Al día</legend>
         <div className="flex items-center gap-1.5 type-caption text-muted-foreground">
           <input
-            type="number"
-            min={0}
-            max={24}
+            type="text"
+            inputMode="numeric"
+            maxLength={2}
             aria-label="Horas al día"
             value={hours}
-            onChange={(e) => setHours(e.target.value)}
+            onChange={(e) => setHours(digits(e.target.value))}
             className={input}
           />
           h
           <input
-            type="number"
-            min={0}
-            max={59}
+            type="text"
+            inputMode="numeric"
+            maxLength={2}
             aria-label="Minutos al día"
             value={minutes}
-            onChange={(e) => setMinutes(e.target.value)}
+            onChange={(e) => setMinutes(digits(e.target.value))}
             className={input}
           />
           min
