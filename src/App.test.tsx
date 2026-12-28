@@ -292,6 +292,8 @@ test("el botón de tema alterna el modo oscuro y lo guarda", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Modo claro" }));
   expect(document.documentElement.classList.contains("dark")).toBe(false);
   expect(localStorage.getItem("theme")).toBe("light");
+  // Si se quedara puesta, la app perdería todas sus transiciones.
+  expect(document.documentElement.classList.contains("theme-switching")).toBe(false);
 });
 
 test("Biblioteca permanece montada al cambiar a Descubrir y volver, conservando la búsqueda", async () => {

@@ -116,7 +116,12 @@ function App() {
   }, [games]);
 
   const applyDark = useCallback((next: boolean) => {
-    document.documentElement.classList.toggle("dark", next);
+    const root = document.documentElement;
+    // Sin transiciones durante el cambio: animar el color de toda la ventana a la vez dispara la CPU.
+    root.classList.add("theme-switching");
+    root.classList.toggle("dark", next);
+    void root.offsetHeight; // aplica los estilos ya, antes de devolver las transiciones
+    root.classList.remove("theme-switching");
     localStorage.setItem("theme", next ? "dark" : "light");
     setDark(next);
   }, []);
