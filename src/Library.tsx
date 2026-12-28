@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { SearchX, Sparkles, Trophy } from "lucide-react";
@@ -30,6 +30,11 @@ import { choosePick, RunGoalDialog } from "@/components/run-goal-dialog";
 // Sin mayúsculas ni acentos, para que "pokemon" encuentre "Pokémon".
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
+export type LibraryHandle = {
+  /** Abre la ficha de un juego encima de la vista actual, aunque Biblioteca esté oculta. */
+  inspect: (game: Game, origin?: LaunchOrigin) => void;
+};
+
 /**
  * Escenario vivo de Biblioteca (Apple TV × Steam Deck):
  * cabecera editorial + progreso de colección, dock de búsqueda/filtros/zoom en Liquid Glass,
@@ -42,6 +47,7 @@ export const Library = memo(function Library({
   onPicksChange,
   onAmbientAppChange,
   active = true,
+  ref,
 }: {
   games: Game[];
   completedHours?: number;
@@ -49,6 +55,7 @@ export const Library = memo(function Library({
   onPicksChange?: (next: Pick[] | null) => void;
   onAmbientAppChange?: (appid: number | null) => void;
   active?: boolean;
+  ref?: Ref<LibraryHandle>;
 }) {
   // `null`: todavía no se unió al servidor y no hay dónde guardarlos. `undefined`: cargando.
   const [localPicks, setLocalPicks] = useState<Pick[] | null>();
@@ -305,13 +312,16 @@ export const Library = memo(function Library({
   }, []);
 
   const handleInspect = useCallback((game: Game, origin?: LaunchOrigin) => {
+    setError(undefined);
     setLaunchOrigin(origin ?? null);
     setInspectedAppId(game.appid);
   }, []);
+  useImperativeHandle(ref, () => ({ inspect: handleInspect }), [handleInspect]);
 
   const handleQuickLookOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
+        setError(undefined);
         setInspectedAppId(null);
         setLaunchOrigin(null);
         if (pendingAfterglowAppIdRef.current !== null) {
@@ -385,6 +395,8 @@ export const Library = memo(function Library({
         track(`library_${slot}`, g.appid);
       } catch (e) {
         setError(String(e));
+        // Los pasos de `slotFlow` cierran la ficha: fuera de Biblioteca se reabre, que es donde se ve el error.
+        if (!activeRef.current) setInspectedAppId(g.appid);
       } finally {
         setBusy(false);
       }
@@ -538,7 +550,7 @@ export const Library = memo(function Library({
         </div>
       </section>
 
-      {error && (
+      {error && !inspectedGame && (
         <p
           role="alert"
           className="rounded-xl border border-destructive/25 bg-destructive-soft px-4 py-2.5 type-body text-destructive-text"
@@ -660,6 +672,7 @@ export const Library = memo(function Library({
         picksLoaded={picks !== undefined}
         joinedServer={picks !== null}
         busy={busy}
+        error={error}
         onOpenChange={handleQuickLookOpenChange}
         onChoose={commitSlot}
         onDrop={handleDrop}

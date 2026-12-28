@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
 } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -64,6 +65,13 @@ export type LaunchOrigin = {
   y: number;
 };
 
+/** De dónde sale la ficha: el cursor o, si se abrió con el teclado, el centro del botón. */
+export function launchOriginOf(e: MouseEvent<HTMLElement>): LaunchOrigin | undefined {
+  if (e.clientX || e.clientY) return { x: e.clientX, y: e.clientY };
+  const rect = e.currentTarget.getBoundingClientRect();
+  return rect.width || rect.height ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined;
+}
+
 type ChromaticIntent = "cobalt" | "ember" | "teal" | "veto";
 type PrismDeck = "altar" | "relay" | "rate" | "unmark";
 
@@ -98,6 +106,8 @@ export type GameQuickLookDialogProps = {
   picksLoaded: boolean;
   joinedServer: boolean;
   busy?: boolean;
+  /** Por qué falló la última acción sobre este juego. */
+  error?: string;
   onOpenChange: (open: boolean) => void;
   onChoose: (game: Game, slot: Slot) => Promise<void> | void;
   onDrop: (game: Game) => void;
@@ -366,6 +376,7 @@ export function GameQuickLookDialog({
   picksLoaded,
   joinedServer,
   busy = false,
+  error,
   onOpenChange,
   onChoose,
   onDrop,
@@ -914,7 +925,15 @@ export function GameQuickLookDialog({
               </div>
 
               {/* ZONA MUTABLE IN-GLASS: Altar de Ranuras, Duelo de Relevo, Calificar o Desmarcar */}
-              <div className="relative z-10">
+              <div className="relative z-10 flex flex-col gap-3">
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-destructive/25 bg-destructive-soft px-3.5 py-2.5 type-caption text-destructive-text"
+                  >
+                    {error}
+                  </p>
+                )}
                 {!picksLoaded ? null : !joinedServer ? (
                   <p className="rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 type-caption text-muted-foreground">
                     Únete a SL2.0 en la pestaña Usuarios para marcar tu juego principal, secundario o vetar títulos de

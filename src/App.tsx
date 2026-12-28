@@ -15,7 +15,7 @@ import { setAmbientApp } from "@/lib/ambient-store";
 import { allReleases, type Release, releasesSince } from "@/lib/changelog";
 import { Users } from "@/Users";
 import { Discover } from "@/Discover";
-import { Library } from "@/Library";
+import { Library, type LibraryHandle } from "@/Library";
 import { Profile } from "@/Profile";
 import type { Game } from "@/lib/games";
 import { goalToastEnabled, setGoalToast } from "@/lib/goals";
@@ -164,6 +164,9 @@ function App() {
     setView("library");
   }, []);
 
+  const library = useRef<LibraryHandle>(null);
+  const inspect = useCallback<LibraryHandle["inspect"]>((game, origin) => library.current?.inspect(game, origin), []);
+
   const openUsers = useCallback(() => {
     setView("users");
   }, []);
@@ -258,6 +261,7 @@ function App() {
               onAmbientAppChange={setAmbientApp}
               onOpenDiscover={openDiscover}
               onOpenLibrary={openLibrary}
+              onInspect={inspect}
               onOpenUsers={openUsers}
               onPicksChange={setPicks}
               playtime={playtime}
@@ -275,6 +279,7 @@ function App() {
           className={view === "library" ? "animate-view-enter" : undefined}
         >
           <Library
+            ref={library}
             games={games}
             completedHours={completedHours}
             picks={picks}

@@ -146,7 +146,7 @@ test("Spotlight Shift actualiza el fondo ambiental al enfocar el secundario, la 
   });
 
   const onAmbientAppChange = vi.fn();
-  const onOpenLibrary = vi.fn();
+  const onInspect = vi.fn();
   const extendedGames = [
     ...games,
     { appid: 220, name: "Half-Life 2", owned: true, playtime: 1200 },
@@ -162,7 +162,7 @@ test("Spotlight Shift actualiza el fondo ambiental al enfocar el secundario, la 
       ]}
       completedHours={10}
       onAmbientAppChange={onAmbientAppChange}
-      onOpenLibrary={onOpenLibrary}
+      onInspect={onInspect}
     />,
   );
 
@@ -176,12 +176,12 @@ test("Spotlight Shift actualiza el fondo ambiental al enfocar el secundario, la 
   fireEvent.pointerLeave(secondary);
   expect(onAmbientAppChange).toHaveBeenLastCalledWith(400);
 
-  // Vitrina de trofeos muestra Half-Life 2, actualiza el fondo en hover y navega a Biblioteca al clic.
+  // Vitrina de trofeos muestra Half-Life 2, actualiza el fondo en hover y abre su ficha al clic.
   const trophyBtn = screen.getByRole("button", { name: /Half-Life 2/ });
   fireEvent.pointerEnter(trophyBtn);
   expect(onAmbientAppChange).toHaveBeenLastCalledWith(220);
-  fireEvent.click(trophyBtn);
-  expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+  fireEvent.click(trophyBtn, { clientX: 300, clientY: 500 });
+  expect(onInspect).toHaveBeenCalledWith(extendedGames[extendedGames.length - 1], { x: 300, y: 500 });
 });
 
 test("la pestaña Diario y su vista Veredictos muestran los juegos agrupados del mejor al peor y permiten inspeccionar su reseña", async () => {

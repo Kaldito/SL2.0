@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { type Game, hours, num } from "@/lib/games";
 import { goalProgress, isGameCompleted, type Pick, type Slot } from "@/lib/picks";
 import { RowThumbnail } from "./game-artwork";
-import type { LaunchOrigin } from "./game-quick-look-dialog";
+import { type LaunchOrigin, launchOriginOf } from "./game-quick-look-dialog";
 import { SLOT_LABELS } from "./library-types";
 
 type GameRowProps = {
@@ -44,17 +44,7 @@ export const GameRow = memo(function GameRow({
   const handleEnter = useCallback(() => onAmbientFocus(game.appid), [game.appid, onAmbientFocus]);
   const handleLeave = useCallback(() => onAmbientBlur(game.appid), [game.appid, onAmbientBlur]);
   const handleInspectEvent = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => {
-      if (e.clientX || e.clientY) {
-        onInspect(game, { x: e.clientX, y: e.clientY });
-        return;
-      }
-      const rect = e.currentTarget.getBoundingClientRect();
-      onInspect(
-        game,
-        rect.width || rect.height ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined,
-      );
-    },
+    (e: MouseEvent<HTMLButtonElement>) => onInspect(game, launchOriginOf(e)),
     [game, onInspect],
   );
 

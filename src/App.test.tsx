@@ -405,3 +405,53 @@ test("con una meta de juego la cápsula dice cómo va hoy, y se pone al día mie
   await act(() => emit("playtime", playtime(3600)));
   expect(await screen.findByText("Meta de hoy cumplida")).toBeTruthy();
 });
+
+test("un trofeo del perfil abre su ficha sin salir de Perfil, muestra ahí los errores y no los deja en Biblioteca", async () => {
+  let history = 0;
+  mockIPC((cmd) => {
+    if (cmd === "restore_session") return true;
+    if (cmd === "get_library") {
+      return [
+        { appid: 400, name: "Portal", owned: true, playtime: 720 },
+        { appid: 620, name: "Portal 2", owned: true, playtime: 900 },
+      ];
+    }
+    if (cmd === "get_picks") return [];
+    if (cmd === "get_actions") {
+      history += 1;
+      return [];
+    }
+    if (cmd === "set_pick" || cmd === "set_replayable") throw "sin conexión";
+  });
+
+  render(<App />);
+  const trophies = await screen.findByRole("region", { name: "Vitrina de trofeos" });
+  fireEvent.click(within(trophies).getByRole("button", { name: /^Portal \(/ }));
+  let card = await screen.findByRole("dialog", { name: "Portal" });
+  expect(trophies.isConnected).toBe(true);
+
+  // Con la ficha abierta.
+  fireEvent.click(within(card).getByRole("button", { name: "Volvería a jugarlo" }));
+  expect((await within(card).findByRole("alert")).textContent).toContain("sin conexión");
+  fireEvent.click(within(card).getByRole("button", { name: "Cerrar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // Ya llegó a la meta: elegirlo cierra la ficha para pedir la de esta vuelta, y si falla la reabre con el error.
+  fireEvent.click(within(trophies).getByRole("button", { name: /^Portal \(/ }));
+  card = await screen.findByRole("dialog", { name: "Portal" });
+  expect(within(card).queryByRole("alert")).toBeNull();
+  fireEvent.click(within(card).getByRole("button", { name: /Elegir como principal/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Empezar la vuelta" }));
+  card = await screen.findByRole("dialog", { name: "Portal" });
+  expect((await within(card).findByRole("alert")).textContent).toContain("sin conexión");
+  fireEvent.click(within(card).getByRole("button", { name: "Cerrar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // El historial se vuelve a pedir al abrirlo, por si la ficha agregó acciones.
+  const before = history;
+  fireEvent.click(screen.getByRole("tab", { name: "Historial" }));
+  await waitFor(() => expect(history).toBe(before + 1));
+
+  await openLibrary();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
