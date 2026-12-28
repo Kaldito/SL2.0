@@ -50,6 +50,9 @@ pub struct Ended {
     #[serde(flatten)]
     pub game: Slot,
     pub session: u32,
+    /// Los minutos de la sesión que le faltan al progreso de la app: menos que `session` si a media sesión recargó las horas de
+    /// Steam, que ya traían parte de ella.
+    pub added: u32,
     #[serde(skip)]
     pub started: OffsetDateTime,
 }
@@ -64,11 +67,16 @@ struct Playing {
 impl Playing {
     /// La sesión hasta ahora, si ya es bastante larga para contar.
     fn session(&self, slot: &Slot) -> Option<Ended> {
-        (self.played >= MIN_SESSION).then(|| Ended {
+        (self.played >= MIN_SESSION).then(|| {
             // El menor: a media sesión la app pudo recargar las horas de Steam (que ya traen parte de ella) o empezar una vuelta.
-            game: Slot { minutes: self.before.min(slot.minutes), ..slot.clone() },
-            session: (self.played.as_secs() / 60) as u32,
-            started: self.started,
+            let minutes = self.before.min(slot.minutes);
+            let session = (self.played.as_secs() / 60) as u32;
+            Ended {
+                game: Slot { minutes, ..slot.clone() },
+                session,
+                added: (minutes + session).saturating_sub(slot.minutes),
+                started: self.started,
+            }
         })
     }
 }
@@ -99,7 +107,7 @@ impl Tracker {
                 playing.played += elapsed.min(MAX_STEP);
             } else if let Some(session) = self.playing.remove(&slot.appid).and_then(|p| p.session(slot)) {
                 // La app puede estar en la bandeja, sin ventana que mande el progreso nuevo antes de la próxima sesión.
-                slot.minutes = session.game.minutes + session.session;
+                slot.minutes += session.added;
                 ended.push(session);
             }
         }
@@ -336,11 +344,17 @@ mod tests {
         let mut t = tracking(portal(60, 10.0));
         play(&mut t, 30);
         t.track(vec![portal(80, 10.0)]);
-        assert_eq!(close(&mut t), [(portal(60, 10.0), 30)]);
+        let ended = t.tick(STEP, |_| false);
+        assert_eq!((&ended[0].game, ended[0].session, ended[0].added), (&portal(60, 10.0), 30, 10));
+        // Steam contó más que la app: se queda lo de Steam.
+        play(&mut t, 30);
+        t.track(vec![portal(125, 10.0)]);
+        assert_eq!(t.tick(STEP, |_| false)[0].added, 0);
         // Empezó una vuelta con su propia meta.
         play(&mut t, 30);
         t.track(vec![portal(0, 5.0)]);
-        assert_eq!(close(&mut t), [(portal(0, 5.0), 30)]);
+        let ended = t.tick(STEP, |_| false);
+        assert_eq!((&ended[0].game, ended[0].session, ended[0].added), (&portal(0, 5.0), 30, 30));
         // Dejó de ser principal.
         play(&mut t, 30);
         t.track(vec![]);

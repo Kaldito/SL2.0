@@ -5,8 +5,8 @@ import { type Pick, progressOf, resolveSlot, type Slot } from "@/lib/picks";
 /** Lo que Rust necesita de cada juego en curso para vigilar sus sesiones (`Slot` en crates/core/src/sessions.rs). */
 export type TrackedSlot = { appid: number; name: string; slot: Slot; minutes: number; goal_hours: number };
 
-/** Una sesión que acaba de terminar: `minutes` son los que llevaba antes de ella y `session`, los que duró. */
-export type EndedSession = TrackedSlot & { session: number };
+/** Una sesión que acaba de terminar: llevaba `minutes` antes de ella, duró `session` y la app aún no contaba `added`. */
+export type EndedSession = TrackedSlot & { session: number; added: number };
 
 /** Lo que recibe la ventana del aviso (`Toast` en src-tauri/src/lib.rs); `playtime`, sólo con los últimos días. */
 export type ToastSession = EndedSession & { playtime?: Playtime | null };

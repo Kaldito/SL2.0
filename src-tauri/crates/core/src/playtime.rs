@@ -60,7 +60,7 @@ pub struct PlaySession {
 }
 
 impl From<Ended> for PlaySession {
-    fn from(Ended { game, session, started }: Ended) -> Self {
+    fn from(Ended { game, session, started, .. }: Ended) -> Self {
         Self {
             day: day_of(started),
             started_at: started.unix_timestamp(),
@@ -367,7 +367,7 @@ mod tests {
     fn la_sesion_guarda_el_progreso_y_la_meta_con_los_que_empezo() {
         let game = Slot { appid: 400, name: "Portal".into(), slot: "main".into(), minutes: 480, goal_hours: 10.0 };
         let started = datetime!(2026-12-24 01:30 -6);
-        let session = PlaySession::from(Ended { game, session: 90, started });
+        let session = PlaySession::from(Ended { game, session: 90, added: 90, started });
         assert_eq!(
             session,
             PlaySession {

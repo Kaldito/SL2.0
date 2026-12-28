@@ -914,7 +914,7 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
                 minutes: 192,
                 goal_hours: 10.0,
             },
-            session: 90, started: playtime::now(),
+            session: 90, added: 90, started: playtime::now(),
         },
         "goal" => Ended {
             game: Slot {
@@ -924,7 +924,7 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
                 minutes: 534,
                 goal_hours: 10.0,
             },
-            session: 85, started: playtime::now(),
+            session: 85, added: 85, started: playtime::now(),
         },
         _ => Ended {
             game: Slot {
@@ -934,7 +934,7 @@ async fn preview_session_toast(app: AppHandle, kind: String) -> Result<(), Strin
                 minutes: 384,
                 goal_hours: 10.0,
             },
-            session: 90, started: playtime::now(),
+            session: 90, added: 90, started: playtime::now(),
         },
     };
     session_toast(&app, &ended).await.map_err(|e| e.to_string())
